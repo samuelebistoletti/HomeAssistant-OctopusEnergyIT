@@ -1,0 +1,1546 @@
+{
+ "account": {
+  "id": "1000",
+  "ledgers": [
+   {
+    "balanceDetails": {
+     "amountAsMinorUnits": -4250
+    },
+    "ledgerType": "IT_ELECTRICITY_LEDGER"
+   },
+   {
+    "balanceDetails": {
+     "amountAsMinorUnits": 900
+    },
+    "ledgerType": "IT_GAS_LEDGER"
+   },
+   {
+    "balanceDetails": {
+     "amountAsMinorUnits": 0
+    },
+    "ledgerType": "IT_HEAT_LEDGER"
+   },
+   {
+    "balanceDetails": {
+     "amountAsMinorUnits": 1800
+    },
+    "ledgerType": "IT_TV_FEE"
+   }
+  ],
+  "properties": [
+   {
+    "electricitySupplyPoints": [
+     {
+      "agreements": [
+       {
+        "agreedAt": "2024-11-30T23:00:00+00:00",
+        "id": "agr-1",
+        "isActive": false,
+        "product": {
+         "__typename": "ProductType",
+         "code": "FIX-24",
+         "description": "Fissa 12M description",
+         "displayName": "Fissa 12M",
+         "fullName": "Octopus Fissa 12M",
+         "params": {
+          "annualStandingCharge": "96.00",
+          "annualStandingChargeUnits": "EUR/year",
+          "consumptionCharge": "0.1300",
+          "consumptionChargeUnits": "EUR/kWh",
+          "productType": "FIXED_SINGLE_RATE"
+         },
+         "prices": {
+          "annualStandingCharge": "96.00",
+          "annualStandingChargeUnits": "EUR/year",
+          "consumptionCharge": "0.1300",
+          "consumptionChargeUnits": "EUR/kWh"
+         },
+         "termsAndConditionsUrl": "https://example.com/FIX-24.pdf",
+         "validTo": null
+        },
+        "terminatedAt": null,
+        "validFrom": "2024-11-30T23:00:00+00:00",
+        "validTo": "2025-11-30T23:00:00+00:00"
+       },
+       {
+        "agreedAt": "2025-11-30T23:00:00+00:00",
+        "id": "agr-2",
+        "isActive": true,
+        "product": {
+         "__typename": "ProductType",
+         "code": "TOU-25",
+         "description": "Intelligent description",
+         "displayName": "Intelligent",
+         "fullName": "Octopus Intelligent",
+         "params": {
+          "annualStandingCharge": "108.00",
+          "annualStandingChargeUnits": "EUR/year",
+          "consumptionCharge": "0.1450",
+          "consumptionChargeF2": "0.1350",
+          "consumptionChargeF3": "0.1150",
+          "consumptionChargeUnits": "EUR/kWh",
+          "productType": "FIXED_TIME_OF_USE"
+         },
+         "prices": {
+          "annualStandingCharge": "108.00",
+          "annualStandingChargeUnits": "EUR/year",
+          "consumptionCharge": "0.1450",
+          "consumptionChargeF2": "0.1350",
+          "consumptionChargeF3": "0.1150",
+          "consumptionChargeUnits": "EUR/kWh"
+         },
+         "termsAndConditionsUrl": "https://example.com/TOU-25.pdf",
+         "validTo": null
+        },
+        "terminatedAt": null,
+        "validFrom": "2025-11-30T23:00:00+00:00",
+        "validTo": "2027-11-30T23:00:00+00:00"
+       }
+      ],
+      "cancellationReason": null,
+      "enrolmentStartDate": "2024-11-20",
+      "enrolmentStatus": "COMPLETED",
+      "id": "esp-1",
+      "isSmartMeter": true,
+      "pod": "IT001E00000000",
+      "product": {
+       "__typename": "ProductType",
+       "code": "TOU-25",
+       "description": "Intelligent description",
+       "displayName": "Intelligent",
+       "fullName": "Octopus Intelligent",
+       "params": {
+        "annualStandingCharge": "108.00",
+        "annualStandingChargeUnits": "EUR/year",
+        "consumptionCharge": "0.1450",
+        "consumptionChargeF2": "0.1350",
+        "consumptionChargeF3": "0.1150",
+        "consumptionChargeUnits": "EUR/kWh",
+        "productType": "FIXED_TIME_OF_USE"
+       },
+       "prices": {
+        "annualStandingCharge": "108.00",
+        "annualStandingChargeUnits": "EUR/year",
+        "consumptionCharge": "0.1450",
+        "consumptionChargeF2": "0.1350",
+        "consumptionChargeF3": "0.1150",
+        "consumptionChargeUnits": "EUR/kWh"
+       },
+       "termsAndConditionsUrl": "https://example.com/TOU-25.pdf",
+       "validTo": null
+      },
+      "status": "ON_SUPPLY",
+      "supplyStartDate": "2024-12-01"
+     }
+    ],
+    "gasSupplyPoints": [
+     {
+      "agreements": [
+       {
+        "agreedAt": "2024-11-30T23:00:00+00:00",
+        "id": "agr-3",
+        "isActive": true,
+        "product": {
+         "__typename": "ProductType",
+         "code": "GAS-25",
+         "description": "Fissa Gas description",
+         "displayName": "Fissa Gas",
+         "fullName": "Octopus Fissa Gas",
+         "params": {
+          "annualStandingCharge": "84.00",
+          "consumptionCharge": "0.4500",
+          "consumptionChargeUnits": "EUR/Smc",
+          "productType": "FIXED"
+         },
+         "prices": {
+          "annualStandingCharge": "84.00",
+          "consumptionCharge": "0.4500",
+          "consumptionChargeUnits": "EUR/Smc"
+         },
+         "termsAndConditionsUrl": "https://example.com/GAS-25.pdf",
+         "validTo": null
+        },
+        "terminatedAt": null,
+        "validFrom": "2024-11-30T23:00:00+00:00",
+        "validTo": null
+       }
+      ],
+      "cancellationReason": null,
+      "enrolmentStartDate": "2024-11-20",
+      "enrolmentStatus": "COMPLETED",
+      "id": "gsp-1",
+      "isSmartMeter": true,
+      "pdr": "00000000000000",
+      "product": {
+       "__typename": "ProductType",
+       "code": "GAS-25",
+       "description": "Fissa Gas description",
+       "displayName": "Fissa Gas",
+       "fullName": "Octopus Fissa Gas",
+       "params": {
+        "annualStandingCharge": "84.00",
+        "consumptionCharge": "0.4500",
+        "consumptionChargeUnits": "EUR/Smc",
+        "productType": "FIXED"
+       },
+       "prices": {
+        "annualStandingCharge": "84.00",
+        "consumptionCharge": "0.4500",
+        "consumptionChargeUnits": "EUR/Smc"
+       },
+       "termsAndConditionsUrl": "https://example.com/GAS-25.pdf",
+       "validTo": null
+      },
+      "status": "ON_SUPPLY",
+      "supplyStartDate": "2024-12-01"
+     }
+    ],
+    "id": "prop-1"
+   }
+  ]
+ },
+ "account_number": "A-1B2C3D4E",
+ "available_products": {},
+ "bills": {
+  "electricity": {
+   "amount_to_pay": 0,
+   "bills": [
+    {
+     "amount": 100.83,
+     "amount_remaining": 0.0,
+     "annulled": false,
+     "bill_type": "STATEMENT",
+     "charges": 130.83,
+     "commodity": "electricity",
+     "consumption": 499.0,
+     "credits": 30.0,
+     "due_date": "2026-12-07",
+     "energy_cost": 101.13,
+     "fixed_cost": 8.71,
+     "has_pdf": true,
+     "id": "201",
+     "issued_date": "2026-11-17",
+     "number": "KE-26-1B2C3D4E-011",
+     "period_end": "2026-10-31",
+     "period_start": "2026-10-01",
+     "unit": "kWh",
+     "unit_price": 0.2397,
+     "vat": 10.88
+    }
+   ],
+   "due_date": null,
+   "latest": {
+    "amount": 100.83,
+    "amount_remaining": 0.0,
+    "annulled": false,
+    "bill_type": "STATEMENT",
+    "charges": 130.83,
+    "commodity": "electricity",
+    "consumption": 499.0,
+    "credits": 30.0,
+    "due_date": "2026-12-07",
+    "energy_cost": 101.13,
+    "fixed_cost": 8.71,
+    "has_pdf": true,
+    "id": "201",
+    "issued_date": "2026-11-17",
+    "number": "KE-26-1B2C3D4E-011",
+    "period_end": "2026-10-31",
+    "period_start": "2026-10-01",
+    "unit": "kWh",
+    "unit_price": 0.2397,
+    "vat": 10.88
+   },
+   "monthly": [
+    {
+     "bill_number": "KE-26-1B2C3D4E-011",
+     "consumption": 499.0,
+     "cost": 121.83,
+     "energy_cost": 101.13,
+     "fixed_cost": 8.71,
+     "month": "2026-10-01",
+     "unit": "kWh"
+    }
+   ],
+   "recent": [
+    {
+     "amount": 100.83,
+     "amount_remaining": 0.0,
+     "annulled": false,
+     "bill_type": "STATEMENT",
+     "charges": 130.83,
+     "commodity": "electricity",
+     "consumption": 499.0,
+     "credits": 30.0,
+     "due_date": "2026-12-07",
+     "energy_cost": 101.13,
+     "fixed_cost": 8.71,
+     "has_pdf": true,
+     "id": "201",
+     "issued_date": "2026-11-17",
+     "number": "KE-26-1B2C3D4E-011",
+     "period_end": "2026-10-31",
+     "period_start": "2026-10-01",
+     "unit": "kWh",
+     "unit_price": 0.2397,
+     "vat": 10.88
+    }
+   ],
+   "unpaid_bills": []
+  },
+  "gas": {
+   "amount_to_pay": 19.91,
+   "bills": [
+    {
+     "amount": 19.91,
+     "amount_remaining": 19.91,
+     "annulled": false,
+     "bill_type": "STATEMENT",
+     "charges": 34.01,
+     "commodity": "gas",
+     "consumption": 9.0,
+     "credits": 14.1,
+     "due_date": "2026-12-31",
+     "energy_cost": 5.69,
+     "fixed_cost": 13.32,
+     "has_pdf": true,
+     "id": "103",
+     "issued_date": "2026-12-11",
+     "number": "KG-26-1B2C3D4E-012",
+     "period_end": "2026-11-30",
+     "period_start": "2026-11-01",
+     "unit": "Smc",
+     "unit_price": 2.1122,
+     "vat": 5.41
+    },
+    {
+     "amount": 14.1,
+     "amount_remaining": 0.0,
+     "annulled": false,
+     "bill_type": "STATEMENT",
+     "charges": 14.1,
+     "commodity": "gas",
+     "consumption": 1.0,
+     "credits": 0.0,
+     "due_date": "2026-12-01",
+     "energy_cost": 0.63,
+     "fixed_cost": 13.47,
+     "has_pdf": true,
+     "id": "102",
+     "issued_date": "2026-11-11",
+     "number": "KG-26-1B2C3D4E-011",
+     "period_end": "2026-10-31",
+     "period_start": "2026-10-01",
+     "unit": "Smc",
+     "unit_price": 14.1,
+     "vat": 2.49
+    },
+    {
+     "amount": 13.32,
+     "amount_remaining": 0.0,
+     "annulled": false,
+     "bill_type": "STATEMENT",
+     "charges": 13.32,
+     "commodity": "gas",
+     "consumption": 0.0,
+     "credits": 0.0,
+     "due_date": "2026-11-01",
+     "energy_cost": 0.0,
+     "fixed_cost": 13.32,
+     "has_pdf": true,
+     "id": "101",
+     "issued_date": "2026-10-10",
+     "number": "KG-26-1B2C3D4E-010",
+     "period_end": "2026-09-30",
+     "period_start": "2026-09-01",
+     "unit": "Smc",
+     "unit_price": null,
+     "vat": 2.4
+    }
+   ],
+   "due_date": "2026-12-31",
+   "latest": {
+    "amount": 19.91,
+    "amount_remaining": 19.91,
+    "annulled": false,
+    "bill_type": "STATEMENT",
+    "charges": 34.01,
+    "commodity": "gas",
+    "consumption": 9.0,
+    "credits": 14.1,
+    "due_date": "2026-12-31",
+    "energy_cost": 5.69,
+    "fixed_cost": 13.32,
+    "has_pdf": true,
+    "id": "103",
+    "issued_date": "2026-12-11",
+    "number": "KG-26-1B2C3D4E-012",
+    "period_end": "2026-11-30",
+    "period_start": "2026-11-01",
+    "unit": "Smc",
+    "unit_price": 2.1122,
+    "vat": 5.41
+   },
+   "monthly": [
+    {
+     "bill_number": "KG-26-1B2C3D4E-010",
+     "consumption": 0.0,
+     "cost": 13.32,
+     "energy_cost": 0.0,
+     "fixed_cost": 13.32,
+     "month": "2026-09-01",
+     "unit": "Smc"
+    },
+    {
+     "bill_number": "KG-26-1B2C3D4E-012",
+     "consumption": 2.0,
+     "cost": 15.0,
+     "energy_cost": 1.5,
+     "fixed_cost": 13.5,
+     "month": "2026-10-01",
+     "unit": "Smc"
+    },
+    {
+     "bill_number": "KG-26-1B2C3D4E-012",
+     "consumption": 9.0,
+     "cost": 19.01,
+     "energy_cost": 5.69,
+     "fixed_cost": 13.32,
+     "month": "2026-11-01",
+     "unit": "Smc"
+    }
+   ],
+   "recent": [
+    {
+     "amount": 19.91,
+     "amount_remaining": 19.91,
+     "annulled": false,
+     "bill_type": "STATEMENT",
+     "charges": 34.01,
+     "commodity": "gas",
+     "consumption": 9.0,
+     "credits": 14.1,
+     "due_date": "2026-12-31",
+     "energy_cost": 5.69,
+     "fixed_cost": 13.32,
+     "has_pdf": true,
+     "id": "103",
+     "issued_date": "2026-12-11",
+     "number": "KG-26-1B2C3D4E-012",
+     "period_end": "2026-11-30",
+     "period_start": "2026-11-01",
+     "unit": "Smc",
+     "unit_price": 2.1122,
+     "vat": 5.41
+    },
+    {
+     "amount": 14.1,
+     "amount_remaining": 0.0,
+     "annulled": false,
+     "bill_type": "STATEMENT",
+     "charges": 14.1,
+     "commodity": "gas",
+     "consumption": 1.0,
+     "credits": 0.0,
+     "due_date": "2026-12-01",
+     "energy_cost": 0.63,
+     "fixed_cost": 13.47,
+     "has_pdf": true,
+     "id": "102",
+     "issued_date": "2026-11-11",
+     "number": "KG-26-1B2C3D4E-011",
+     "period_end": "2026-10-31",
+     "period_start": "2026-10-01",
+     "unit": "Smc",
+     "unit_price": 14.1,
+     "vat": 2.49
+    },
+    {
+     "amount": 13.32,
+     "amount_remaining": 0.0,
+     "annulled": false,
+     "bill_type": "STATEMENT",
+     "charges": 13.32,
+     "commodity": "gas",
+     "consumption": 0.0,
+     "credits": 0.0,
+     "due_date": "2026-11-01",
+     "energy_cost": 0.0,
+     "fixed_cost": 13.32,
+     "has_pdf": true,
+     "id": "101",
+     "issued_date": "2026-10-10",
+     "number": "KG-26-1B2C3D4E-010",
+     "period_end": "2026-09-30",
+     "period_start": "2026-09-01",
+     "unit": "Smc",
+     "unit_price": null,
+     "vat": 2.4
+    }
+   ],
+   "unpaid_bills": [
+    "KG-26-1B2C3D4E-012"
+   ]
+  }
+ },
+ "current_electricity_product": {
+  "agreementId": "agr-2",
+  "code": "TOU-25",
+  "description": "Intelligent description",
+  "displayName": "Intelligent",
+  "grossRate": "14.5",
+  "isTimeOfUse": true,
+  "name": "Octopus Intelligent",
+  "params": {
+   "annualStandingCharge": "108.00",
+   "annualStandingChargeUnits": "EUR/year",
+   "consumptionCharge": "0.1450",
+   "consumptionChargeF2": "0.1350",
+   "consumptionChargeF3": "0.1150",
+   "consumptionChargeUnits": "EUR/kWh",
+   "productType": "FIXED_TIME_OF_USE"
+  },
+  "pricing": {
+   "annualStandingCharge": 108.0,
+   "annualStandingChargeUnits": "EUR/year",
+   "base": 0.145,
+   "f2": 0.135,
+   "f3": 0.115,
+   "units": "EUR/kWh"
+  },
+  "productType": "FIXED_TIME_OF_USE",
+  "rawPrices": {
+   "annualStandingCharge": "108.00",
+   "annualStandingChargeUnits": "EUR/year",
+   "consumptionCharge": "0.1450",
+   "consumptionChargeF2": "0.1350",
+   "consumptionChargeF3": "0.1150",
+   "consumptionChargeUnits": "EUR/kWh"
+  },
+  "supplyPoint": {
+   "cancellationReason": null,
+   "enrolmentStartDate": "2024-11-20",
+   "enrolmentStatus": "COMPLETED",
+   "id": "esp-1",
+   "isSmartMeter": true,
+   "pod": "IT001E00000000",
+   "status": "ON_SUPPLY",
+   "supplyStartDate": "2024-12-01"
+  },
+  "termsAndConditionsUrl": "https://example.com/TOU-25.pdf",
+  "timeslots": [],
+  "type": "TimeOfUse",
+  "unitRateForecast": [],
+  "validFrom": "2025-11-30T23:00:00+00:00",
+  "validTo": "2027-11-30T23:00:00+00:00"
+ },
+ "current_end": "2026-12-01 23:30:00+00:00",
+ "current_gas_product": {
+  "agreementId": "agr-3",
+  "code": "GAS-25",
+  "description": "Fissa Gas description",
+  "displayName": "Fissa Gas",
+  "grossRate": "45",
+  "name": "Octopus Fissa Gas",
+  "params": {
+   "annualStandingCharge": "84.00",
+   "consumptionCharge": "0.4500",
+   "consumptionChargeUnits": "EUR/Smc",
+   "productType": "FIXED"
+  },
+  "pricing": {
+   "annualStandingCharge": 84.0,
+   "base": 0.45,
+   "units": "EUR/Smc"
+  },
+  "rawPrices": {
+   "annualStandingCharge": "84.00",
+   "consumptionCharge": "0.4500",
+   "consumptionChargeUnits": "EUR/Smc"
+  },
+  "supplyPoint": {
+   "cancellationReason": null,
+   "enrolmentStartDate": "2024-11-20",
+   "enrolmentStatus": "COMPLETED",
+   "id": "gsp-1",
+   "isSmartMeter": true,
+   "pdr": "00000000000000",
+   "status": "ON_SUPPLY",
+   "supplyStartDate": "2024-12-01"
+  },
+  "termsAndConditionsUrl": "https://example.com/GAS-25.pdf",
+  "validFrom": "2024-11-30T23:00:00+00:00",
+  "validTo": null
+ },
+ "current_start": "2026-12-01 22:30:00+00:00",
+ "devices": [
+  {
+   "capabilities": [
+    {
+     "__typename": "FlexTriggerBoostChargeCapability"
+    }
+   ],
+   "chargingSessions": [
+    {
+     "cost": 2.97,
+     "currency": "EUR",
+     "end": "2026-11-06T03:30:00+00:00",
+     "energy_kwh": 21.4,
+     "soc_change": 35.0,
+     "soc_final": 80.0,
+     "start": "2026-11-05T22:00:00+00:00",
+     "type": "SMART"
+    }
+   ],
+   "deviceType": "ELECTRIC_VEHICLES",
+   "id": "00000000-0000-0000-0000-000000000001",
+   "integrationDeviceId": "ext-1",
+   "lastChargingSession": {
+    "cost": 2.97,
+    "currency": "EUR",
+    "end": "2026-11-06T03:30:00+00:00",
+    "energy_kwh": 21.4,
+    "soc_change": 35.0,
+    "soc_final": 80.0,
+    "start": "2026-11-05T22:00:00+00:00",
+    "type": "SMART"
+   },
+   "make": "Test",
+   "name": "My Car",
+   "preferenceSetting": {
+    "scheduleSettings": [
+     {
+      "max": 100,
+      "min": 10,
+      "step": 5,
+      "timeFrom": "04:00",
+      "timeStep": 30,
+      "timeTo": "17:00"
+     }
+    ]
+   },
+   "preferences": {
+    "mode": "CHARGE",
+    "schedules": [
+     {
+      "dayOfWeek": "MONDAY",
+      "max": 100,
+      "min": 10,
+      "time": "04:00:00"
+     }
+    ]
+   },
+   "provider": "TEST",
+   "status": {
+    "current": "LIVE",
+    "currentState": "SMART_CONTROL_IN_PROGRESS",
+    "isSuspended": false
+   },
+   "vehicleBatterySize": "75.0",
+   "vehicleVariant": {
+    "batterySize": "75.0",
+    "model": "Model X"
+   }
+  }
+ ],
+ "devices_raw": [
+  {
+   "capabilities": [
+    {
+     "__typename": "FlexTriggerBoostChargeCapability"
+    }
+   ],
+   "chargingSessions": [
+    {
+     "cost": 2.97,
+     "currency": "EUR",
+     "end": "2026-11-06T03:30:00+00:00",
+     "energy_kwh": 21.4,
+     "soc_change": 35.0,
+     "soc_final": 80.0,
+     "start": "2026-11-05T22:00:00+00:00",
+     "type": "SMART"
+    }
+   ],
+   "deviceType": "ELECTRIC_VEHICLES",
+   "id": "00000000-0000-0000-0000-000000000001",
+   "integrationDeviceId": "ext-1",
+   "lastChargingSession": {
+    "cost": 2.97,
+    "currency": "EUR",
+    "end": "2026-11-06T03:30:00+00:00",
+    "energy_kwh": 21.4,
+    "soc_change": 35.0,
+    "soc_final": 80.0,
+    "start": "2026-11-05T22:00:00+00:00",
+    "type": "SMART"
+   },
+   "make": "Test",
+   "name": "My Car",
+   "preferenceSetting": {
+    "scheduleSettings": [
+     {
+      "max": 100,
+      "min": 10,
+      "step": 5,
+      "timeFrom": "04:00",
+      "timeStep": 30,
+      "timeTo": "17:00"
+     }
+    ]
+   },
+   "preferences": {
+    "mode": "CHARGE",
+    "schedules": [
+     {
+      "dayOfWeek": "MONDAY",
+      "max": 100,
+      "min": 10,
+      "time": "04:00:00"
+     }
+    ]
+   },
+   "provider": "TEST",
+   "status": {
+    "current": "LIVE",
+    "currentState": "SMART_CONTROL_IN_PROGRESS",
+    "isSuspended": false
+   },
+   "vehicleBatterySize": "75.0",
+   "vehicleVariant": {
+    "batterySize": "75.0",
+    "model": "Model X"
+   }
+  }
+ ],
+ "dispatch_slots": [
+  {
+   "end": "2026-12-01T23:30:00+00:00",
+   "energy_kwh": "3.0",
+   "is_active": true,
+   "start": "2026-12-01T22:30:00+00:00",
+   "type": "BOOST"
+  },
+  {
+   "end": "2026-12-02T03:00:00+00:00",
+   "energy_kwh": "12.5",
+   "is_active": false,
+   "start": "2026-12-02T01:00:00+00:00",
+   "type": "SMART"
+  }
+ ],
+ "dispatch_window": {
+  "end": "2026-12-01 23:30:00+00:00",
+  "energy_kwh": "3.0",
+  "start": "2026-12-01 22:30:00+00:00",
+  "type": "BOOST"
+ },
+ "electricity_agreements": [
+  {
+   "id": "agr-1",
+   "is_active": false,
+   "product_code": "FIX-24",
+   "product_name": "Fissa 12M",
+   "valid_from": "2024-11-30T23:00:00+00:00",
+   "valid_to": "2025-11-30T23:00:00+00:00"
+  },
+  {
+   "id": "agr-2",
+   "is_active": true,
+   "product_code": "TOU-25",
+   "product_name": "Intelligent",
+   "valid_from": "2025-11-30T23:00:00+00:00",
+   "valid_to": "2027-11-30T23:00:00+00:00"
+  }
+ ],
+ "electricity_annual_standing_charge": 108.0,
+ "electricity_annual_standing_charge_units": "EUR/year",
+ "electricity_balance": -42.5,
+ "electricity_cancellation_reason": null,
+ "electricity_consumption_charge": 0.145,
+ "electricity_consumption_charge_f2": 0.135,
+ "electricity_consumption_charge_f3": 0.115,
+ "electricity_consumption_units": "EUR/kWh",
+ "electricity_contract_days_until_expiry": 364,
+ "electricity_contract_end": "2027-11-30T23:00:00+00:00",
+ "electricity_contract_start": "2025-11-30T23:00:00+00:00",
+ "electricity_daily": [
+  {
+   "bands": {
+    "F1": 3.0,
+    "F2": 1.0,
+    "F3": 1.0
+   },
+   "end": "2026-11-02T00:00:00+01:00",
+   "start": "2026-11-01T00:00:00+01:00",
+   "total": 5.0
+  },
+  {
+   "bands": {
+    "F1": 1.0,
+    "F2": 0.0,
+    "F3": 2.0
+   },
+   "end": "2026-11-03T00:00:00+01:00",
+   "start": "2026-11-02T00:00:00+01:00",
+   "total": 3.0
+  }
+ ],
+ "electricity_enrolment_start": "2024-11-20",
+ "electricity_enrolment_status": "COMPLETED",
+ "electricity_is_smart_meter": true,
+ "electricity_last_reading": {
+  "end": "2026-11-29T23:00:00+00:00",
+  "end_register_value": 400.0,
+  "reading_quality": "ACTUAL",
+  "register_id": "R2",
+  "source": "DISTRIBUTOR",
+  "start": null,
+  "start_register_value": null,
+  "unit": "kWh",
+  "value": null
+ },
+ "electricity_pod": "IT001E00000000",
+ "electricity_property_id": "prop-1",
+ "electricity_readings": [
+  {
+   "raw": {
+    "metaData": {
+     "utilityFilters": {
+      "marketSupplyPointId": "IT001E00000000",
+      "readingQuality": "ACTUAL",
+      "registerId": "R2"
+     }
+    },
+    "readAt": "2026-11-29T23:00:00+00:00",
+    "source": "DISTRIBUTOR",
+    "unit": "kWh",
+    "value": "400.000"
+   },
+   "readAt": "2026-11-29T23:00:00+00:00",
+   "readingQuality": "ACTUAL",
+   "registerId": "R2",
+   "source": "DISTRIBUTOR",
+   "supplyPointId": "IT001E00000000",
+   "unit": "kWh",
+   "value": 400.0
+  }
+ ],
+ "electricity_supply_point": {
+  "agreements": [
+   {
+    "agreedAt": "2024-11-30T23:00:00+00:00",
+    "id": "agr-1",
+    "isActive": false,
+    "product": {
+     "__typename": "ProductType",
+     "code": "FIX-24",
+     "description": "Fissa 12M description",
+     "displayName": "Fissa 12M",
+     "fullName": "Octopus Fissa 12M",
+     "params": {
+      "annualStandingCharge": "96.00",
+      "annualStandingChargeUnits": "EUR/year",
+      "consumptionCharge": "0.1300",
+      "consumptionChargeUnits": "EUR/kWh",
+      "productType": "FIXED_SINGLE_RATE"
+     },
+     "prices": {
+      "annualStandingCharge": "96.00",
+      "annualStandingChargeUnits": "EUR/year",
+      "consumptionCharge": "0.1300",
+      "consumptionChargeUnits": "EUR/kWh"
+     },
+     "termsAndConditionsUrl": "https://example.com/FIX-24.pdf",
+     "validTo": null
+    },
+    "terminatedAt": null,
+    "validFrom": "2024-11-30T23:00:00+00:00",
+    "validTo": "2025-11-30T23:00:00+00:00"
+   },
+   {
+    "agreedAt": "2025-11-30T23:00:00+00:00",
+    "id": "agr-2",
+    "isActive": true,
+    "product": {
+     "__typename": "ProductType",
+     "code": "TOU-25",
+     "description": "Intelligent description",
+     "displayName": "Intelligent",
+     "fullName": "Octopus Intelligent",
+     "params": {
+      "annualStandingCharge": "108.00",
+      "annualStandingChargeUnits": "EUR/year",
+      "consumptionCharge": "0.1450",
+      "consumptionChargeF2": "0.1350",
+      "consumptionChargeF3": "0.1150",
+      "consumptionChargeUnits": "EUR/kWh",
+      "productType": "FIXED_TIME_OF_USE"
+     },
+     "prices": {
+      "annualStandingCharge": "108.00",
+      "annualStandingChargeUnits": "EUR/year",
+      "consumptionCharge": "0.1450",
+      "consumptionChargeF2": "0.1350",
+      "consumptionChargeF3": "0.1150",
+      "consumptionChargeUnits": "EUR/kWh"
+     },
+     "termsAndConditionsUrl": "https://example.com/TOU-25.pdf",
+     "validTo": null
+    },
+    "terminatedAt": null,
+    "validFrom": "2025-11-30T23:00:00+00:00",
+    "validTo": "2027-11-30T23:00:00+00:00"
+   }
+  ],
+  "cancellationReason": null,
+  "enrolmentStartDate": "2024-11-20",
+  "enrolmentStatus": "COMPLETED",
+  "id": "esp-1",
+  "isSmartMeter": true,
+  "pod": "IT001E00000000",
+  "product": {
+   "__typename": "ProductType",
+   "code": "TOU-25",
+   "description": "Intelligent description",
+   "displayName": "Intelligent",
+   "fullName": "Octopus Intelligent",
+   "params": {
+    "annualStandingCharge": "108.00",
+    "annualStandingChargeUnits": "EUR/year",
+    "consumptionCharge": "0.1450",
+    "consumptionChargeF2": "0.1350",
+    "consumptionChargeF3": "0.1150",
+    "consumptionChargeUnits": "EUR/kWh",
+    "productType": "FIXED_TIME_OF_USE"
+   },
+   "prices": {
+    "annualStandingCharge": "108.00",
+    "annualStandingChargeUnits": "EUR/year",
+    "consumptionCharge": "0.1450",
+    "consumptionChargeF2": "0.1350",
+    "consumptionChargeF3": "0.1150",
+    "consumptionChargeUnits": "EUR/kWh"
+   },
+   "termsAndConditionsUrl": "https://example.com/TOU-25.pdf",
+   "validTo": null
+  },
+  "status": "ON_SUPPLY",
+  "supplyStartDate": "2024-12-01"
+ },
+ "electricity_supply_point_id": "esp-1",
+ "electricity_supply_start": "2024-12-01",
+ "electricity_supply_status": "ON_SUPPLY",
+ "electricity_terms_url": "https://example.com/TOU-25.pdf",
+ "gas_agreements": [
+  {
+   "id": "agr-3",
+   "is_active": true,
+   "product_code": "GAS-25",
+   "product_name": "Fissa Gas",
+   "valid_from": "2024-11-30T23:00:00+00:00",
+   "valid_to": null
+  }
+ ],
+ "gas_annual_standing_charge": 84.0,
+ "gas_annual_standing_charge_units": null,
+ "gas_balance": 9.0,
+ "gas_cancellation_reason": null,
+ "gas_consumption_units": "EUR/Smc",
+ "gas_contract_days_until_expiry": null,
+ "gas_contract_end": null,
+ "gas_contract_start": "2024-11-30T23:00:00+00:00",
+ "gas_enrolment_start": "2024-11-20",
+ "gas_enrolment_status": "COMPLETED",
+ "gas_is_smart_meter": true,
+ "gas_last_reading": {
+  "raw": {
+   "consumptionValue": "1530.0",
+   "readingDate": "2026-11-30",
+   "readingSource": "DISTRIBUTOR",
+   "readingType": "ACTUAL"
+  },
+  "readingDate": "2026-11-30",
+  "readingSource": "DISTRIBUTOR",
+  "readingType": "ACTUAL",
+  "unit": "m3",
+  "value": 1530.0
+ },
+ "gas_pdr": "00000000000000",
+ "gas_price": 0.45,
+ "gas_products": [
+  {
+   "agreementId": "agr-3",
+   "code": "GAS-25",
+   "description": "Fissa Gas description",
+   "displayName": "Fissa Gas",
+   "grossRate": "45",
+   "name": "Octopus Fissa Gas",
+   "params": {
+    "annualStandingCharge": "84.00",
+    "consumptionCharge": "0.4500",
+    "consumptionChargeUnits": "EUR/Smc",
+    "productType": "FIXED"
+   },
+   "pricing": {
+    "annualStandingCharge": 84.0,
+    "base": 0.45,
+    "units": "EUR/Smc"
+   },
+   "rawPrices": {
+    "annualStandingCharge": "84.00",
+    "consumptionCharge": "0.4500",
+    "consumptionChargeUnits": "EUR/Smc"
+   },
+   "supplyPoint": {
+    "cancellationReason": null,
+    "enrolmentStartDate": "2024-11-20",
+    "enrolmentStatus": "COMPLETED",
+    "id": "gsp-1",
+    "isSmartMeter": true,
+    "pdr": "00000000000000",
+    "status": "ON_SUPPLY",
+    "supplyStartDate": "2024-12-01"
+   },
+   "termsAndConditionsUrl": "https://example.com/GAS-25.pdf",
+   "validFrom": "2024-11-30T23:00:00+00:00",
+   "validTo": null
+  }
+ ],
+ "gas_property_id": "prop-1",
+ "gas_readings": [
+  {
+   "raw": {
+    "consumptionValue": "1480.0",
+    "readingDate": "2026-10-31",
+    "readingSource": "DISTRIBUTOR",
+    "readingType": "ACTUAL"
+   },
+   "readingDate": "2026-10-31",
+   "readingSource": "DISTRIBUTOR",
+   "readingType": "ACTUAL",
+   "unit": "m3",
+   "value": 1480.0
+  },
+  {
+   "raw": {
+    "consumptionValue": "1530.0",
+    "readingDate": "2026-11-30",
+    "readingSource": "DISTRIBUTOR",
+    "readingType": "ACTUAL"
+   },
+   "readingDate": "2026-11-30",
+   "readingSource": "DISTRIBUTOR",
+   "readingType": "ACTUAL",
+   "unit": "m3",
+   "value": 1530.0
+  }
+ ],
+ "gas_supply_point": {
+  "agreements": [
+   {
+    "agreedAt": "2024-11-30T23:00:00+00:00",
+    "id": "agr-3",
+    "isActive": true,
+    "product": {
+     "__typename": "ProductType",
+     "code": "GAS-25",
+     "description": "Fissa Gas description",
+     "displayName": "Fissa Gas",
+     "fullName": "Octopus Fissa Gas",
+     "params": {
+      "annualStandingCharge": "84.00",
+      "consumptionCharge": "0.4500",
+      "consumptionChargeUnits": "EUR/Smc",
+      "productType": "FIXED"
+     },
+     "prices": {
+      "annualStandingCharge": "84.00",
+      "consumptionCharge": "0.4500",
+      "consumptionChargeUnits": "EUR/Smc"
+     },
+     "termsAndConditionsUrl": "https://example.com/GAS-25.pdf",
+     "validTo": null
+    },
+    "terminatedAt": null,
+    "validFrom": "2024-11-30T23:00:00+00:00",
+    "validTo": null
+   }
+  ],
+  "cancellationReason": null,
+  "enrolmentStartDate": "2024-11-20",
+  "enrolmentStatus": "COMPLETED",
+  "id": "gsp-1",
+  "isSmartMeter": true,
+  "pdr": "00000000000000",
+  "product": {
+   "__typename": "ProductType",
+   "code": "GAS-25",
+   "description": "Fissa Gas description",
+   "displayName": "Fissa Gas",
+   "fullName": "Octopus Fissa Gas",
+   "params": {
+    "annualStandingCharge": "84.00",
+    "consumptionCharge": "0.4500",
+    "consumptionChargeUnits": "EUR/Smc",
+    "productType": "FIXED"
+   },
+   "prices": {
+    "annualStandingCharge": "84.00",
+    "consumptionCharge": "0.4500",
+    "consumptionChargeUnits": "EUR/Smc"
+   },
+   "termsAndConditionsUrl": "https://example.com/GAS-25.pdf",
+   "validTo": null
+  },
+  "status": "ON_SUPPLY",
+  "supplyStartDate": "2024-12-01"
+ },
+ "gas_supply_start": "2024-12-01",
+ "gas_supply_status": "ON_SUPPLY",
+ "gas_terms_url": "https://example.com/GAS-25.pdf",
+ "has_electricity_tariff": true,
+ "heat_balance": 0.0,
+ "last_updated": {
+  "account": "2026-12-01 23:00:00+00:00",
+  "bills": "2026-12-01 23:00:00+00:00",
+  "charging_sessions": "2026-12-01 23:00:00+00:00",
+  "readings": "2026-12-01 23:00:00+00:00"
+ },
+ "ledgers": [
+  {
+   "balanceDetails": {
+    "amountAsMinorUnits": -4250
+   },
+   "ledgerType": "IT_ELECTRICITY_LEDGER"
+  },
+  {
+   "balanceDetails": {
+    "amountAsMinorUnits": 900
+   },
+   "ledgerType": "IT_GAS_LEDGER"
+  },
+  {
+   "balanceDetails": {
+    "amountAsMinorUnits": 0
+   },
+   "ledgerType": "IT_HEAT_LEDGER"
+  },
+  {
+   "balanceDetails": {
+    "amountAsMinorUnits": 1800
+   },
+   "ledgerType": "IT_TV_FEE"
+  }
+ ],
+ "next_end": "2026-12-02 03:00:00+00:00",
+ "next_start": "2026-12-02 01:00:00+00:00",
+ "other_ledgers": {
+  "IT_TV_FEE": 18.0
+ },
+ "planned_dispatches": [
+  {
+   "delta": "12.5",
+   "deltaKwh": "12.5",
+   "end": "2026-12-02T03:00:00+00:00",
+   "endDt": "2026-12-02T03:00:00+00:00",
+   "meta": {
+    "deviceId": "00000000-0000-0000-0000-000000000001",
+    "source": "flex_api",
+    "type": "SMART"
+   },
+   "start": "2026-12-02T01:00:00+00:00",
+   "startDt": "2026-12-02T01:00:00+00:00",
+   "type": "SMART"
+  },
+  {
+   "delta": "3.0",
+   "deltaKwh": "3.0",
+   "end": "2026-12-01T23:30:00+00:00",
+   "endDt": "2026-12-01T23:30:00+00:00",
+   "meta": {
+    "deviceId": "00000000-0000-0000-0000-000000000001",
+    "source": "flex_api",
+    "type": "BOOST"
+   },
+   "start": "2026-12-01T22:30:00+00:00",
+   "startDt": "2026-12-01T22:30:00+00:00",
+   "type": "BOOST"
+  }
+ ],
+ "products": [
+  {
+   "agreementId": "agr-1",
+   "code": "FIX-24",
+   "description": "Fissa 12M description",
+   "displayName": "Fissa 12M",
+   "grossRate": "13",
+   "isTimeOfUse": false,
+   "name": "Octopus Fissa 12M",
+   "params": {
+    "annualStandingCharge": "96.00",
+    "annualStandingChargeUnits": "EUR/year",
+    "consumptionCharge": "0.1300",
+    "consumptionChargeUnits": "EUR/kWh",
+    "productType": "FIXED_SINGLE_RATE"
+   },
+   "pricing": {
+    "annualStandingCharge": 96.0,
+    "annualStandingChargeUnits": "EUR/year",
+    "base": 0.13,
+    "f2": null,
+    "f3": null,
+    "units": "EUR/kWh"
+   },
+   "productType": "FIXED_SINGLE_RATE",
+   "rawPrices": {
+    "annualStandingCharge": "96.00",
+    "annualStandingChargeUnits": "EUR/year",
+    "consumptionCharge": "0.1300",
+    "consumptionChargeUnits": "EUR/kWh"
+   },
+   "supplyPoint": {
+    "cancellationReason": null,
+    "enrolmentStartDate": "2024-11-20",
+    "enrolmentStatus": "COMPLETED",
+    "id": "esp-1",
+    "isSmartMeter": true,
+    "pod": "IT001E00000000",
+    "status": "ON_SUPPLY",
+    "supplyStartDate": "2024-12-01"
+   },
+   "termsAndConditionsUrl": "https://example.com/FIX-24.pdf",
+   "timeslots": [],
+   "type": "Simple",
+   "unitRateForecast": [],
+   "validFrom": "2024-11-30T23:00:00+00:00",
+   "validTo": "2025-11-30T23:00:00+00:00"
+  },
+  {
+   "agreementId": "agr-2",
+   "code": "TOU-25",
+   "description": "Intelligent description",
+   "displayName": "Intelligent",
+   "grossRate": "14.5",
+   "isTimeOfUse": true,
+   "name": "Octopus Intelligent",
+   "params": {
+    "annualStandingCharge": "108.00",
+    "annualStandingChargeUnits": "EUR/year",
+    "consumptionCharge": "0.1450",
+    "consumptionChargeF2": "0.1350",
+    "consumptionChargeF3": "0.1150",
+    "consumptionChargeUnits": "EUR/kWh",
+    "productType": "FIXED_TIME_OF_USE"
+   },
+   "pricing": {
+    "annualStandingCharge": 108.0,
+    "annualStandingChargeUnits": "EUR/year",
+    "base": 0.145,
+    "f2": 0.135,
+    "f3": 0.115,
+    "units": "EUR/kWh"
+   },
+   "productType": "FIXED_TIME_OF_USE",
+   "rawPrices": {
+    "annualStandingCharge": "108.00",
+    "annualStandingChargeUnits": "EUR/year",
+    "consumptionCharge": "0.1450",
+    "consumptionChargeF2": "0.1350",
+    "consumptionChargeF3": "0.1150",
+    "consumptionChargeUnits": "EUR/kWh"
+   },
+   "supplyPoint": {
+    "cancellationReason": null,
+    "enrolmentStartDate": "2024-11-20",
+    "enrolmentStatus": "COMPLETED",
+    "id": "esp-1",
+    "isSmartMeter": true,
+    "pod": "IT001E00000000",
+    "status": "ON_SUPPLY",
+    "supplyStartDate": "2024-12-01"
+   },
+   "termsAndConditionsUrl": "https://example.com/TOU-25.pdf",
+   "timeslots": [],
+   "type": "TimeOfUse",
+   "unitRateForecast": [],
+   "validFrom": "2025-11-30T23:00:00+00:00",
+   "validTo": "2027-11-30T23:00:00+00:00"
+  }
+ ],
+ "products_raw": [
+  {
+   "agreementId": "agr-1",
+   "code": "FIX-24",
+   "description": "Fissa 12M description",
+   "displayName": "Fissa 12M",
+   "grossRate": "13",
+   "isTimeOfUse": false,
+   "name": "Octopus Fissa 12M",
+   "params": {
+    "annualStandingCharge": "96.00",
+    "annualStandingChargeUnits": "EUR/year",
+    "consumptionCharge": "0.1300",
+    "consumptionChargeUnits": "EUR/kWh",
+    "productType": "FIXED_SINGLE_RATE"
+   },
+   "pricing": {
+    "annualStandingCharge": 96.0,
+    "annualStandingChargeUnits": "EUR/year",
+    "base": 0.13,
+    "f2": null,
+    "f3": null,
+    "units": "EUR/kWh"
+   },
+   "productType": "FIXED_SINGLE_RATE",
+   "rawPrices": {
+    "annualStandingCharge": "96.00",
+    "annualStandingChargeUnits": "EUR/year",
+    "consumptionCharge": "0.1300",
+    "consumptionChargeUnits": "EUR/kWh"
+   },
+   "supplyPoint": {
+    "cancellationReason": null,
+    "enrolmentStartDate": "2024-11-20",
+    "enrolmentStatus": "COMPLETED",
+    "id": "esp-1",
+    "isSmartMeter": true,
+    "pod": "IT001E00000000",
+    "status": "ON_SUPPLY",
+    "supplyStartDate": "2024-12-01"
+   },
+   "termsAndConditionsUrl": "https://example.com/FIX-24.pdf",
+   "timeslots": [],
+   "type": "Simple",
+   "unitRateForecast": [],
+   "validFrom": "2024-11-30T23:00:00+00:00",
+   "validTo": "2025-11-30T23:00:00+00:00"
+  },
+  {
+   "agreementId": "agr-2",
+   "code": "TOU-25",
+   "description": "Intelligent description",
+   "displayName": "Intelligent",
+   "grossRate": "14.5",
+   "isTimeOfUse": true,
+   "name": "Octopus Intelligent",
+   "params": {
+    "annualStandingCharge": "108.00",
+    "annualStandingChargeUnits": "EUR/year",
+    "consumptionCharge": "0.1450",
+    "consumptionChargeF2": "0.1350",
+    "consumptionChargeF3": "0.1150",
+    "consumptionChargeUnits": "EUR/kWh",
+    "productType": "FIXED_TIME_OF_USE"
+   },
+   "pricing": {
+    "annualStandingCharge": 108.0,
+    "annualStandingChargeUnits": "EUR/year",
+    "base": 0.145,
+    "f2": 0.135,
+    "f3": 0.115,
+    "units": "EUR/kWh"
+   },
+   "productType": "FIXED_TIME_OF_USE",
+   "rawPrices": {
+    "annualStandingCharge": "108.00",
+    "annualStandingChargeUnits": "EUR/year",
+    "consumptionCharge": "0.1450",
+    "consumptionChargeF2": "0.1350",
+    "consumptionChargeF3": "0.1150",
+    "consumptionChargeUnits": "EUR/kWh"
+   },
+   "supplyPoint": {
+    "cancellationReason": null,
+    "enrolmentStartDate": "2024-11-20",
+    "enrolmentStatus": "COMPLETED",
+    "id": "esp-1",
+    "isSmartMeter": true,
+    "pod": "IT001E00000000",
+    "status": "ON_SUPPLY",
+    "supplyStartDate": "2024-12-01"
+   },
+   "termsAndConditionsUrl": "https://example.com/TOU-25.pdf",
+   "timeslots": [],
+   "type": "TimeOfUse",
+   "unitRateForecast": [],
+   "validFrom": "2025-11-30T23:00:00+00:00",
+   "validTo": "2027-11-30T23:00:00+00:00"
+  }
+ ],
+ "properties": [
+  {
+   "electricitySupplyPoints": [
+    {
+     "agreements": [
+      {
+       "agreedAt": "2024-11-30T23:00:00+00:00",
+       "id": "agr-1",
+       "isActive": false,
+       "product": {
+        "__typename": "ProductType",
+        "code": "FIX-24",
+        "description": "Fissa 12M description",
+        "displayName": "Fissa 12M",
+        "fullName": "Octopus Fissa 12M",
+        "params": {
+         "annualStandingCharge": "96.00",
+         "annualStandingChargeUnits": "EUR/year",
+         "consumptionCharge": "0.1300",
+         "consumptionChargeUnits": "EUR/kWh",
+         "productType": "FIXED_SINGLE_RATE"
+        },
+        "prices": {
+         "annualStandingCharge": "96.00",
+         "annualStandingChargeUnits": "EUR/year",
+         "consumptionCharge": "0.1300",
+         "consumptionChargeUnits": "EUR/kWh"
+        },
+        "termsAndConditionsUrl": "https://example.com/FIX-24.pdf",
+        "validTo": null
+       },
+       "terminatedAt": null,
+       "validFrom": "2024-11-30T23:00:00+00:00",
+       "validTo": "2025-11-30T23:00:00+00:00"
+      },
+      {
+       "agreedAt": "2025-11-30T23:00:00+00:00",
+       "id": "agr-2",
+       "isActive": true,
+       "product": {
+        "__typename": "ProductType",
+        "code": "TOU-25",
+        "description": "Intelligent description",
+        "displayName": "Intelligent",
+        "fullName": "Octopus Intelligent",
+        "params": {
+         "annualStandingCharge": "108.00",
+         "annualStandingChargeUnits": "EUR/year",
+         "consumptionCharge": "0.1450",
+         "consumptionChargeF2": "0.1350",
+         "consumptionChargeF3": "0.1150",
+         "consumptionChargeUnits": "EUR/kWh",
+         "productType": "FIXED_TIME_OF_USE"
+        },
+        "prices": {
+         "annualStandingCharge": "108.00",
+         "annualStandingChargeUnits": "EUR/year",
+         "consumptionCharge": "0.1450",
+         "consumptionChargeF2": "0.1350",
+         "consumptionChargeF3": "0.1150",
+         "consumptionChargeUnits": "EUR/kWh"
+        },
+        "termsAndConditionsUrl": "https://example.com/TOU-25.pdf",
+        "validTo": null
+       },
+       "terminatedAt": null,
+       "validFrom": "2025-11-30T23:00:00+00:00",
+       "validTo": "2027-11-30T23:00:00+00:00"
+      }
+     ],
+     "cancellationReason": null,
+     "enrolmentStartDate": "2024-11-20",
+     "enrolmentStatus": "COMPLETED",
+     "id": "esp-1",
+     "isSmartMeter": true,
+     "pod": "IT001E00000000",
+     "product": {
+      "__typename": "ProductType",
+      "code": "TOU-25",
+      "description": "Intelligent description",
+      "displayName": "Intelligent",
+      "fullName": "Octopus Intelligent",
+      "params": {
+       "annualStandingCharge": "108.00",
+       "annualStandingChargeUnits": "EUR/year",
+       "consumptionCharge": "0.1450",
+       "consumptionChargeF2": "0.1350",
+       "consumptionChargeF3": "0.1150",
+       "consumptionChargeUnits": "EUR/kWh",
+       "productType": "FIXED_TIME_OF_USE"
+      },
+      "prices": {
+       "annualStandingCharge": "108.00",
+       "annualStandingChargeUnits": "EUR/year",
+       "consumptionCharge": "0.1450",
+       "consumptionChargeF2": "0.1350",
+       "consumptionChargeF3": "0.1150",
+       "consumptionChargeUnits": "EUR/kWh"
+      },
+      "termsAndConditionsUrl": "https://example.com/TOU-25.pdf",
+      "validTo": null
+     },
+     "status": "ON_SUPPLY",
+     "supplyStartDate": "2024-12-01"
+    }
+   ],
+   "gasSupplyPoints": [
+    {
+     "agreements": [
+      {
+       "agreedAt": "2024-11-30T23:00:00+00:00",
+       "id": "agr-3",
+       "isActive": true,
+       "product": {
+        "__typename": "ProductType",
+        "code": "GAS-25",
+        "description": "Fissa Gas description",
+        "displayName": "Fissa Gas",
+        "fullName": "Octopus Fissa Gas",
+        "params": {
+         "annualStandingCharge": "84.00",
+         "consumptionCharge": "0.4500",
+         "consumptionChargeUnits": "EUR/Smc",
+         "productType": "FIXED"
+        },
+        "prices": {
+         "annualStandingCharge": "84.00",
+         "consumptionCharge": "0.4500",
+         "consumptionChargeUnits": "EUR/Smc"
+        },
+        "termsAndConditionsUrl": "https://example.com/GAS-25.pdf",
+        "validTo": null
+       },
+       "terminatedAt": null,
+       "validFrom": "2024-11-30T23:00:00+00:00",
+       "validTo": null
+      }
+     ],
+     "cancellationReason": null,
+     "enrolmentStartDate": "2024-11-20",
+     "enrolmentStatus": "COMPLETED",
+     "id": "gsp-1",
+     "isSmartMeter": true,
+     "pdr": "00000000000000",
+     "product": {
+      "__typename": "ProductType",
+      "code": "GAS-25",
+      "description": "Fissa Gas description",
+      "displayName": "Fissa Gas",
+      "fullName": "Octopus Fissa Gas",
+      "params": {
+       "annualStandingCharge": "84.00",
+       "consumptionCharge": "0.4500",
+       "consumptionChargeUnits": "EUR/Smc",
+       "productType": "FIXED"
+      },
+      "prices": {
+       "annualStandingCharge": "84.00",
+       "consumptionCharge": "0.4500",
+       "consumptionChargeUnits": "EUR/Smc"
+      },
+      "termsAndConditionsUrl": "https://example.com/GAS-25.pdf",
+      "validTo": null
+     },
+     "status": "ON_SUPPLY",
+     "supplyStartDate": "2024-12-01"
+    }
+   ],
+   "id": "prop-1"
+  }
+ ],
+ "property_ids": [
+  "prop-1"
+ ],
+ "vehicle_battery_size_in_kwh": 75.0
+}
