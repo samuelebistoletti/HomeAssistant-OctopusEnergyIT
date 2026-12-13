@@ -137,3 +137,32 @@ class TestSetup:
     async def test_device_without_the_preferences_capability_is_skipped(self):
         other = {"__typename": "FlexSuspendDeviceCapability"}
         assert await self._entities([_device(capabilities=[other])]) == []
+
+
+class TestUpdateLocalSchedule:
+    def test_missing_device_changes_nothing_and_sends_no_update(self):
+        select, coordinator, _api = _select()
+        coordinator.data = {ACCOUNT_NUMBER: {"devices": []}}
+        select._update_local_schedule(target_time="08:00")
+        coordinator.async_set_updated_data.assert_not_called()
+
+    def test_missing_coordinator_data_does_not_raise(self):
+        select, coordinator, _api = _select()
+        coordinator.data = None
+        select._update_local_schedule(target_time="08:00")
+        coordinator.async_set_updated_data.assert_not_called()
+
+    def test_updates_the_shared_device_and_signals_with_a_new_dict(self):
+        select, coordinator, _api = _select()
+        before = coordinator.data
+        select._update_local_schedule(target_percentage=60, target_time="06:00:00")
+        schedule = before[ACCOUNT_NUMBER]["devices"][0]["preferences"]["schedules"][0]
+        assert schedule == {"max": 60, "time": "06:00:00"}
+        (sent,) = coordinator.async_set_updated_data.call_args.args
+        assert sent == before
+        assert sent is not before
+
+    def test_device_without_a_schedule_still_signals(self):
+        select, coordinator, _api = _select(_device(preferences={}))
+        select._update_local_schedule(target_time="08:00")
+        coordinator.async_set_updated_data.assert_called_once()

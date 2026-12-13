@@ -261,7 +261,7 @@ class TestOctopusSwitchAvailable:
 class TestOctopusSwitchIsOn:
     """Tests for OctopusSwitch.is_on."""
 
-    _UTCNOW = "custom_components.octopus_energy_it.switch.utcnow"
+    _UTCNOW = "custom_components.octopus_energy_it.entity.utcnow"
 
     def _make(self, is_suspended: bool) -> "OctopusSwitch":
         device = {"id": DEVICE_ID_1, "status": {"isSuspended": is_suspended}}
@@ -275,26 +275,14 @@ class TestOctopusSwitchIsOn:
         switch = self._make(is_suspended=True)
         assert switch.is_on is False
 
-    def test_pending_state_returned_before_timeout(self):
-        """While _is_switching, is_on returns _pending_state instead of API state."""
-        switch = self._make(is_suspended=True)  # API says off
-        switch._is_switching = True
-        switch._pending_state = True  # optimistic: we want it on
-        switch._pending_until = datetime(2099, 1, 1, tzinfo=_UTC)
+    def test_unconfirmed_request_times_out_to_the_reported_state(self):
+        switch = self._make(is_suspended=True)  # reported: off
+        switch.async_write_ha_state = MagicMock()
         with patch(self._UTCNOW, return_value=datetime(2026, 1, 1, tzinfo=_UTC)):
-            assert switch.is_on is True  # pending overrides API
-
-    def test_pending_state_cleared_after_timeout(self):
-        """After timeout, pending is cleared and API state wins."""
-        switch = self._make(is_suspended=True)  # API says off
-        switch._is_switching = True
-        switch._pending_state = True
-        switch._pending_until = datetime(2020, 1, 1, tzinfo=_UTC)  # past
-        with patch(self._UTCNOW, return_value=datetime(2026, 1, 1, tzinfo=_UTC)):
-            result = switch.is_on
-        # After timeout expiry, pending cleared, device is suspended → False
-        assert result is False
-        assert switch._is_switching is False
+            switch._set_pending(True)
+            assert switch.is_on is True
+        with patch(self._UTCNOW, return_value=datetime(2026, 1, 1, 0, 6, tzinfo=_UTC)):
+            assert switch.is_on is False
         assert switch._pending_state is None
 
     def test_no_device_returns_false(self):
@@ -314,7 +302,7 @@ class TestOctopusSwitchTurnOnOff:
 
     from unittest.mock import AsyncMock as _AsyncMock
 
-    _UTCNOW = "custom_components.octopus_energy_it.switch.utcnow"
+    _UTCNOW = "custom_components.octopus_energy_it.entity.utcnow"
     _FIXED_NOW = datetime(2026, 3, 18, 12, 0, 0, tzinfo=_UTC)
 
     def _make(self, is_suspended=False):
@@ -352,7 +340,6 @@ class TestOctopusSwitchTurnOnOff:
             pytest.raises(HomeAssistantError),
         ):
             await switch.async_turn_on()
-        assert switch._is_switching is False
         assert switch._pending_state is None
 
     @pytest.mark.asyncio
@@ -364,7 +351,6 @@ class TestOctopusSwitchTurnOnOff:
             pytest.raises(HomeAssistantError),
         ):
             await switch.async_turn_on()
-        assert switch._is_switching is False
         assert switch._pending_state is None
 
     @pytest.mark.asyncio
@@ -386,7 +372,6 @@ class TestOctopusSwitchTurnOnOff:
             pytest.raises(HomeAssistantError),
         ):
             await switch.async_turn_off()
-        assert switch._is_switching is False
         assert switch._pending_state is None
 
 
@@ -402,23 +387,22 @@ class TestOctopusSwitchCoordinatorUpdate:
         switch.async_write_ha_state = MagicMock()
         return switch
 
-    def test_state_updated_from_coordinator(self):
-        switch = self._make_with_device(is_suspended=False)
-        switch._current_state = False  # stale
-        # Coordinator now says not suspended (on)
+    def test_unconfirmed_pending_state_is_kept(self):
+        """Kraken still reports the old state: keep showing the requested one."""
+        switch = self._make_with_device(is_suspended=True)
+        switch._set_pending(True)
         switch._handle_coordinator_update()
-        assert switch._current_state is True
+        assert switch._pending_state is True
+        assert switch.is_on is True
 
     def test_switching_confirmed_clears_pending(self):
-        """When API confirms the pending state, _is_switching is cleared."""
+        """When Kraken reports the requested state, the pending state is cleared."""
         device = {"id": DEVICE_ID_1, "status": {"isSuspended": False}}
         coordinator = _make_coordinator({"devices": [device]})
         switch = _make_octopus_switch(device, coordinator=coordinator)
         switch.async_write_ha_state = MagicMock()
-        switch._is_switching = True
         switch._pending_state = True  # wanted: on (not suspended)
         switch._handle_coordinator_update()
-        assert switch._is_switching is False
         assert switch._pending_state is None
 
     def test_always_writes_ha_state(self):
@@ -433,7 +417,7 @@ class TestOctopusSwitchCoordinatorUpdate:
 
 
 class TestBoostChargeSwitchIsOn:
-    _UTCNOW = "custom_components.octopus_energy_it.switch.utcnow"
+    _UTCNOW = "custom_components.octopus_energy_it.entity.utcnow"
 
     def _switch_with_state(self, current_state: str) -> "BoostChargeSwitch":
         device = {
@@ -464,23 +448,29 @@ class TestBoostChargeSwitchIsOn:
         switch = _make_boost_switch(DEVICE_ID_1, coordinator=coordinator)
         assert switch.is_on is False
 
-    def test_pending_state_overrides_before_timeout(self):
-        switch = self._switch_with_state("SMART_CONTROL_CAPABLE")  # API: off
-        switch._is_switching = True
-        switch._pending_state = True
-        switch._pending_until = datetime(2099, 1, 1, tzinfo=_UTC)
-        with patch(self._UTCNOW, return_value=datetime(2026, 1, 1, tzinfo=_UTC)):
-            assert switch.is_on is True
+    def test_requested_state_is_shown_until_confirmed(self):
+        switch = self._switch_with_state("SMART_CONTROL_CAPABLE")  # reported: off
+        switch.async_write_ha_state = MagicMock()
+        switch._set_pending(True)
+        assert switch.is_on is True
 
-    def test_pending_cleared_after_timeout(self):
+        switch._handle_coordinator_update()  # still not boosting
+        assert switch._pending_state is True
+
+        device = switch.coordinator.data[ACCOUNT]["devices"][0]
+        device["status"]["currentState"] = "BOOSTING"
+        switch._handle_coordinator_update()
+        assert switch._pending_state is None
+        assert switch.is_on is True
+
+    def test_unconfirmed_request_times_out_to_the_reported_state(self):
         switch = self._switch_with_state("SMART_CONTROL_CAPABLE")
-        switch._is_switching = True
-        switch._pending_state = True
-        switch._pending_until = datetime(2020, 1, 1, tzinfo=_UTC)  # past
+        switch.async_write_ha_state = MagicMock()
         with patch(self._UTCNOW, return_value=datetime(2026, 1, 1, tzinfo=_UTC)):
-            result = switch.is_on
-        assert result is False
-        assert switch._is_switching is False
+            switch._set_pending(True)
+        with patch(self._UTCNOW, return_value=datetime(2026, 1, 1, 0, 6, tzinfo=_UTC)):
+            assert switch.is_on is False
+        assert switch._pending_state is None
 
 
 # ---------------------------------------------------------------------------
@@ -489,7 +479,7 @@ class TestBoostChargeSwitchIsOn:
 
 
 class TestBoostChargeSwitchTurnOnOff:
-    _UTCNOW = "custom_components.octopus_energy_it.switch.utcnow"
+    _UTCNOW = "custom_components.octopus_energy_it.entity.utcnow"
     _FIXED_NOW = datetime(2026, 3, 18, 12, 0, 0, tzinfo=_UTC)
 
     def _make(self, current_state="SMART_CONTROL_CAPABLE"):
@@ -532,7 +522,7 @@ class TestBoostChargeSwitchTurnOnOff:
             pytest.raises(HomeAssistantError),
         ):
             await switch.async_turn_on()
-        assert switch._is_switching is False
+        assert switch._pending_state is None
 
     @pytest.mark.asyncio
     async def test_turn_on_api_exception_clears_pending(self):
@@ -546,7 +536,7 @@ class TestBoostChargeSwitchTurnOnOff:
             pytest.raises(HomeAssistantError),
         ):
             await switch.async_turn_on()
-        assert switch._is_switching is False
+        assert switch._pending_state is None
 
     @pytest.mark.asyncio
     async def test_turn_off_calls_cancel_api(self):

@@ -25,6 +25,7 @@ from .entity import (
     OctopusCoordinatorEntity,
     OctopusPublicProductsEntity,
     boost_flags,
+    find_device,
     get_account_data as _get_account_data,
     resolve_account_numbers,
 )
@@ -1892,11 +1893,8 @@ class OctopusLastChargingSessionSensor(OctopusCoordinatorEntity, SensorEntity):
         )
 
     def _session(self) -> dict[str, Any] | None:
-        account_data = _get_account_data(self.coordinator, self._account_number) or {}
-        for device in account_data.get("devices") or []:
-            if device.get("id") == self._device_id:
-                return device.get("lastChargingSession")
-        return None
+        device = find_device(self.coordinator, self._account_number, self._device_id)
+        return device.get("lastChargingSession") if device else None
 
     @property
     def native_value(self) -> float | None:

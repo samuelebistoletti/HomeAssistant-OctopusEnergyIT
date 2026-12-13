@@ -2,15 +2,21 @@
 
 from __future__ import annotations
 
+from datetime import datetime, timedelta
+import logging
 from typing import TYPE_CHECKING, Any
 
+from homeassistant.core import callback
 from homeassistant.helpers.device_registry import DeviceInfo
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
+from homeassistant.util.dt import utcnow
 
 from .const import DEFAULT_TIME_WINDOW, DOMAIN
 
 if TYPE_CHECKING:
     from homeassistant.config_entries import ConfigEntry
+
+_LOGGER = logging.getLogger(__name__)
 
 
 # ---------------------------------------------------------------------------
@@ -25,6 +31,20 @@ def get_account_data(coordinator, account_number: str) -> dict[str, Any] | None:
         account_data = data.get(account_number)
         if isinstance(account_data, dict):
             return account_data
+    return None
+
+
+def find_device(
+    coordinator, account_number: str, device_id: str
+) -> dict[str, Any] | None:
+    """Return the device *device_id* of *account_number*, None if it is not there."""
+    account = get_account_data(coordinator, account_number)
+    devices = (account or {}).get("devices")
+    if not isinstance(devices, list):
+        return None
+    for device in devices:
+        if isinstance(device, dict) and device.get("id") == device_id:
+            return device
     return None
 
 
@@ -142,6 +162,72 @@ class OctopusCoordinatorEntity(OctopusEntityMixin, CoordinatorEntity):
         CoordinatorEntity.__init__(self, coordinator)
 
 
+PENDING_STATE_TIMEOUT = timedelta(minutes=5)
+
+
+class OctopusPendingStateMixin:
+    """Optimistic on/off state for a switch whose command Kraken applies later.
+
+    After a command the entity shows the requested state until the device
+    data confirms it or ``PENDING_STATE_TIMEOUT`` passes; a refused command
+    clears it at once. The switch only says what the device data reports
+    (``_reported_state``) and sends its command after ``_set_pending``.
+    """
+
+    _device_id: str
+    _pending_state: bool | None = None
+    _pending_until: datetime | None = None
+
+    def _reported_state(self) -> bool | None:
+        """Return the state in the device data, None when the device is not there."""
+        raise NotImplementedError
+
+    @property
+    def is_on(self) -> bool:
+        """Return the requested state while it is pending, else the reported one."""
+        pending = self._pending()
+        if pending is not None:
+            return pending
+        return bool(self._reported_state())
+
+    @callback
+    def _handle_coordinator_update(self) -> None:
+        """Stop showing the requested state once Kraken reports it."""
+        reported = self._reported_state()
+        if reported is not None:
+            self._confirm_pending(reported)
+        self.async_write_ha_state()
+
+    def _set_pending(self, state: bool) -> None:
+        """Show *state* from now on and write it."""
+        self._pending_state = state
+        self._pending_until = utcnow() + PENDING_STATE_TIMEOUT
+        self.async_write_ha_state()
+
+    def _clear_pending(self) -> None:
+        self._pending_state = None
+        self._pending_until = None
+
+    def _pending(self) -> bool | None:
+        """Return the requested state while it is waiting for confirmation."""
+        if self._pending_state is None:
+            return None
+        if self._pending_until is not None and utcnow() > self._pending_until:
+            _LOGGER.warning(
+                "The change requested for device %s was not confirmed in time, "
+                "showing the state Octopus reports",
+                self._device_id,
+            )
+            self._clear_pending()
+            return None
+        return self._pending_state
+
+    def _confirm_pending(self, actual: bool) -> None:
+        """Stop waiting once the device data shows the requested state."""
+        if self._pending_state is not None and actual == self._pending_state:
+            self._clear_pending()
+
+
 class OctopusDeviceScheduleMixin:
     """Mixin providing shared device-schedule helpers for number/select entities."""
 
@@ -149,16 +235,7 @@ class OctopusDeviceScheduleMixin:
     _account_number: str
 
     def _current_device(self) -> dict[str, Any] | None:
-        account = get_account_data(self.coordinator, self._account_number)
-        if not account:
-            return None
-        devices = account.get("devices") or []
-        if not isinstance(devices, list):
-            return None
-        for device in devices:
-            if isinstance(device, dict) and device.get("id") == self._device_id:
-                return device
-        return None
+        return find_device(self.coordinator, self._account_number, self._device_id)
 
     def _current_schedule(self) -> dict[str, Any] | None:
         device = self._current_device()
@@ -196,33 +273,17 @@ class OctopusDeviceScheduleMixin:
     def _update_local_schedule(
         self, *, target_percentage: int | None = None, target_time: str | None = None
     ) -> None:
-        account = get_account_data(self.coordinator, self._account_number)
-        if not account:
+        device = self._current_device()
+        if device is None:
             return
-        devices = account.get("devices") or []
-        if not isinstance(devices, list):
-            return
-        for device in devices:
-            if not isinstance(device, dict) or device.get("id") != self._device_id:
-                continue
-            preferences = device.setdefault("preferences", {})
-            if not isinstance(preferences, dict):
-                preferences = {}
-                device["preferences"] = preferences
-            schedules = preferences.setdefault("schedules", [])
-            if not isinstance(schedules, list) or not schedules:
-                break
-            schedule = schedules[0]
-            if not isinstance(schedule, dict):
-                break
+        schedule = first_device_schedule(device)
+        if schedule is not None:
             if target_percentage is not None:
                 schedule["max"] = target_percentage
             if target_time is not None:
-                stored_time = (
+                schedule["time"] = (
                     target_time if len(target_time) > 5 else f"{target_time}:00"
                 )
-                schedule["time"] = stored_time
-            break
         # The nested device dict was mutated in-place above, so all subscribers
         # already see the new values via the shared reference.  We wrap the top-level
         # dict in a new object solely to satisfy async_set_updated_data's expectation

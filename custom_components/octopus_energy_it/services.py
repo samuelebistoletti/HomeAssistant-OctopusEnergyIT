@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Iterator
 from datetime import timedelta
 import logging
 from typing import TYPE_CHECKING
@@ -21,7 +22,7 @@ import voluptuous as vol
 
 from .bills import find_bill
 from .const import DOMAIN
-from .entity import device_time_window
+from .entity import device_time_window, find_device
 from .octopus_energy_it import (
     OctopusEnergyITConnectionError,
     OctopusEnergyITError,
@@ -104,18 +105,22 @@ SET_DEVICE_PREFERENCES_SCHEMA = vol.Schema(
 )
 
 
+def _loaded_runtimes(hass: HomeAssistant) -> Iterator[OctopusEnergyITRuntimeData]:
+    """Yield the runtime data of every loaded entry of the integration."""
+    for entry in hass.config_entries.async_entries(DOMAIN):
+        if entry.state is ConfigEntryState.LOADED:
+            yield entry.runtime_data
+
+
 def _find_device_owner(
     hass: HomeAssistant, device_id: str
 ) -> tuple[OctopusEnergyITRuntimeData, dict] | tuple[None, None]:
     """Return the runtime data and device dict of the entry owning *device_id*."""
-    for entry in hass.config_entries.async_entries(DOMAIN):
-        if entry.state is not ConfigEntryState.LOADED:
-            continue
-        runtime = entry.runtime_data
-        for account in (runtime.coordinator.data or {}).values():
-            for device in account.get("devices") or []:
-                if device.get("id") == device_id:
-                    return runtime, device
+    for runtime in _loaded_runtimes(hass):
+        for account_number in runtime.coordinator.data or {}:
+            device = find_device(runtime.coordinator, account_number, device_id)
+            if device is not None:
+                return runtime, device
     return None, None
 
 
@@ -203,10 +208,7 @@ def _find_gas_account(
 ) -> tuple[OctopusEnergyITRuntimeData, dict] | tuple[None, None]:
     """Return the runtime data and account data of the gas supply to use."""
     matches = []
-    for entry in hass.config_entries.async_entries(DOMAIN):
-        if entry.state is not ConfigEntryState.LOADED:
-            continue
-        runtime = entry.runtime_data
+    for runtime in _loaded_runtimes(hass):
         for number, account in (runtime.coordinator.data or {}).items():
             if account.get("gas_pdr") and account_number in (None, number):
                 matches.append((runtime, account))
@@ -269,10 +271,7 @@ def _find_bill_owner(
     account (or *account_number*).
     """
     matches = []
-    for entry in hass.config_entries.async_entries(DOMAIN):
-        if entry.state is not ConfigEntryState.LOADED:
-            continue
-        runtime = entry.runtime_data
+    for runtime in _loaded_runtimes(hass):
         for number, account in (runtime.coordinator.data or {}).items():
             if account_number not in (None, number):
                 continue

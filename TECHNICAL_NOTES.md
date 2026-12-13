@@ -19,7 +19,7 @@
 | `bills.py` | Pure processing of the raw bills into per-supply data (latest bill, amount to pay, monthly billed usage) |
 | `bill_pdf.py` | HTTP view behind the signed `pdf_url` link: redirects to a fresh Octopus PDF URL |
 | `event.py` | `new_bill` event entity |
-| `entity.py` | Base entity classes (`OctopusCoordinatorEntity`, `OctopusPublicProductsEntity`, `OctopusDeviceScheduleMixin`) |
+| `entity.py` | Base entity classes (`OctopusCoordinatorEntity`, `OctopusPublicProductsEntity`), mixins (`OctopusDeviceScheduleMixin`, `OctopusPendingStateMixin`) and the device helpers (`find_device`, …) |
 | `config_flow.py` | User credential validation and config flow |
 | `sensor.py` | Prices, balances, meter readings, dispatch info, public tariffs |
 | `switch.py` | Device suspension + boost charge switches |
@@ -173,6 +173,12 @@ Switch entities include `<device_id>` in their `unique_id` to correctly support 
 - `{DOMAIN}_{account_number}_{device_id}_boost_charge`
 
 The boost switch is only created for devices with `deviceType` in `["ELECTRIC_VEHICLES", "CHARGE_POINTS"]`, and is only available when the device is `LIVE` with `SMART_CONTROL_CAPABLE`, a `BOOST` state, or currently `BOOST_CHARGING`.
+
+### Device lookup and optimistic switch state
+
+`entity.find_device(coordinator, account_number, device_id)` is the only "device X of account Y" lookup: the switches, the number, the select, the last-charging-session sensor and the service actions use it. It returns `None` for a missing account, a missing or malformed device list and a device that left the account.
+
+Both switches (smart control, boost) share `OctopusPendingStateMixin`: after a command the switch shows the requested state until the device data confirms it or `PENDING_STATE_TIMEOUT` (5 minutes) passes; a refused command clears it at once and raises a translated error. The service actions walk the loaded entries through `services._loaded_runtimes`.
 
 ### Device Schedule Mixin (number.py, select.py)
 

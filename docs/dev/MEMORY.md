@@ -4,7 +4,7 @@ Where the work stands, the next step and the operating facts no other file state
 personal data, credentials, account numbers or machine paths. "Now" is rewritten at every checkpoint (`CLAUDE.md`
 "Sessions").
 
-## Now (2026-12-13)
+## Now (2026-12-14)
 
 - **1.4.0b1** (beta) is a GitHub pre-release and runs in the owner's production HA. Since then on `main`, under
   `[Unreleased]` in the CHANGELOG:
@@ -61,6 +61,8 @@ personal data, credentials, account numbers or machine paths. "Now" is rewritten
     `statistics.py` and `services.py`); the target percentage is clamped only in the client.
   - Step 3 (#60): `dispatch_plan` and `product_valid_at` (`data_processor.py`) are the single sources; the
     dispatch entities read `current_start`, `dispatch_window` and `dispatch_slots` from the account data.
+  - Step 4 (#59): `entity.find_device` is the one device lookup and `OctopusPendingStateMixin` the one
+    optimistic-state machine of the two switches.
 - Read-only API probe on a real IT account (2026-12-13):
   - `account.bills` returns every bill (`PeriodBasedDocumentType`, `billType: STATEMENT`, identifiers `KE-`/`KG-`).
     It includes `attachments` (PDF), totals in cents, transactions whose `BillCharge.consumption` carries
