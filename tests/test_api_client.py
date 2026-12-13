@@ -1487,3 +1487,76 @@ class TestFetchFlexPlannedDispatches:
             result = await api.fetch_flex_planned_dispatches(DEVICE_ID)
 
         assert result is None
+
+
+# ---------------------------------------------------------------------------
+# Failed mutations: Kraken answers data: {field: null} with errors (since
+# 2026-09) or data: null. Every handler must report a failure, never crash.
+# ---------------------------------------------------------------------------
+
+_FAILURE_ERRORS = [{"message": "Refused", "extensions": {"errorCode": "KT-CT-0000"}}]
+
+
+def _failure_shapes(field: str) -> list[dict]:
+    return [
+        {"data": {field: None}, "errors": _FAILURE_ERRORS},
+        {"data": None, "errors": _FAILURE_ERRORS},
+        {"data": {field: None}},
+        {"data": None},
+    ]
+
+
+class TestMutationFailureShapes:
+    @pytest.mark.parametrize("response", _failure_shapes("updateDeviceSmartControl"))
+    async def test_suspension_reports_failure(self, response):
+        api = _make_api()
+        with patch.object(
+            api, "_execute_graphql", new=AsyncMock(return_value=response)
+        ):
+            assert await api.change_device_suspension(DEVICE_ID, "SUSPEND") is None
+
+    @pytest.mark.parametrize("response", _failure_shapes("setDevicePreferences"))
+    async def test_preferences_report_failure(self, response):
+        api = _make_api()
+        with (
+            patch.object(api, "ensure_token", new=AsyncMock(return_value=True)),
+            patch.object(api, "_execute_graphql", new=AsyncMock(return_value=response)),
+        ):
+            assert await api.set_device_preferences(DEVICE_ID, 80, "07:00") is False
+
+    @pytest.mark.parametrize("response", _failure_shapes("updateBoostCharge"))
+    async def test_boost_reports_failure(self, response):
+        api = _make_api()
+        with patch.object(
+            api, "_execute_graphql", new=AsyncMock(return_value=response)
+        ):
+            assert await api.update_boost_charge(DEVICE_ID, "BOOST") is None
+
+    @pytest.mark.parametrize("response", _failure_shapes("submitGasSelfReading"))
+    async def test_gas_reading_reports_failure(self, response):
+        api = _make_api()
+        with (
+            patch.object(api, "_execute_graphql", new=AsyncMock(return_value=response)),
+            pytest.raises(_mod.OctopusEnergyITRequestError),
+        ):
+            await api.submit_gas_self_reading("00000000000000", 123)
+
+    @pytest.mark.parametrize("response", _failure_shapes("obtainKrakenToken"))
+    async def test_login_reports_failure(self, response):
+        api = _make_api()
+        with (
+            patch.object(api, "_execute_graphql", new=AsyncMock(return_value=response)),
+            patch("asyncio.sleep", new=AsyncMock()),
+        ):
+            assert await api.login() is False
+        assert api._token_manager.token is None
+
+    @pytest.mark.parametrize("response", _failure_shapes("obtainKrakenToken"))
+    async def test_refresh_reports_failure(self, response):
+        api = _make_api()
+        api._token_manager.set_refresh_token("refresh-1", 3600)
+        with patch.object(
+            api, "_execute_graphql", new=AsyncMock(return_value=response)
+        ):
+            assert await api._refresh_access_token() is False
+        assert api._token_manager.refresh_token is None

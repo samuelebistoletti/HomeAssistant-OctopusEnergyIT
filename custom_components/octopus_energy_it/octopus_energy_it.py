@@ -639,6 +639,18 @@ def round_up_to_half_hour(moment: datetime) -> datetime:
     return aligned
 
 
+def mutation_result(response: dict, field: str) -> dict | None:
+    """Return the object a successful mutation answered with, else ``None``.
+
+    Kraken answers a failed mutation with ``data: {field: null}`` and
+    ``errors`` (since 2026-09), or with ``data: null``: both mean failure.
+    """
+    if response.get("errors"):
+        return None
+    result = (response.get("data") or {}).get(field)
+    return result if isinstance(result, dict) else None
+
+
 class OctopusEnergyITError(Exception):
     """Base error of the Octopus Energy Italy API client."""
 
@@ -1061,7 +1073,9 @@ class OctopusEnergyIT:
             await asyncio.sleep(delay)
             return False, False, next_delay
 
-        if "data" in response and "obtainKrakenToken" in response["data"]:
+        if isinstance(response.get("data"), dict) and (
+            "obtainKrakenToken" in response["data"]
+        ):
             if self._store_token_data(response["data"]["obtainKrakenToken"]):
                 return True, False, next_delay
             _LOGGER.error(
@@ -1769,7 +1783,11 @@ class OctopusEnergyIT:
             )
             return None
 
-        return response.get("data", {}).get("updateDeviceSmartControl", {}).get("id")
+        result = mutation_result(response, "updateDeviceSmartControl")
+        if result is None:
+            _LOGGER.error("No result changing device suspension for %s", device_id)
+            return None
+        return result.get("id")
 
     async def set_device_preferences(
         self,
@@ -1855,6 +1873,9 @@ class OctopusEnergyIT:
             )
             return False
 
+        if mutation_result(response, "setDevicePreferences") is None:
+            _LOGGER.error("No result setting device preferences for %s", device_id)
+            return False
         return True
 
     async def get_vehicle_devices(self, account_number: str):
@@ -1981,7 +2002,7 @@ class OctopusEnergyIT:
             )
             return None
 
-        result = response.get("data", {}).get("updateBoostCharge")
+        result = mutation_result(response, "updateBoostCharge")
         if result is None:
             _LOGGER.error("No result from updateBoostCharge for device %s", device_id)
             return None

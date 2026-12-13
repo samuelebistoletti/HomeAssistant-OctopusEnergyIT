@@ -15,6 +15,7 @@
 
 ### Fixed
 - The "smart device needs to be reconnected" repair no longer stays open on devices that work (#37). It was raised whenever Kraken reported `reAuthenticationState.isEligible`, which only says that the device *supports* re-authentication. The repair now follows the device state: it is raised when authentication failed, when the connection has been lost for over an hour (a short loss often fixes itself), or when the device was unlinked (`PENDING_RETIREMENT`, `RETIRED`). The text says whether to reconnect the device in the Octopus app or to remove it and add it again. A repair opened by mistake closes at the next update.
+- Smart charging commands no longer report success when Kraken did not apply them (#39). When Kraken answered with an empty result and no error, changing the charging preferences counted as saved, and suspending smart charging or starting a boost ended in an unexpected error. All of them now fail with the usual error message.
 
 ## [1.4.0b1] - 2026-11-27
 
