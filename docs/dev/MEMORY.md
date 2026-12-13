@@ -7,17 +7,23 @@ personal data, credentials, account numbers or machine paths. "Now" is rewritten
 ## Now (2026-12-13)
 
 - **1.4.0b1** (beta) is a GitHub pre-release and runs in the owner's production HA. Since then on `main`, under
-  `[Unreleased]` in the CHANGELOG: the #37 fix (the device link repair follows `status.currentState`; `isEligible` only
-  picks the advice). #38 was answered and closed (the ledger balance sign is now documented in the README). Merge
-  `[Unreleased]` into the 1.4.0 section at release.
-- Gas booking limit, not yet filed: gas readings are monthly, and `period_rows` books the whole period at the earlier
-  reading's day (the Sep 30 -> Oct 31 period lands on Sep 30). Fix idea: spread each period over its days. Bills
-  carry exact consumption periods and could solve this too. Ask the owner before opening the issue.
-- Kraken deprecated the OCPP onboarding API (`ocppDetails`, `ocppConnection`, `ocppAuthentication`; removal from
-  2027-01-23): do not build on it.
-- Next step: bills support, inspired by the external `ha-octopus-bollette` integration (same data, own design): a slow
-  bills refresh in the coordinator, a last-bill sensor, an amount-to-pay sensor with due date, billed cost statistics,
-  a PDF link through `attachments`, a new-bill event. Open an issue first.
+  `[Unreleased]` in the CHANGELOG:
+  - the #37 fix;
+  - **bills**, inspired by `ha-octopus-bollette` but built on the shared coordinator: last-bill and amount-to-pay
+    sensors per supply, a `new_bill` event, monthly billed consumption and cost statistics, a signed `pdf_url` per
+    bill and the `get_bill_pdf` action;
+  - the example dashboard `docs/dashboard-bollette.yaml`, tested live on the owner's account.
+  At release, merge `[Unreleased]` into the 1.4.0 section.
+- PDF links in Markdown cards must be HTML `<a ... target="_blank">`: the frontend routes plain same-origin links
+  inside the dashboard.
+- Possible follow-ups, not started:
+  - year-over-year comparison (year-to-date, last 12 months, a previous-year shifted series);
+  - daily F1/F2/F3 consumption from `DAY_INTERVAL`;
+  - spreading monthly gas readings over their days (`period_rows` books the whole period at the earlier reading's
+    day). The billed statistics already give the right month.
+  Ask the owner before opening issues.
+- Kraken deprecated the OCPP onboarding API (removal from 2027-01-23): do not build on it.
+- Next step: collect beta feedback, then release 1.4.0 with the bills.
 - Read-only API probe on a real IT account (2026-12-13):
   - `account.bills` returns every bill (`PeriodBasedDocumentType`, `billType: STATEMENT`, identifiers `KE-`/`KG-`).
     It includes `attachments` (PDF), totals in cents, transactions whose `BillCharge.consumption` carries
