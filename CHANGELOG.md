@@ -25,7 +25,10 @@
 - The "smart device needs to be reconnected" repair no longer stays open on devices that work (#37). It was raised whenever Kraken reported `reAuthenticationState.isEligible`, which only says that the device *supports* re-authentication. The repair now follows the device state: it is raised when authentication failed, when the connection has been lost for over an hour (a short loss often fixes itself), or when the device was unlinked (`PENDING_RETIREMENT`, `RETIRED`). The text says whether to reconnect the device in the Octopus app or to remove it and add it again. A repair opened by mistake closes at the next update.
 - No electricity cost statistic or estimated smart charging saving for indexed tariffs (Octopus Flex, PLACET variable) (#41). Their price in the API is only the spread over the wholesale price (PUN), so the cost came out far too low. Rows already written stay: to remove them, use **Developer tools → Statistics** and adjust or delete `<account>_electricity_cost`.
 - Smart charging commands no longer report success when Kraken did not apply them (#39). When Kraken answered with an empty result and no error, changing the charging preferences counted as saved, and suspending smart charging or starting a boost ended in an unexpected error. All of them now fail with the usual error message.
+- Contract start sensors showed the day before the real start: Kraken sends the date as a UTC instant (midnight in Italy is 22:00 or 23:00 UTC of the day before). The contract and last-reading date sensors now use the local day. The contract end sensors keep showing the last valid day.
 - Public tariffs, PLACET offers: the F2/F3 price of **PLACET Variabile Luce** was a copy of the F1 price, its document link was missing, and the **PLACET gas** offers were never read. After the update two new public tariff sensors appear (PLACET Fissa Gas, PLACET Variabile Gas) and both take part in the gas offer comparison where applicable.
+- The **smart control switch** now shows an error when Octopus refuses the change, like the boost switch, the charge target and the ready-by time already did. Before, the switch went back to its previous state without a message, and an automation carried on as if it had worked.
+- The **ready-by time** select was empty (state unknown, every choice refused) for a device without schedule settings; it now offers the default 04:00–17:00 window, as the charge target number and the `set_device_preferences` action do. The action's error for an unreadable time now names the device's own window.
 - A failed smart devices request (for example a rate limit) no longer makes the device entities and the planned dispatches disappear for one update: the last known devices are kept.
 - Planned dispatch requests: the limit of 4 a minute is now shared by all the accounts of a login (Kraken counts per user), and a device whose dispatches keep failing is no longer requested at every update.
 - Two requests answered "token expired" at the same time no longer cause two logins.
@@ -34,6 +37,10 @@
 - Setup, reauthentication and reconfiguration now say "cannot connect" when the account request fails, instead of "no accounts found".
 - A charging session that ended in the same hour as the previous one was left out of the smart/boost charging statistics.
 - The next planned dispatch is now the earliest one also when Kraken answers with different UTC offsets.
+
+### Changed
+- The EV charging status sensor no longer has the `last_synced_at` attribute. It changed at every update (every 30 seconds) and made the recorder store a new attribute set each time, about 3 MB a day; the **Account data updated** diagnostic sensor gives the same information. Update any template that read it.
+- The `terms_url` attribute of the product and public tariff sensors is no longer recorded in the history: the link is signed anew at every read and expires, so each update stored a new, useless copy. The attribute itself is unchanged.
 
 ## [1.4.0b1] - 2026-11-27
 

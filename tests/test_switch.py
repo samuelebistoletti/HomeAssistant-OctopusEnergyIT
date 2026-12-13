@@ -469,7 +469,10 @@ class TestOctopusSwitchTurnOnOff:
     async def test_turn_on_api_failure_clears_pending(self):
         switch = self._make()
         switch._api.change_device_suspension = AsyncMock(return_value=False)
-        with patch(self._UTCNOW, return_value=self._FIXED_NOW):
+        with (
+            patch(self._UTCNOW, return_value=self._FIXED_NOW),
+            pytest.raises(sys.modules["homeassistant.exceptions"].HomeAssistantError),
+        ):
             await switch.async_turn_on()
         assert switch._is_switching is False
         assert switch._pending_state is None
@@ -478,7 +481,10 @@ class TestOctopusSwitchTurnOnOff:
     async def test_turn_on_api_exception_clears_pending(self):
         switch = self._make()
         switch._api.change_device_suspension = AsyncMock(side_effect=Exception("boom"))
-        with patch(self._UTCNOW, return_value=self._FIXED_NOW):
+        with (
+            patch(self._UTCNOW, return_value=self._FIXED_NOW),
+            pytest.raises(sys.modules["homeassistant.exceptions"].HomeAssistantError),
+        ):
             await switch.async_turn_on()
         assert switch._is_switching is False
         assert switch._pending_state is None
@@ -497,7 +503,10 @@ class TestOctopusSwitchTurnOnOff:
     async def test_turn_off_api_failure_clears_pending(self):
         switch = self._make()
         switch._api.change_device_suspension = AsyncMock(return_value=False)
-        with patch(self._UTCNOW, return_value=self._FIXED_NOW):
+        with (
+            patch(self._UTCNOW, return_value=self._FIXED_NOW),
+            pytest.raises(sys.modules["homeassistant.exceptions"].HomeAssistantError),
+        ):
             await switch.async_turn_off()
         assert switch._is_switching is False
         assert switch._pending_state is None

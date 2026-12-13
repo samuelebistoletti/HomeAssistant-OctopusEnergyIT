@@ -25,13 +25,17 @@ from .entity import (
 )
 
 
-def _build_time_options(setting: dict[str, Any] | None) -> list[str]:
-    if not setting:
+def _build_time_options(device: dict[str, Any] | None) -> list[str]:
+    """Return the ready-by times a device accepts.
+
+    Without schedule settings the default window applies, as it does for the
+    number entity and the ``set_device_preferences`` action.
+    """
+    if not device:
         return []
 
-    time_from = str(setting.get("timeFrom", "04:00"))[:5]
-    time_to = str(setting.get("timeTo", "17:00"))[:5]
-    step_minutes = setting.get("timeStep")
+    time_from, time_to = device_time_window(device)
+    step_minutes = (device_schedule_setting(device) or {}).get("timeStep")
     try:
         step = int(step_minutes) if step_minutes is not None else 30
     except (TypeError, ValueError):
@@ -127,7 +131,7 @@ class OctopusDeviceTargetTimeSelect(
     @property
     def options(self) -> list[str]:
         device = self._current_device()
-        return _build_time_options(device_schedule_setting(device) if device else None)
+        return _build_time_options(device)
 
     @property
     def current_option(self) -> str | None:

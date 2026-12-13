@@ -84,6 +84,12 @@
     "boost_cancel_failed": {
       "message": "Octopus Energy Italy did not cancel the boost charge. Check the log for details."
     },
+    "smart_control_enable_failed": {
+      "message": "Octopus Energy Italy did not enable the smart control of the device. Check the log for details."
+    },
+    "smart_control_disable_failed": {
+      "message": "Octopus Energy Italy did not suspend the smart control of the device. Check the log for details."
+    },
     "device_unavailable": {
       "message": "The data of this Octopus smart device is not available right now."
     },

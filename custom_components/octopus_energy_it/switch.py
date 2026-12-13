@@ -218,86 +218,49 @@ class OctopusSwitch(OctopusCoordinatorEntity, SwitchEntity):
             return self._current_state
         return False
 
-    async def async_turn_on(self, **kwargs) -> None:
-        """Turn the switch on."""
-        _LOGGER.debug(
-            "Sending API request to change device suspension: device_id=%s, action=%s",
-            self._device_id,
-            "UNSUSPEND",
-        )
+    async def async_turn_on(self, **kwargs: Any) -> None:
+        """Let Octopus control the charging again."""
+        await self._async_set_smart_control(True)
 
-        # Set pending state immediately
+    async def async_turn_off(self, **kwargs: Any) -> None:
+        """Suspend the smart control of the device."""
+        await self._async_set_smart_control(False)
+
+    def _clear_pending(self) -> None:
+        self._is_switching = False
+        self._pending_state = None
+        self._pending_until = None
+
+    async def _async_set_smart_control(self, enabled: bool) -> None:
+        """Send the suspension change; show the new state until Kraken confirms.
+
+        A refused or failed command rolls the state back and raises, so the
+        user (or an automation) is told that nothing changed.
+        """
+        action = "UNSUSPEND" if enabled else "SUSPEND"
         self._is_switching = True
-        self._pending_state = True
-        self._pending_until = utcnow() + timedelta(minutes=5)
-        self.async_write_ha_state()
-
-        # Send API request with retry logic
-        try:
-            # Send the API request
-            success = await self._api.change_device_suspension(
-                self._device_id, "UNSUSPEND"
-            )
-            if success:
-                _LOGGER.debug(
-                    "Successfully turned on device: device_id=%s", self._device_id
-                )
-                await self.coordinator.async_request_refresh()
-            else:
-                _LOGGER.error("Failed to turn on device: device_id=%s", self._device_id)
-                # On failure: Reset pending state
-                self._is_switching = False
-                self._pending_state = None
-                self._pending_until = None
-                self.async_write_ha_state()
-        except Exception:
-            _LOGGER.exception("Error turning on device %s", self._device_id)
-            # On exception: Reset pending state
-            self._is_switching = False
-            self._pending_state = None
-            self._pending_until = None
-            self.async_write_ha_state()
-
-    async def async_turn_off(self, **kwargs) -> None:
-        """Turn the switch off."""
-        _LOGGER.debug(
-            "Sending API request to change device suspension: device_id=%s, action=%s",
-            self._device_id,
-            "SUSPEND",
-        )
-
-        # Set pending state immediately
-        self._is_switching = True
-        self._pending_state = False
+        self._pending_state = enabled
         self._pending_until = utcnow() + timedelta(minutes=5)
         self.async_write_ha_state()
 
         try:
-            # Send the API request
-            success = await self._api.change_device_suspension(
-                self._device_id, "SUSPEND"
-            )
-            if success:
-                _LOGGER.debug(
-                    "Successfully turned off device: device_id=%s", self._device_id
-                )
-                await self.coordinator.async_request_refresh()
-            else:
-                _LOGGER.error(
-                    "Failed to turn off device: device_id=%s", self._device_id
-                )
-                # On failure: Reset pending state
-                self._is_switching = False
-                self._pending_state = None
-                self._pending_until = None
-                self.async_write_ha_state()
+            success = await self._api.change_device_suspension(self._device_id, action)
         except Exception:
-            _LOGGER.exception("Error turning off device %s", self._device_id)
-            # On exception: Reset pending state
-            self._is_switching = False
-            self._pending_state = None
-            self._pending_until = None
+            _LOGGER.exception("Error sending %s for device %s", action, self._device_id)
+            success = False
+
+        if not success:
+            self._clear_pending()
             self.async_write_ha_state()
+            raise HomeAssistantError(
+                translation_domain=DOMAIN,
+                translation_key=(
+                    "smart_control_enable_failed"
+                    if enabled
+                    else "smart_control_disable_failed"
+                ),
+            )
+        await self.coordinator.async_request_refresh()
 
     def _get_device(self):
         """Get the device data from the coordinator data."""

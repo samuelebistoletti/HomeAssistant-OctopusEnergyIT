@@ -1,6 +1,6 @@
 """Sensor platform of the Octopus Energy Italy integration."""
 
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal, InvalidOperation
 import logging
 import re
@@ -20,8 +20,17 @@ from homeassistant.util.dt import as_utc, parse_datetime as _parse_dt, utcnow
 
 from .bill_pdf import BILL_PDF_RENEW, signed_bill_pdf_path
 from .bills import LAST_12_MONTHS, YEAR_TO_DATE, period_comparison
-from .data_processor import device_battery_size_kwh, device_model
-from .entity import OctopusCoordinatorEntity, OctopusPublicProductsEntity, boost_flags
+from .data_processor import (
+    _select_current_product,
+    device_battery_size_kwh,
+    device_model,
+)
+from .entity import (
+    OctopusCoordinatorEntity,
+    OctopusPublicProductsEntity,
+    boost_flags,
+    get_account_data as _get_account_data,
+)
 from .tariff_comparison import compare_offers, electricity_usage, gas_usage
 
 _LOGGER = logging.getLogger(__name__)
@@ -107,40 +116,25 @@ def _normalize_ev_status(raw_status: Any) -> str:
     return slug or "unknown"
 
 
-def _get_account_data(coordinator, account_number):
-    """Safely retrieve account data from the coordinator."""
-    data = getattr(coordinator, "data", None)
-    if isinstance(data, dict):
-        return data.get(account_number)
-    return None
+def _local_date(value: Any, *, last_day: bool = False) -> date | None:
+    """Return the local calendar day of an API timestamp (or plain date).
 
-
-def _select_current_product(products):
-    """Return the most recent product that is currently valid."""
-    if not products:
+    Kraken sends instants in UTC: midnight in Italy is 22:00 or 23:00 of the
+    day before, so the UTC date is not the day the user means. With
+    *last_day*, *value* is an exclusive end and the day before it is returned.
+    """
+    if not isinstance(value, str) or not value:
         return None
-
-    now_iso = datetime.now(UTC).isoformat()
-    valid_products = []
-
-    for product in products:
-        if not isinstance(product, dict):
-            continue
-
-        valid_from = product.get("validFrom")
-        valid_to = product.get("validTo")
-
-        if not valid_from:
-            continue
-
-        if valid_from <= now_iso and (not valid_to or now_iso <= valid_to):
-            valid_products.append(product)
-
-    if not valid_products:
-        return None
-
-    valid_products.sort(key=lambda item: item.get("validFrom", ""), reverse=True)
-    return valid_products[0]
+    if "T" not in value:
+        return dt_util.parse_date(value[:10])
+    parsed = _parse_dt(value)
+    if parsed is None:
+        return dt_util.parse_date(value[:10])
+    if parsed.tzinfo is None:
+        parsed = parsed.replace(tzinfo=UTC)
+    if last_day:
+        parsed -= timedelta(microseconds=1)
+    return dt_util.as_local(parsed).date()
 
 
 def _slugify_product_name(name: str | None, fallback: str) -> str:
@@ -728,17 +722,7 @@ class OctopusGasLastReadingDateSensor(OctopusCoordinatorEntity, SensorEntity):
         timestamp = entry.get("readingDate")
         if not timestamp:
             return None
-        try:
-            normalised = timestamp.replace("Z", "+00:00")
-            dt = datetime.fromisoformat(normalised)
-            if dt.tzinfo is None:
-                dt = dt.replace(tzinfo=UTC)
-            return dt.date()
-        except (ValueError, TypeError):
-            try:
-                return datetime.strptime(timestamp.split("T")[0], "%Y-%m-%d").date()
-            except (ValueError, IndexError):
-                return None
+        return _local_date(timestamp)
 
     @property
     def native_value(self):
@@ -894,17 +878,7 @@ class OctopusElectricityLastReadingDateSensor(OctopusCoordinatorEntity, SensorEn
         timestamp = entry.get("start")
         if not timestamp:
             return None
-        try:
-            normalised = timestamp.replace("Z", "+00:00")
-            dt = datetime.fromisoformat(normalised)
-            if dt.tzinfo is None:
-                dt = dt.replace(tzinfo=UTC)
-            return dt.date()
-        except (ValueError, TypeError):
-            try:
-                return datetime.strptime(timestamp.split("T")[0], "%Y-%m-%d").date()
-            except (ValueError, IndexError):
-                return None
+        return _local_date(timestamp)
 
     @property
     def native_value(self):
@@ -1047,19 +1021,8 @@ class OctopusElectricityContractStartSensor(OctopusCoordinatorEntity, SensorEnti
         contract_start = account_data.get("electricity_contract_start")
         if not contract_start:
             return None
-        try:
-            normalised = contract_start.replace("Z", "+00:00")
-            dt = datetime.fromisoformat(normalised)
-            if dt.tzinfo is None:
-                dt = dt.replace(tzinfo=UTC)
-            return dt.date().strftime("%d/%m/%Y")
-        except (TypeError, ValueError):
-            try:
-                return datetime.strptime(
-                    contract_start.split("T")[0], "%Y-%m-%d"
-                ).strftime("%d/%m/%Y")
-            except (TypeError, ValueError, IndexError):
-                return None
+        day = _local_date(contract_start)
+        return day.strftime("%d/%m/%Y") if day else None
 
     @property
     def available(self) -> bool:
@@ -1091,19 +1054,8 @@ class OctopusElectricityContractEndSensor(OctopusCoordinatorEntity, SensorEntity
         contract_end = account_data.get("electricity_contract_end")
         if not contract_end:
             return None
-        try:
-            normalised = contract_end.replace("Z", "+00:00")
-            dt = datetime.fromisoformat(normalised)
-            if dt.tzinfo is None:
-                dt = dt.replace(tzinfo=UTC)
-            return dt.date().strftime("%d/%m/%Y")
-        except (TypeError, ValueError):
-            try:
-                return datetime.strptime(
-                    contract_end.split("T")[0], "%Y-%m-%d"
-                ).strftime("%d/%m/%Y")
-            except (TypeError, ValueError, IndexError):
-                return None
+        day = _local_date(contract_end, last_day=True)
+        return day.strftime("%d/%m/%Y") if day else None
 
     @property
     def available(self) -> bool:
@@ -1154,6 +1106,9 @@ class OctopusElectricityContractExpiryDaysSensor(
 class OctopusElectricityProductInfoSensor(OctopusCoordinatorEntity, SensorEntity):
     """Sensor exposing descriptive information about the active electricity product."""
 
+    # The terms link is signed anew at every fetch: recording it would
+    # store a new attribute set at each update.
+    _unrecorded_attributes = frozenset({"terms_url"})
     _attr_translation_key = "electricity_product_info"
     _attr_icon = "mdi:tag-text-outline"
     _attr_entity_registry_enabled_default = True
@@ -1383,19 +1338,8 @@ class OctopusGasContractStartSensor(OctopusCoordinatorEntity, SensorEntity):
         contract_start = account_data.get("gas_contract_start")
         if not contract_start:
             return None
-        try:
-            normalised = contract_start.replace("Z", "+00:00")
-            dt = datetime.fromisoformat(normalised)
-            if dt.tzinfo is None:
-                dt = dt.replace(tzinfo=UTC)
-            return dt.date().strftime("%d/%m/%Y")
-        except (ValueError, TypeError):
-            try:
-                return datetime.strptime(
-                    contract_start.split("T")[0], "%Y-%m-%d"
-                ).strftime("%d/%m/%Y")
-            except (TypeError, ValueError, IndexError):
-                return None
+        day = _local_date(contract_start)
+        return day.strftime("%d/%m/%Y") if day else None
 
     @property
     def available(self) -> bool:
@@ -1431,19 +1375,8 @@ class OctopusGasContractEndSensor(OctopusCoordinatorEntity, SensorEntity):
         contract_end = account_data.get("gas_contract_end")
         if not contract_end:
             return None
-        try:
-            normalised = contract_end.replace("Z", "+00:00")
-            dt = datetime.fromisoformat(normalised)
-            if dt.tzinfo is None:
-                dt = dt.replace(tzinfo=UTC)
-            return dt.date().strftime("%d/%m/%Y")
-        except (ValueError, TypeError):
-            try:
-                return datetime.strptime(
-                    contract_end.split("T")[0], "%Y-%m-%d"
-                ).strftime("%d/%m/%Y")
-            except (TypeError, ValueError, IndexError):
-                return None
+        day = _local_date(contract_end, last_day=True)
+        return day.strftime("%d/%m/%Y") if day else None
 
     @property
     def available(self) -> bool:
@@ -1494,6 +1427,9 @@ class OctopusGasContractExpiryDaysSensor(OctopusCoordinatorEntity, SensorEntity)
 class OctopusGasProductInfoSensor(OctopusCoordinatorEntity, SensorEntity):
     """Sensor exposing descriptive information about the active gas product."""
 
+    # The terms link is signed anew at every fetch: recording it would
+    # store a new attribute set at each update.
+    _unrecorded_attributes = frozenset({"terms_url"})
     _attr_translation_key = "gas_product_info"
     _attr_icon = "mdi:tag-text-outline"
     _attr_entity_registry_enabled_default = True
@@ -1650,7 +1586,6 @@ class OctopusEVChargeStatusSensor(OctopusCoordinatorEntity, SensorEntity):
             "target_percentage": None,
             "boost_active": False,
             "boost_available": False,
-            "last_synced_at": datetime.now(UTC).isoformat(),
         }
 
         account_data = _get_account_data(self.coordinator, self._account_number)
@@ -1693,7 +1628,6 @@ class OctopusEVChargeStatusSensor(OctopusCoordinatorEntity, SensorEntity):
             "target_percentage": schedule.get("max") if schedule else None,
             "boost_active": boost_charge_active,
             "boost_available": boost_charge_available,
-            "last_synced_at": datetime.now(UTC).isoformat(),
         }
 
     @callback
@@ -1941,6 +1875,7 @@ class OctopusEvPlannedDispatchesSensor(OctopusCoordinatorEntity, SensorEntity):
 class OctopusPublicTariffSensor(OctopusPublicProductsEntity, SensorEntity):
     """Sensor representing a single public tariff."""
 
+    _unrecorded_attributes = frozenset({"terms_url"})
     _attr_entity_registry_enabled_default = True
 
     def __init__(

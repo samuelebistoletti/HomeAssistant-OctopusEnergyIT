@@ -135,6 +135,7 @@ async def _async_set_device_preferences(call: ServiceCall) -> None:
             translation_placeholders={"device_id": device_id},
         )
 
+    window = device_time_window(device)
     try:
         formatted_time = runtime.api.format_time_to_hh_mm(target_time)
     except ValueError as err:
@@ -143,11 +144,10 @@ async def _async_set_device_preferences(call: ServiceCall) -> None:
             translation_key="invalid_target_time",
             translation_placeholders={
                 "time": str(target_time),
-                "start": "04:00",
-                "end": "17:00",
+                "start": window[0],
+                "end": window[1],
             },
         ) from err
-    window = device_time_window(device)
     if not window[0] <= formatted_time <= window[1]:
         raise ServiceValidationError(
             translation_domain=DOMAIN,
