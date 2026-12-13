@@ -39,6 +39,7 @@ from homeassistant.core import HomeAssistant
 from homeassistant.util import dt as dt_util
 
 from .const import DOMAIN
+from .tariff_comparison import is_indexed as _is_indexed
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -241,11 +242,6 @@ def daily_band_amounts(
         if start is not None and value is not None:
             amounts[start] = max(0.0, float(value))
     return amounts
-
-
-def _is_indexed(product: dict[str, Any]) -> bool:
-    """Indexed (PUN-based) products carry only the spread as their price."""
-    return "VARIABLE" in str(product.get("productType") or "").upper()
 
 
 def band_prices(

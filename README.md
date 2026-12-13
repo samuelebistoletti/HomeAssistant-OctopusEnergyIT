@@ -156,6 +156,12 @@ Per ogni tariffa riportata sul sito Octopus viene creato un sensore dedicato `se
 | `charge_f1`, `charge_f2`, `charge_f3` | Prezzi €/kWh o €/Smc per fascia |
 | `standing_charge_annual` | Quota fissa annuale nella valuta originaria |
 
+**Confronto con le offerte pubbliche**
+
+`sensor.octopus_<account>_<electricity|gas>_offer_comparison` (*Risparmio con altra offerta luce/gas*) ricalcola i tuoi consumi reali con ogni offerta pubblica a prezzo fisso e con la tua offerta attuale. Per la luce usa i consumi per fascia F1/F2/F3 degli ultimi 365 giorni, per il gas i consumi fatturati degli ultimi 12 mesi. Il valore è quanto avresti risparmiato nel periodo con l'offerta più conveniente: **positivo** se un'offerta costa meno della tua, **negativo** se la tua è già la più conveniente. Negli attributi: periodo, consumi (per la luce anche per fascia), costo con la tua offerta, offerta più conveniente e la classifica di tutte le offerte (`offers`, con costo e risparmio).
+
+Il confronto è una stima e considera solo ciò che cambia tra un'offerta e l'altra, cioè prezzo della materia prima e quota fissa (rapportata al periodo). Trasporto, oneri di sistema e imposte sono uguali per tutte le offerte e non sono inclusi, quindi i costi non sono il totale della bolletta. Applica i prezzi di oggi a tutto il periodo. Le offerte indicizzate (Flex, PLACET variabile) sono escluse perché il loro prezzo dipende dal PUN/PSV, che l'API non fornisce; se la tua offerta è indicizzata il risparmio non è calcolabile e compaiono solo i costi delle offerte. I sensori compaiono quando ci sono i dati che servono: i consumi giornalieri per la luce, le bollette per il gas.
+
 I prezzi vengono aggiornati ogni ora. Se il sito delle tariffe non risponde, il retry avviene automaticamente ogni 5 minuti utilizzando l'ultimo valore valido come cache; i sensori non passano mai in stato Unknown durante un'interruzione temporanea del sito.
 
 - `sensor.<account>_ultima_sessione_di_ricarica` – energia caricata nell'ultima sessione (kWh) di ogni auto o caricatore; attributi `start`, `end`, `session_type` (smart/boost), variazione dello stato di carica e, se fornito da Kraken, `cost`. Aggiornato ogni 15 minuti.

@@ -20,6 +20,7 @@ from homeassistant.util.dt import as_utc, parse_datetime as _parse_dt, utcnow
 from .bill_pdf import BILL_PDF_RENEW, signed_bill_pdf_path
 from .data_processor import device_battery_size_kwh, device_model
 from .entity import OctopusCoordinatorEntity, OctopusPublicProductsEntity, boost_flags
+from .tariff_comparison import compare_offers, electricity_usage, gas_usage
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -319,6 +320,26 @@ def _build_sensors_for_account(  # noqa: C901 - flat list of optional sensors
         OctopusLastUpdatedSensor(account_number, coordinator, kind)
         for kind in _last_updated_kinds(account_data)
     )
+
+    if public_products_coordinator is not None:
+        if account_data.get("electricity_daily") and account_data.get(
+            "current_electricity_product"
+        ):
+            sensors.append(
+                OctopusOfferComparisonSensor(
+                    account_number,
+                    coordinator,
+                    public_products_coordinator,
+                    "electricity",
+                )
+            )
+        gas_bills = (account_data.get("bills") or {}).get("gas") or {}
+        if gas_bills.get("monthly") and account_data.get("current_gas_product"):
+            sensors.append(
+                OctopusOfferComparisonSensor(
+                    account_number, coordinator, public_products_coordinator, "gas"
+                )
+            )
 
     other_ledgers = account_data.get("other_ledgers") or {}
     sensors.extend(
@@ -2087,6 +2108,74 @@ class OctopusLastUpdatedSensor(OctopusCoordinatorEntity, SensorEntity):
     def native_value(self) -> datetime | None:
         account_data = _get_account_data(self.coordinator, self._account_number) or {}
         return (account_data.get("last_updated") or {}).get(self._kind)
+
+
+class OctopusOfferComparisonSensor(OctopusCoordinatorEntity, SensorEntity):
+    """Saving of the cheapest public fixed-price offer on the real consumption.
+
+    The state is the current product's cost minus the cheapest offer's over
+    the same period (positive: an offer is cheaper). Only the energy price
+    and the fixed fee count: the other bill items are the same for every
+    offer.
+    """
+
+    _attr_device_class = SensorDeviceClass.MONETARY
+    _attr_native_unit_of_measurement = "EUR"
+    _attr_icon = "mdi:scale-balance"
+    _unrecorded_attributes = frozenset({"offers"})
+
+    def __init__(
+        self, account_number, coordinator, public_products_coordinator, commodity: str
+    ) -> None:
+        super().__init__(account_number, coordinator)
+        self._public = public_products_coordinator
+        self._commodity = commodity
+        self._attr_translation_key = f"{commodity}_offer_comparison"
+        self._attr_unique_id = f"octopus_{account_number}_{commodity}_offer_comparison"
+
+    def _comparison(self) -> dict[str, Any] | None:
+        account_data = _get_account_data(self.coordinator, self._account_number) or {}
+        if self._commodity == "electricity":
+            usage = electricity_usage(account_data.get("electricity_daily") or [])
+            current = account_data.get("current_electricity_product")
+        else:
+            gas = (account_data.get("bills") or {}).get("gas") or {}
+            usage = gas_usage(gas.get("monthly") or [])
+            current = account_data.get("current_gas_product")
+        offers = (self._public.data or {}).get(self._commodity) or []
+        return compare_offers(usage, current, offers)
+
+    @property
+    def native_value(self) -> float | None:
+        comparison = self._comparison()
+        if not comparison or not comparison["offers"]:
+            return None
+        return comparison["offers"][0]["saving"]
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        comparison = self._comparison()
+        if not comparison:
+            return {}
+        usage = comparison["usage"]
+        account_data = _get_account_data(self.coordinator, self._account_number) or {}
+        current = account_data.get(f"current_{self._commodity}_product") or {}
+        cheapest = comparison["offers"][0] if comparison["offers"] else {}
+        attributes = {
+            "period_start": usage["period_start"],
+            "period_end": usage["period_end"],
+            "period_days": usage["days"],
+            "consumption": usage["total"],
+            "current_offer": current.get("name") or current.get("displayName"),
+            "current_cost": comparison["current_cost"],
+            "cheapest_offer": cheapest.get("name"),
+            "cheapest_cost": cheapest.get("cost"),
+            "offers": comparison["offers"],
+        }
+        if self._commodity == "electricity":
+            for band, kwh in usage["bands"].items():
+                attributes[f"consumption_{band.lower()}"] = kwh
+        return attributes
 
 
 def _bill_supply(coordinator, account_number, commodity) -> dict[str, Any] | None:

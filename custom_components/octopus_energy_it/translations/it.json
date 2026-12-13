@@ -298,6 +298,12 @@
       },
       "charging_sessions_last_updated": {
         "name": "Sessioni di ricarica aggiornate"
+      },
+      "electricity_offer_comparison": {
+        "name": "Risparmio con altra offerta luce"
+      },
+      "gas_offer_comparison": {
+        "name": "Risparmio con altra offerta gas"
       }
     },
     "binary_sensor": {

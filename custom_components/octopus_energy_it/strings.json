@@ -298,6 +298,12 @@
       },
       "charging_sessions_last_updated": {
         "name": "Charging sessions updated"
+      },
+      "electricity_offer_comparison": {
+        "name": "Electricity offer saving"
+      },
+      "gas_offer_comparison": {
+        "name": "Gas offer saving"
       }
     },
     "binary_sensor": {
