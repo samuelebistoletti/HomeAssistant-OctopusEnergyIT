@@ -11,7 +11,10 @@ name: octopus-energy-it-dev
 
 services:
   homeassistant:
-    image: ghcr.io/home-assistant/home-assistant:2026.11.0
+    # Local tests always run on the latest stable Home Assistant release:
+    # `docker compose up -d` pulls a newer `stable` image when one exists.
+    image: ghcr.io/home-assistant/home-assistant:stable
+    pull_policy: always
     restart: unless-stopped
     ports:
       - "127.0.0.1:8123:8123"
