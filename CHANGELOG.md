@@ -11,6 +11,8 @@
   - New action `octopus_energy_it.get_bill_pdf`: returns a temporary link to the PDF of the latest bill, or of a given bill number.
   - Each of the latest 12 bills in the `recent_bills` attribute has its own `pdf_url`.
   - Example dashboard with only standard cards: `docs/dashboard-bollette.yaml` (latest bill, amount to pay, the latest 12 bills with their PDFs, monthly billed cost and consumption charts). In a Markdown card the PDF link must be an HTML link with `target="_blank"`: Home Assistant opens a plain Markdown link to its own address inside the dashboard.
+- Diagnostic sensors **Account data updated**, **Meter readings updated**, **Bills updated** and **Charging sessions updated** (the last only with an EV or charger): when each kind of data was last read successfully. Disabled by default (#40).
+- The electricity meter status sensor has a new `distributor_phone_number` attribute: the phone number of the local grid operator, for outages (#40).
 - The integration now depends on Home Assistant's `http` component (always loaded) to serve the bill PDF link.
 
 ### Fixed

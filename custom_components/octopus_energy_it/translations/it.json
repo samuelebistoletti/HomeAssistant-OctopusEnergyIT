@@ -286,6 +286,18 @@
       },
       "gas_amount_to_pay": {
         "name": "Gas da pagare"
+      },
+      "account_last_updated": {
+        "name": "Dati account aggiornati"
+      },
+      "readings_last_updated": {
+        "name": "Letture aggiornate"
+      },
+      "bills_last_updated": {
+        "name": "Bollette aggiornate"
+      },
+      "charging_sessions_last_updated": {
+        "name": "Sessioni di ricarica aggiornate"
       }
     },
     "binary_sensor": {

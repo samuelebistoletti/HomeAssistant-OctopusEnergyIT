@@ -584,6 +584,7 @@ def mock_api():
     api.fetch_gas_meter_readings = AsyncMock(return_value=[])
     api.fetch_electricity_measurements = AsyncMock(return_value=[])
     api.fetch_bills = AsyncMock(return_value=[])
+    api.last_fetched = MagicMock(return_value=None)
     return api
 
 

@@ -485,7 +485,12 @@ class TestBillSensors:
         sensors = sensor_mod._build_sensors_for_account(
             ACCOUNT, coordinator, coordinator.data[ACCOUNT]
         )
-        assert {s._attr_unique_id for s in sensors} == {
+        bill_sensors = {
+            s._attr_unique_id
+            for s in sensors
+            if "last_updated" not in s._attr_unique_id
+        }
+        assert bill_sensors == {
             f"octopus_{ACCOUNT}_gas_last_bill",
             f"octopus_{ACCOUNT}_gas_amount_to_pay",
             f"octopus_{ACCOUNT}_electricity_last_bill",

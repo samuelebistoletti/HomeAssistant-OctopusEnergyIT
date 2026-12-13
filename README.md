@@ -105,7 +105,7 @@ logger:
 | `sensor.octopus_<account>_electricity_last_reading` | kWh | `period_start`, `period_end`, `data_source`, `unit_of_measurement`, `register_start_value`, `register_end_value` |
 | `sensor.octopus_<account>_electricity_last_daily_reading` | kWh | `period_start`, `period_end`, `data_source`, `unit_of_measurement`, `register_start_value`, `register_end_value` |
 | `sensor.octopus_<account>_electricity_last_reading_date` | data | — |
-| `sensor.octopus_<account>_electricity_meter_status` | testo | `account_number`, `pod`, `supply_point_id`, `enrollment_status`, `enrollment_started_at`, `supply_started_at`, `is_smart_meter`, `cancellation_reason` |
+| `sensor.octopus_<account>_electricity_meter_status` | testo | `account_number`, `pod`, `supply_point_id`, `enrollment_status`, `enrollment_started_at`, `supply_started_at`, `is_smart_meter`, `cancellation_reason`, `distributor_phone_number` (numero del distributore per i guasti) |
 | `sensor.octopus_<account>_gas_last_reading` | m³ | `recorded_at`, `measurement_type`, `measurement_source`, `unit_of_measurement` |
 | `sensor.octopus_<account>_gas_last_reading_date` | data | — |
 | `sensor.octopus_<account>_gas_meter_status` | testo | `account_number`, `pdr`, `enrollment_status`, `enrollment_started_at`, `supply_started_at`, `is_smart_meter`, `cancellation_reason` |
@@ -199,6 +199,8 @@ I prezzi vengono aggiornati ogni ora. Se il sito delle tariffe non risponde, il 
 Le entità dei dispositivi smart (switch, number, select) vengono create solo se il dispositivo supporta la funzione corrispondente secondo Kraken (`capabilities`). Se Octopus perde il collegamento con l'auto o il caricatore (autenticazione fallita, connessione persa da più di un'ora, dispositivo scollegato dal produttore), compare una segnalazione in **Impostazioni → Sistema → Riparazioni** che indica se ricollegarlo dall'app Octopus o rimuoverlo e aggiungerlo di nuovo. Si chiude da sola quando il collegamento torna attivo.
 
 ### Diagnostica
+
+I sensori diagnostici *Dati account aggiornati*, *Letture aggiornate*, *Bollette aggiornate* e *Sessioni di ricarica aggiornate* (le sessioni solo con un'auto o un caricatore) indicano quando l'integrazione ha letto con successo quei dati l'ultima volta. Sono disattivati di default: si attivano dalla pagina del dispositivo, nella sezione *Diagnostica*. Servono per esempio in un'automazione che avvisa se le letture non si aggiornano da giorni.
 
 Da **Impostazioni → Dispositivi e servizi → Octopus Energy Italy → ⋮ → Scarica diagnostica** si ottiene un file con dati personali, credenziali, POD/PDR e numeri di account oscurati, le ultime letture grezze del contatore e il consumo dei punti API orari. Allegalo alle segnalazioni di problemi.
 

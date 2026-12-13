@@ -12,7 +12,7 @@ from homeassistant.components.sensor import (
     SensorStateClass,
 )
 from homeassistant.config_entries import ConfigEntry
-from homeassistant.const import UnitOfTime
+from homeassistant.const import EntityCategory, UnitOfTime
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.util.dt import as_utc, parse_datetime as _parse_dt, utcnow
@@ -314,6 +314,11 @@ def _build_sensors_for_account(  # noqa: C901 - flat list of optional sensors
 
     if account_data.get("heat_balance", 0):
         sensors.append(OctopusHeatBalanceSensor(account_number, coordinator))
+
+    sensors.extend(
+        OctopusLastUpdatedSensor(account_number, coordinator, kind)
+        for kind in _last_updated_kinds(account_data)
+    )
 
     other_ledgers = account_data.get("other_ledgers") or {}
     sensors.extend(
@@ -942,6 +947,7 @@ class OctopusElectricityMeterStatusSensor(OctopusCoordinatorEntity, SensorEntity
             else supply_point.get("isSmartMeter"),
             "cancellation_reason": account_data.get("electricity_cancellation_reason")
             or supply_point.get("cancellationReason"),
+            "distributor_phone_number": supply_point.get("distributorPhoneNumber"),
             "status_raw": status,
         }
 
@@ -2049,6 +2055,38 @@ class OctopusLastChargingSessionSensor(OctopusCoordinatorEntity, SensorEntity):
             "state_of_charge_change": session.get("soc_change"),
             "state_of_charge_final": session.get("soc_final"),
         }
+
+
+def _last_updated_kinds(account_data: dict[str, Any]) -> list[str]:
+    """Return the kinds of data an account reads, for the diagnostic sensors."""
+    kinds = ["account", "bills"]
+    if account_data.get("electricity_pod") or account_data.get("gas_pdr"):
+        kinds.append("readings")
+    if any(
+        device.get("deviceType") in ("ELECTRIC_VEHICLES", "CHARGE_POINTS")
+        for device in account_data.get("devices") or []
+    ):
+        kinds.append("charging_sessions")
+    return kinds
+
+
+class OctopusLastUpdatedSensor(OctopusCoordinatorEntity, SensorEntity):
+    """When a kind of data was last read successfully (diagnostic)."""
+
+    _attr_device_class = SensorDeviceClass.TIMESTAMP
+    _attr_entity_category = EntityCategory.DIAGNOSTIC
+    _attr_entity_registry_enabled_default = False
+
+    def __init__(self, account_number, coordinator, kind: str) -> None:
+        super().__init__(account_number, coordinator)
+        self._kind = kind
+        self._attr_translation_key = f"{kind}_last_updated"
+        self._attr_unique_id = f"octopus_{account_number}_{kind}_last_updated"
+
+    @property
+    def native_value(self) -> datetime | None:
+        account_data = _get_account_data(self.coordinator, self._account_number) or {}
+        return (account_data.get("last_updated") or {}).get(self._kind)
 
 
 def _bill_supply(coordinator, account_number, commodity) -> dict[str, Any] | None:

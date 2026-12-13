@@ -286,6 +286,18 @@
       },
       "gas_amount_to_pay": {
         "name": "Gas amount to pay"
+      },
+      "account_last_updated": {
+        "name": "Account data updated"
+      },
+      "readings_last_updated": {
+        "name": "Meter readings updated"
+      },
+      "bills_last_updated": {
+        "name": "Bills updated"
+      },
+      "charging_sessions_last_updated": {
+        "name": "Charging sessions updated"
       }
     },
     "binary_sensor": {

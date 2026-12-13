@@ -484,6 +484,14 @@ async def process_api_data(  # noqa: C901 - sequential extraction steps
     result_data[account_number]["next_start"] = next_start
     result_data[account_number]["next_end"] = next_end
 
+    # When each kind of data was last read successfully, for diagnostics.
+    result_data[account_number]["last_updated"] = {
+        "account": api.last_fetched("account", account_number),
+        "readings": api.last_fetched("readings", electricity_pod, gas_pdr),
+        "bills": api.last_fetched("bills", account_number),
+        "charging_sessions": api.last_fetched("charging_sessions", account_number),
+    }
+
     # Electricity products
     products = data.get("products") or []
     if products:

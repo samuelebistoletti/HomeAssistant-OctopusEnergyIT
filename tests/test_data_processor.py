@@ -128,6 +128,7 @@ def _make_api(
     )
     api.fetch_gas_meter_readings = AsyncMock(return_value=gas_readings or [])
     api.fetch_bills = AsyncMock(return_value=[])
+    api.last_fetched = MagicMock(return_value=None)
     api.flatten_connection = flatten_connection or (lambda x: x or [])
     return api
 
@@ -773,3 +774,24 @@ class TestBuildElectricityReading:
             )
             is None
         )
+
+
+class TestLastUpdated:
+    @pytest.mark.asyncio
+    async def test_last_updated_per_kind(self):
+        api = _make_api()
+        stamp = datetime(2026, 12, 13, 9, 0, tzinfo=UTC)
+        api.last_fetched = MagicMock(
+            side_effect=lambda kind, *keys: stamp if kind == "bills" else None
+        )
+        data = _minimal_account_data(
+            electricity_supply_points=[{"id": "sp-1", "pod": "IT001E00000000"}]
+        )
+        result = await process_api_data(data, ACCOUNT, api, {})
+        assert result[ACCOUNT]["last_updated"] == {
+            "account": None,
+            "readings": None,
+            "bills": stamp,
+            "charging_sessions": None,
+        }
+        api.last_fetched.assert_any_call("readings", "IT001E00000000", None)

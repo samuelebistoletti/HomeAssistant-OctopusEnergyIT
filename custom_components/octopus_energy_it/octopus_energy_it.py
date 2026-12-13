@@ -54,6 +54,7 @@ query ComprehensiveDataQuery($accountNumber: String!) {
       electricitySupplyPoints {
         id
         pod
+        distributorPhoneNumber
         status
         enrolmentStatus
         enrolmentStartDate
@@ -892,6 +893,8 @@ class OctopusEnergyIT:
         self._sessions_backfilled: set[str] = set()
         # account_number -> (fetched_at timestamp, raw bills, newest first)
         self._bills: dict[str, tuple[float, list[dict]]] = {}
+        # (kind, key) -> time of the last successful fetch, for diagnostics
+        self._fetched_at: dict[tuple[str, str], datetime] = {}
         # HTTP status of the last request that failed with a plain 4xx response
         self._last_http_error: int | None = None
         # time.monotonic() before which login() does not contact the API
@@ -1311,6 +1314,7 @@ class OctopusEnergyIT:
                             "Extracted %d gas products from account data",
                             len(gas_products),
                         )
+                    self._mark_fetched("account", account_number)
                     self._account_cache[account_number] = (
                         now,
                         {
@@ -2009,6 +2013,22 @@ class OctopusEnergyIT:
 
         return result.get("id")
 
+    def _mark_fetched(self, kind: str, key: str) -> None:
+        self._fetched_at[(kind, key)] = datetime.now(UTC)
+
+    def last_fetched(self, kind: str, *keys: str | None) -> datetime | None:
+        """Return the latest successful fetch of *kind* for any of *keys*.
+
+        Kinds: ``account`` and ``bills`` (account number), ``readings`` (POD
+        or PDR), ``charging_sessions`` (account number).
+        """
+        times = [
+            self._fetched_at[(kind, key)]
+            for key in keys
+            if key and (kind, key) in self._fetched_at
+        ]
+        return max(times, default=None)
+
     def _cached_readings(self, key: tuple) -> list[dict] | None:
         cached = self._readings_cache.get(key)
         if cached and datetime.now(UTC).timestamp() - cached[0] < READINGS_REFRESH:
@@ -2018,6 +2038,7 @@ class OctopusEnergyIT:
     def _store_readings(self, key: tuple, readings: list[dict]) -> list[dict]:
         if readings:  # never cache an empty or failed answer
             self._readings_cache[key] = (datetime.now(UTC).timestamp(), readings)
+            self._mark_fetched("readings", key[2])
         return readings
 
     async def fetch_gas_meter_readings(
@@ -2306,6 +2327,7 @@ class OctopusEnergyIT:
             self._sessions_backfilled.add(device_id)
         sessions = [self._flatten_charging_session(node) for node in nodes]
         self._charging_sessions[device_id] = (now, sessions)
+        self._mark_fetched("charging_sessions", account_number)
         return sessions
 
     @staticmethod
@@ -2395,6 +2417,7 @@ class OctopusEnergyIT:
             after = page["endCursor"]
 
         self._bills[account_number] = (now, bills)
+        self._mark_fetched("bills", account_number)
         return bills
 
     async def fetch_bill_attachment(
