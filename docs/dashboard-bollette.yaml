@@ -12,6 +12,9 @@
 #      sensor.a_1b2c3d4e_electricity_amount_to_pay.
 #   4. Without a gas supply, delete the "Gas" section.
 #
+# The monthly charts show each billed month next to the same month of the
+# year before (the "_previous_year" statistics).
+#
 # The PDF links are HTML links with target="_blank" on purpose: Home Assistant
 # opens a plain Markdown link to its own address inside the dashboard, where
 # it shows nothing, instead of downloading the PDF.
@@ -34,6 +37,26 @@ views:
           - type: tile
             entity: sensor.a_1b2c3d4e_luce_da_pagare
             name: Da pagare
+          - type: tile
+            entity: sensor.a_1b2c3d4e_spesa_luce_da_inizio_anno
+            name: Da inizio anno
+          - type: tile
+            entity: sensor.a_1b2c3d4e_spesa_luce_ultimi_12_mesi
+            name: Ultimi 12 mesi
+          - type: markdown
+            title: Rispetto all'anno prima
+            content: >-
+              {% for s, label in [('sensor.a_1b2c3d4e_spesa_luce_da_inizio_anno', 'Da inizio anno'),
+              ('sensor.a_1b2c3d4e_spesa_luce_ultimi_12_mesi', 'Ultimi 12 mesi')] %}
+              {% set a = states[s].attributes if states[s] is defined else {} %}
+              **{{ label }}**: {{ states(s) }} € · {{ a.consumption }} {{ a.unit }}
+              {%- if a.cost_change_pct is not none and a.cost_change_pct is defined %}
+              · spesa {{ '%+.1f' | format(a.cost_change_pct) }} %, consumi {{ '%+.1f' | format(a.consumption_change_pct) }} %
+              ({{ a.compared_months }} mesi confrontati){% endif %}
+              · prezzo variabile {{ a.unit_price }} €/{{ a.unit }}
+              {%- if a.previous_unit_price %} (anno prima {{ a.previous_unit_price }}){% endif %}
+
+              {% endfor %}
           - type: markdown
             content: >-
               {% set s = 'sensor.a_1b2c3d4e_ultima_bolletta_luce' %}
@@ -66,18 +89,24 @@ views:
             title: Costo fatturato per mese
             chart_type: bar
             period: month
-            days_to_show: 730
+            days_to_show: 365
             stat_types: [change]
             entities:
-              - octopus_energy_it:a_1b2c3d4e_electricity_billed_cost
+              - entity: octopus_energy_it:a_1b2c3d4e_electricity_billed_cost
+                name: Quest'anno
+              - entity: octopus_energy_it:a_1b2c3d4e_electricity_billed_cost_previous_year
+                name: Anno prima
           - type: statistics-graph
             title: Consumo fatturato per mese
             chart_type: bar
             period: month
-            days_to_show: 730
+            days_to_show: 365
             stat_types: [change]
             entities:
-              - octopus_energy_it:a_1b2c3d4e_electricity_billed_consumption
+              - entity: octopus_energy_it:a_1b2c3d4e_electricity_billed_consumption
+                name: Quest'anno
+              - entity: octopus_energy_it:a_1b2c3d4e_electricity_billed_consumption_previous_year
+                name: Anno prima
       - type: grid
         cards:
           - type: heading
@@ -89,6 +118,26 @@ views:
           - type: tile
             entity: sensor.a_1b2c3d4e_gas_da_pagare
             name: Da pagare
+          - type: tile
+            entity: sensor.a_1b2c3d4e_spesa_gas_da_inizio_anno
+            name: Da inizio anno
+          - type: tile
+            entity: sensor.a_1b2c3d4e_spesa_gas_ultimi_12_mesi
+            name: Ultimi 12 mesi
+          - type: markdown
+            title: Rispetto all'anno prima
+            content: >-
+              {% for s, label in [('sensor.a_1b2c3d4e_spesa_gas_da_inizio_anno', 'Da inizio anno'),
+              ('sensor.a_1b2c3d4e_spesa_gas_ultimi_12_mesi', 'Ultimi 12 mesi')] %}
+              {% set a = states[s].attributes if states[s] is defined else {} %}
+              **{{ label }}**: {{ states(s) }} € · {{ a.consumption }} {{ a.unit }}
+              {%- if a.cost_change_pct is not none and a.cost_change_pct is defined %}
+              · spesa {{ '%+.1f' | format(a.cost_change_pct) }} %, consumi {{ '%+.1f' | format(a.consumption_change_pct) }} %
+              ({{ a.compared_months }} mesi confrontati){% endif %}
+              · prezzo variabile {{ a.unit_price }} €/{{ a.unit }}
+              {%- if a.previous_unit_price %} (anno prima {{ a.previous_unit_price }}){% endif %}
+
+              {% endfor %}
           - type: markdown
             content: >-
               {% set s = 'sensor.a_1b2c3d4e_ultima_bolletta_gas' %}
@@ -121,15 +170,21 @@ views:
             title: Costo fatturato per mese
             chart_type: bar
             period: month
-            days_to_show: 730
+            days_to_show: 365
             stat_types: [change]
             entities:
-              - octopus_energy_it:a_1b2c3d4e_gas_billed_cost
+              - entity: octopus_energy_it:a_1b2c3d4e_gas_billed_cost
+                name: Quest'anno
+              - entity: octopus_energy_it:a_1b2c3d4e_gas_billed_cost_previous_year
+                name: Anno prima
           - type: statistics-graph
             title: Consumo fatturato per mese
             chart_type: bar
             period: month
-            days_to_show: 730
+            days_to_show: 365
             stat_types: [change]
             entities:
-              - octopus_energy_it:a_1b2c3d4e_gas_billed_consumption
+              - entity: octopus_energy_it:a_1b2c3d4e_gas_billed_consumption
+                name: Quest'anno
+              - entity: octopus_energy_it:a_1b2c3d4e_gas_billed_consumption_previous_year
+                name: Anno prima

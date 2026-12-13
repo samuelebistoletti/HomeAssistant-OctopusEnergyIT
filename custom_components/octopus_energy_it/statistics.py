@@ -38,6 +38,7 @@ from homeassistant.components.recorder.statistics import (
 from homeassistant.core import HomeAssistant
 from homeassistant.util import dt as dt_util
 
+from .bills import previous_year_months
 from .const import DOMAIN
 from .tariff_comparison import is_indexed as _is_indexed
 
@@ -60,6 +61,7 @@ BILLED = {
 }
 # Units of the billed consumption: Octopus bills gas in standard cubic metres
 # (Smc), which Home Assistant has no unit for; they are stored as m³.
+PREVIOUS_YEAR = "_previous_year"
 _BILLED_UNITS = {"electricity": ("kWh", "energy"), "gas": ("m³", "volume")}
 
 _NAMES = {
@@ -76,6 +78,16 @@ _NAMES = {
     "electricity_billed_cost": "Octopus {account} billed electricity cost",
     "gas_billed_consumption": "Octopus {account} billed gas consumption",
     "gas_billed_cost": "Octopus {account} billed gas cost",
+    "electricity_billed_consumption_previous_year": (
+        "Octopus {account} billed electricity consumption, previous year"
+    ),
+    "electricity_billed_cost_previous_year": (
+        "Octopus {account} billed electricity cost, previous year"
+    ),
+    "gas_billed_consumption_previous_year": (
+        "Octopus {account} billed gas consumption, previous year"
+    ),
+    "gas_billed_cost_previous_year": "Octopus {account} billed gas cost, previous year",
 }
 
 # Session types of SmartFlexChargingSession.type
@@ -557,14 +569,30 @@ class StatisticsImporter:
             if commodity not in BILLED:
                 continue
             months = supply.get("monthly") or []
+            # The same months a year later, to plot next to the current ones.
+            shifted = previous_year_months(months, dt_util.now().date())
             consumption_kind, cost_kind = BILLED[commodity]
             unit, unit_class = _BILLED_UNITS[commodity]
-            for kind, key, kind_unit, kind_class in (
-                (consumption_kind, "consumption", unit, unit_class),
-                (cost_kind, "cost", self._hass.config.currency, None),
+            for kind, key, kind_unit, kind_class, series in (
+                (consumption_kind, "consumption", unit, unit_class, months),
+                (cost_kind, "cost", self._hass.config.currency, None, months),
+                (
+                    f"{consumption_kind}{PREVIOUS_YEAR}",
+                    "consumption",
+                    unit,
+                    unit_class,
+                    shifted,
+                ),
+                (
+                    f"{cost_kind}{PREVIOUS_YEAR}",
+                    "cost",
+                    self._hass.config.currency,
+                    None,
+                    shifted,
+                ),
             ):
                 stat_id = statistic_id(account_number, kind)
-                rows = monthly_rows(months, key)
+                rows = monthly_rows(series, key)
                 if not rows or self._billed.get(stat_id) == rows:
                     continue
                 self._write(

@@ -323,6 +323,7 @@ def _install_stubs() -> None:
                 return None
 
         _dt.utcnow = lambda: datetime.now(tz=UTC)
+        _dt.now = lambda: datetime.now(_local_tz)
         _dt.parse_datetime = _parse_dt
         _dt.parse_date = _parse_date
         _dt.as_utc = _as_utc

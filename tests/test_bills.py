@@ -495,6 +495,10 @@ class TestBillSensors:
             f"octopus_{ACCOUNT}_gas_amount_to_pay",
             f"octopus_{ACCOUNT}_electricity_last_bill",
             f"octopus_{ACCOUNT}_electricity_amount_to_pay",
+            f"octopus_{ACCOUNT}_gas_cost_year_to_date",
+            f"octopus_{ACCOUNT}_gas_cost_last_12_months",
+            f"octopus_{ACCOUNT}_electricity_cost_year_to_date",
+            f"octopus_{ACCOUNT}_electricity_cost_last_12_months",
         }
 
 

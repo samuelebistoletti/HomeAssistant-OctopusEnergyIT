@@ -304,6 +304,18 @@
       },
       "gas_offer_comparison": {
         "name": "Risparmio con altra offerta gas"
+      },
+      "electricity_cost_year_to_date": {
+        "name": "Spesa luce da inizio anno"
+      },
+      "electricity_cost_last_12_months": {
+        "name": "Spesa luce ultimi 12 mesi"
+      },
+      "gas_cost_year_to_date": {
+        "name": "Spesa gas da inizio anno"
+      },
+      "gas_cost_last_12_months": {
+        "name": "Spesa gas ultimi 12 mesi"
       }
     },
     "binary_sensor": {

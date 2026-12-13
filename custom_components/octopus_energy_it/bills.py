@@ -235,6 +235,103 @@ def process_bills(raw_bills: list[dict[str, Any]] | None) -> dict[str, Any]:
     return result
 
 
+YEAR_TO_DATE = "year_to_date"
+LAST_12_MONTHS = "last_12_months"
+
+
+def _month(row: dict[str, Any]) -> date | None:
+    return _date(row.get("month"))
+
+
+def _year_back(month: date) -> date:
+    return month.replace(year=month.year - 1)
+
+
+def _totals(rows: list[dict[str, Any]]) -> dict[str, float | None]:
+    cost = sum(row.get("cost") or 0.0 for row in rows)
+    consumption = sum(row.get("consumption") or 0.0 for row in rows)
+    energy = sum(row.get("energy_cost") or 0.0 for row in rows)
+    return {
+        "cost": round(cost, 2),
+        "consumption": round(consumption, 3),
+        # Energy part of the bill (fixed fee and VAT excluded) per unit.
+        "unit_price": round(energy / consumption, 4) if consumption else None,
+    }
+
+
+def _change_pct(current: float, previous: float) -> float | None:
+    return round((current - previous) / previous * 100, 1) if previous else None
+
+
+def period_comparison(
+    monthly: list[dict[str, Any]], period: str, today: date
+) -> dict[str, Any] | None:
+    """Compare the billed months of a period with the same months a year before.
+
+    *period* is ``YEAR_TO_DATE`` (billed months of the current year) or
+    ``LAST_12_MONTHS`` (the 12 months ending with the latest billed one).
+    The changes in % only count months billed in both years, so a contract
+    started mid-year or a month not billed yet does not skew them. None
+    when the period has no billed month.
+    """
+    by_month = {m: row for row in monthly if (m := _month(row)) is not None}
+    if not by_month:
+        return None
+    if period == YEAR_TO_DATE:
+        months = sorted(m for m in by_month if m.year == today.year)
+    else:
+        latest = max(by_month)
+        first = date(latest.year - 1, latest.month, 1)
+        months = sorted(m for m in by_month if first < m <= latest)
+    if not months:
+        return None
+    current = [by_month[m] for m in months]
+    paired = [m for m in months if _year_back(m) in by_month]
+    previous = [by_month[_year_back(m)] for m in paired]
+    now_paired = _totals([by_month[m] for m in paired])
+    before = _totals(previous)
+    totals = _totals(current)
+    return {
+        **totals,
+        "unit": next((row.get("unit") for row in current if row.get("unit")), None),
+        "period_start": months[0].isoformat(),
+        "period_end": months[-1].isoformat(),
+        "months": len(months),
+        "compared_months": len(paired),
+        "previous_cost": before["cost"] if paired else None,
+        "previous_consumption": before["consumption"] if paired else None,
+        "previous_unit_price": before["unit_price"] if paired else None,
+        "cost_change_pct": _change_pct(now_paired["cost"], before["cost"])
+        if paired
+        else None,
+        "consumption_change_pct": _change_pct(
+            now_paired["consumption"], before["consumption"]
+        )
+        if paired
+        else None,
+    }
+
+
+def previous_year_months(
+    monthly: list[dict[str, Any]], today: date
+) -> list[dict[str, Any]]:
+    """Return the billed months moved one year forward, up to the current month.
+
+    Used for a statistic that shows, at each month, the same month of the
+    year before.
+    """
+    current_month = today.replace(day=1)
+    shifted = []
+    for row in monthly:
+        month = _month(row)
+        if month is None:
+            continue
+        moved = month.replace(year=month.year + 1)
+        if moved <= current_month:
+            shifted.append({**row, "month": moved.isoformat()})
+    return shifted
+
+
 def find_bill(
     supplies: dict[str, Any], number: str | None, commodity: str | None
 ) -> dict[str, Any] | None:

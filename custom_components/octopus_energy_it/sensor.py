@@ -15,9 +15,11 @@ from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import EntityCategory, UnitOfTime
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
+from homeassistant.util import dt as dt_util
 from homeassistant.util.dt import as_utc, parse_datetime as _parse_dt, utcnow
 
 from .bill_pdf import BILL_PDF_RENEW, signed_bill_pdf_path
+from .bills import LAST_12_MONTHS, YEAR_TO_DATE, period_comparison
 from .data_processor import device_battery_size_kwh, device_model
 from .entity import OctopusCoordinatorEntity, OctopusPublicProductsEntity, boost_flags
 from .tariff_comparison import compare_offers, electricity_usage, gas_usage
@@ -308,6 +310,13 @@ def _build_sensors_for_account(  # noqa: C901 - flat list of optional sensors
 
     for commodity, supply in (account_data.get("bills") or {}).items():
         sensors.append(OctopusLastBillSensor(account_number, coordinator, commodity))
+        if supply.get("monthly"):
+            sensors.extend(
+                OctopusBilledPeriodSensor(
+                    account_number, coordinator, commodity, period
+                )
+                for period in (YEAR_TO_DATE, LAST_12_MONTHS)
+            )
         if supply.get("amount_to_pay") is not None:
             sensors.append(
                 OctopusAmountToPaySensor(account_number, coordinator, commodity)
@@ -2176,6 +2185,47 @@ class OctopusOfferComparisonSensor(OctopusCoordinatorEntity, SensorEntity):
             for band, kwh in usage["bands"].items():
                 attributes[f"consumption_{band.lower()}"] = kwh
         return attributes
+
+
+class OctopusBilledPeriodSensor(OctopusCoordinatorEntity, SensorEntity):
+    """Billed cost of the year to date or of the last 12 billed months.
+
+    The attributes compare it with the same months of the year before.
+    """
+
+    _attr_device_class = SensorDeviceClass.MONETARY
+    _attr_native_unit_of_measurement = "EUR"
+    _attr_icon = "mdi:calendar-compare"
+
+    def __init__(
+        self, account_number, coordinator, commodity: str, period: str
+    ) -> None:
+        super().__init__(account_number, coordinator)
+        self._commodity = commodity
+        self._period = period
+        self._attr_translation_key = f"{commodity}_cost_{period}"
+        self._attr_unique_id = f"octopus_{account_number}_{commodity}_cost_{period}"
+
+    def _comparison(self) -> dict[str, Any] | None:
+        supply = _bill_supply(self.coordinator, self._account_number, self._commodity)
+        if not supply:
+            return None
+        return period_comparison(
+            supply.get("monthly") or [], self._period, dt_util.now().date()
+        )
+
+    @property
+    def native_value(self) -> float | None:
+        comparison = self._comparison()
+        if comparison is None:
+            # Nothing billed yet this year: nothing spent so far.
+            return 0.0 if self._period == YEAR_TO_DATE else None
+        return comparison["cost"]
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        comparison = self._comparison() or {}
+        return {key: value for key, value in comparison.items() if key != "cost"}
 
 
 def _bill_supply(coordinator, account_number, commodity) -> dict[str, Any] | None:

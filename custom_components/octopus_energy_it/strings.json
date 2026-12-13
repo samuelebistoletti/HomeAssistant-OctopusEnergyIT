@@ -304,6 +304,18 @@
       },
       "gas_offer_comparison": {
         "name": "Gas offer saving"
+      },
+      "electricity_cost_year_to_date": {
+        "name": "Electricity cost this year"
+      },
+      "electricity_cost_last_12_months": {
+        "name": "Electricity cost last 12 months"
+      },
+      "gas_cost_year_to_date": {
+        "name": "Gas cost this year"
+      },
+      "gas_cost_last_12_months": {
+        "name": "Gas cost last 12 months"
       }
     },
     "binary_sensor": {
