@@ -280,10 +280,7 @@ class TestFindLink:
 # A carefully constructed HTML fragment that satisfies the regex patterns used
 # by _extract_placet_products.  The function:
 #   1. Calls _slice_html_block(html, "PLACET Fissa Domestico")
-#   2. Looks for a Gas section via:  re.search(r">\\s*Gas\\s*<", block, re.IGNORECASE)
-#      Note: the source has a literal backslash-s: r">\\s*Gas\\s*<"  which means the
-#      compiled pattern is  >\s*Gas\s*<  (the double-backslash in the source
-#      becomes a single backslash in the string passed to re.compile).
+#   2. Splits the block at the Gas card (">Gas<", whitespace allowed).
 #   3. Calls _extract_value for prices.
 
 PLACET_FISSA_FULL = (
@@ -311,15 +308,7 @@ PLACET_VARIABILE_FULL = (
 
 
 class TestExtractPlacetProducts:
-    """Tests for _extract_placet_products.
-
-    Implementation note: the gas-section split regex in the source is
-    `r">\\s*Gas\\s*<"`, which compiles to the regex pattern `>\\s*Gas\\s*<`.
-    In this pattern `\\s` means "one literal backslash then zero-or-more s
-    chars", NOT the `\\s` whitespace class.  As a result, normal HTML like
-    `> Gas <` does NOT trigger the gas split, and gas products are never
-    extracted via this path.  The tests below document this observed behaviour.
-    """
+    """Tests for _extract_placet_products."""
 
     def test_fissa_returns_electricity_product_when_price_present(self):
         html = PLACET_FISSA_FULL
@@ -333,41 +322,16 @@ class TestExtractPlacetProducts:
         assert p["params"]["productType"] == "PLACET_FIXED"
         assert p["params"]["consumptionCharge"] is not None
 
-    def test_fissa_gas_not_extracted_with_normal_html_gas_separator(self):
-        """Gas products are not extracted because the gas-split regex requires
-        literal backslash-s chars (>\\s*Gas\\s*<) that normal HTML does not have.
-        """
-        html = PLACET_FISSA_FULL  # uses "> Gas <" as separator
-        result = _extract_placet_products(html)
-        # Gas split is not triggered; gas_block is empty → no gas product
-        assert result["gas"] == []
-
-    def test_fissa_gas_extracted_when_html_uses_literal_backslash_separator(self):
-        """Gas IS extracted when the HTML contains a literal backslash around 'Gas',
-        which is what the compiled regex `>\\s*Gas\\s*<` actually requires.
-        The separator '>' + chr(92) + 'Gas' + chr(92) + '<' matches that pattern.
-        """
-        # Build a separator that satisfies the regex: one literal backslash around Gas
-        sep = ">" + chr(92) + "Gas" + chr(92) + "<"
-        html = (
-            "PLACET Fissa Domestico\n"
-            "<div><p>Commercializzazione</p><p>3,50 \u20ac/mese</p></div>\n"
-            "<div><p>Materia prima:</p><p>0,12345 \u20ac/kWh</p></div>\n"
-            '<a href="/documenti/PLACET_FISSA_LUCE-contratto.pdf">Luce</a>\n'
-            + sep
-            + "\n"
-            "<div><p>Commercializzazione</p><p>4,20 \u20ac/mese</p></div>\n"
-            "<div><p>Materia prima:</p><p>0,67890 \u20ac/Smc</p></div>\n"
-            '<a href="/documenti/PLACET_FISSA_GAS-contratto.pdf">Gas</a>\n'
-        )
-        result = _extract_placet_products(html)
+    def test_fissa_gas_is_extracted_after_the_gas_card(self):
+        result = _extract_placet_products(PLACET_FISSA_FULL)
         gas = result["gas"]
         assert len(gas) == 1
         g = gas[0]
         assert g["code"] == "PLACET_FISSA_GAS"
         assert g["__typename"] == "GasProductType"
         assert g["params"]["productType"] == "PLACET_FIXED"
-        assert g["params"]["consumptionCharge"] is not None
+        assert g["params"]["consumptionCharge"] == "0,67890"
+        assert g["params"]["annualStandingCharge"] == "50.40"
 
     def test_variabile_returns_electricity_product_with_f1_f23(self):
         html = PLACET_VARIABILE_FULL
@@ -383,10 +347,10 @@ class TestExtractPlacetProducts:
         # F2 and F3 should equal each other (both come from F23 value)
         assert p["params"]["consumptionChargeF2"] == p["params"]["consumptionChargeF3"]
 
-    def test_variabile_gas_not_extracted_with_normal_html_gas_separator(self):
-        html = PLACET_VARIABILE_FULL
-        result = _extract_placet_products(html)
-        assert result["gas"] == []
+    def test_variabile_gas_is_extracted_after_the_gas_card(self):
+        result = _extract_placet_products(PLACET_VARIABILE_FULL)
+        assert [p["code"] for p in result["gas"]] == ["PLACET_VARIABILE_GAS"]
+        assert result["gas"][0]["params"]["consumptionCharge"] == "0,55555"
 
     def test_both_sections_in_one_html_gives_two_electricity_products(self):
         html = PLACET_FISSA_FULL + "\n" + PLACET_VARIABILE_FULL
@@ -394,8 +358,10 @@ class TestExtractPlacetProducts:
         assert len(result["electricity"]) == 2
         codes_elec = {p["code"] for p in result["electricity"]}
         assert codes_elec == {"PLACET_FISSA_LUCE", "PLACET_VARIABILE_LUCE"}
-        # Gas is not extracted from normal HTML separators
-        assert result["gas"] == []
+        assert {p["code"] for p in result["gas"]} == {
+            "PLACET_FISSA_GAS",
+            "PLACET_VARIABILE_GAS",
+        }
 
     def test_missing_section_returns_empty_lists(self):
         result = _extract_placet_products("<html>no PLACET content</html>")

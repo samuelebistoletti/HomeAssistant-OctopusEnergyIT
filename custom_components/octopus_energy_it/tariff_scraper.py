@@ -15,12 +15,21 @@ TARIFFS_PAGE_URL = "https://octopusenergy.it/le-nostre-tariffe"
 _NEXT_DATA_MARKER = '<script id="__NEXT_DATA__" type="application/json">'
 
 
-def _slice_html_block(html: str, marker: str, *, max_len: int = 20000) -> str | None:
+def _slice_html_block(html: str, marker: str, *, max_len: int = 60000) -> str | None:
+    """Return the page from *marker* to the next PLACET offer.
+
+    The last offer has no following one: it ends with the page content, or
+    after *max_len* characters (inline SVG paths make a block tens of
+    thousands of characters long).
+    """
     start = html.find(marker)
     if start == -1:
         return None
-    next_idx = html.find("PLACET ", start + len(marker))
-    end = next_idx if next_idx != -1 else min(len(html), start + max_len)
+    end = html.find("PLACET ", start + len(marker))
+    if end == -1:
+        end = html.find("</main>", start)
+    if end == -1:
+        end = min(len(html), start + max_len)
     return html[start:end]
 
 
@@ -33,6 +42,19 @@ def _extract_value(block: str, label: str, unit: str) -> str | None:
     if not match:
         return None
     return match.group(1).replace("<!-- -->", "").strip()
+
+
+def _extract_values_after(block: str, label: str, unit: str) -> list[str]:
+    """Return every ``<p>`` value in *unit* that follows *label*, in page order."""
+    start = block.lower().find(label.lower())
+    if start == -1:
+        return []
+    return [
+        value.strip()
+        for value in re.findall(
+            rf"<p[^>]*>\s*([^<]*?{re.escape(unit)})", block[start:], re.IGNORECASE
+        )
+    ]
 
 
 def _extract_decimal(text: str | None) -> str | None:
@@ -72,11 +94,8 @@ def _extract_placet_products(html: str) -> dict[str, list[dict]]:
             continue
         block = block.replace("<!-- -->", "")
 
-        # NOTE: r">\\s*Gas\\s*<" contains literal backslashes (not \s whitespace),
-        # so it only matches a specific separator format that differs from plain HTML
-        # "> Gas <". Normal HTML blocks never trigger gas extraction — this is
-        # intentional. See TestExtractPlacetProducts in tests/test_coordinator.py.
-        gas_marker = re.search(r">\\s*Gas\\s*<", block, re.IGNORECASE)
+        # Each offer has a "Luce" card followed by a "Gas" card.
+        gas_marker = re.search(r">\s*Gas\s*<", block, re.IGNORECASE)
         if gas_marker:
             electricity_block = block[: gas_marker.start()]
             gas_block = block[gas_marker.start() :]
@@ -91,8 +110,20 @@ def _extract_placet_products(html: str) -> dict[str, list[dict]]:
         elec_comm_annual = _monthly_to_annual(elec_comm_monthly)
 
         if "Variabile" in heading:
-            f1_text = _extract_value(electricity_block, "Materia prima F1:", "€/kWh")
-            f23_text = _extract_value(electricity_block, "Materia prima F23:", "€/kWh")
+            # The page shows both labels first and both prices after them, so
+            # the prices are told apart by position: F1, then F23.
+            prices = _extract_values_after(
+                electricity_block, "Materia prima F1:", "€/kWh"
+            )
+            if len(prices) >= 2:
+                f1_text, f23_text = prices[0], prices[1]
+            else:
+                f1_text = _extract_value(
+                    electricity_block, "Materia prima F1:", "€/kWh"
+                )
+                f23_text = _extract_value(
+                    electricity_block, "Materia prima F23:", "€/kWh"
+                )
             f1_value = _extract_decimal(f1_text)
             f23_value = _extract_decimal(f23_text)
             elec_description = f"F1: {f1_text or 'n/d'}; F23: {f23_text or 'n/d'}"

@@ -52,8 +52,15 @@ def electricity_usage(days: Iterable[dict[str, Any]]) -> dict[str, Any] | None:
     if not dated:
         return None
     dated.sort(key=lambda item: item[0])
-    first_kept = dated[-1][0] - timedelta(days=ELECTRICITY_WINDOW_DAYS - 1)
-    window = [(start, day) for start, day in dated if start >= first_kept]
+    # Counted in local days: across a clock change 364 days are not 364 x 24 h.
+    first_kept = dt_util.as_local(dated[-1][0]).date() - timedelta(
+        days=ELECTRICITY_WINDOW_DAYS - 1
+    )
+    window = [
+        (start, day)
+        for start, day in dated
+        if dt_util.as_local(start).date() >= first_kept
+    ]
     bands = dict.fromkeys(BANDS, 0.0)
     for _start, day in window:
         for band, kwh in (day.get("bands") or {}).items():

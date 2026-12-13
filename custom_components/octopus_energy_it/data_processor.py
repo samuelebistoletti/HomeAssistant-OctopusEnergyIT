@@ -20,9 +20,14 @@ ELECTRICITY_READINGS_WINDOW = 10
 GAS_READINGS_WINDOW = 5
 
 
+def _parse_utc(value: Any) -> datetime | None:
+    """Return an API timestamp as a UTC datetime, None if missing or invalid."""
+    parsed = parse_datetime(value) if isinstance(value, str) and value else None
+    return as_utc(parsed) if parsed is not None else None
+
+
 def _read_at(measurement: dict[str, Any]) -> datetime | None:
-    timestamp = measurement.get("readAt")
-    return as_utc(parse_datetime(timestamp)) if timestamp else None
+    return _parse_utc(measurement.get("readAt"))
 
 
 def electricity_register_series(
@@ -125,24 +130,18 @@ def _select_current_product(products_list: list[dict]) -> dict | None:
         vf_str = p.get("validFrom")
         if not vf_str:
             continue
-        vf = as_utc(parse_datetime(vf_str))
+        vf = _parse_utc(vf_str)
         if vf is None or vf > now:
             continue
-        vt_str = p.get("validTo")
-        if vt_str:
-            vt = as_utc(parse_datetime(vt_str))
-            if vt is not None and now > vt:
-                continue
-        valid_products.append(p)
+        vt = _parse_utc(p.get("validTo"))
+        if vt is not None and now > vt:
+            continue
+        valid_products.append((vf, p))
 
     if not valid_products:
         return None
 
-    valid_products.sort(
-        key=lambda p: as_utc(parse_datetime(p.get("validFrom", ""))) or now,
-        reverse=True,
-    )
-    return valid_products[0]
+    return max(valid_products, key=lambda item: item[0])[1]
 
 
 async def process_api_data(  # noqa: C901 - sequential extraction steps
@@ -461,26 +460,24 @@ async def process_api_data(  # noqa: C901 - sequential extraction steps
     next_start = None
     next_end = None
 
-    for dispatch in sorted(planned_dispatches, key=lambda x: x.get("start", "")):
-        try:
-            start_str = dispatch.get("start")
-            end_str = dispatch.get("end")
+    windows = []
+    for dispatch in planned_dispatches:
+        start = _parse_utc(dispatch.get("start"))
+        end = _parse_utc(dispatch.get("end"))
+        if start is None or end is None:
+            if dispatch.get("start") and dispatch.get("end"):
+                _LOGGER.warning("Error parsing dispatch dates: %s", dispatch)
+            continue
+        windows.append((start, end))
 
-            if not start_str or not end_str:
-                continue
-
-            start = as_utc(parse_datetime(start_str))
-            end = as_utc(parse_datetime(end_str))
-
-            if start <= now <= end:
-                current_start = start
-                current_end = end
-            elif now < start and not next_start:
-                next_start = start
-                next_end = end
-
-        except (ValueError, TypeError) as e:
-            _LOGGER.warning("Error parsing dispatch dates: %s — %s", dispatch, str(e))
+    # Sorted as instants: ISO strings with different UTC offsets do not sort.
+    for start, end in sorted(windows):
+        if start <= now <= end:
+            current_start = start
+            current_end = end
+        elif now < start and not next_start:
+            next_start = start
+            next_end = end
 
     result_data[account_number]["current_start"] = current_start
     result_data[account_number]["current_end"] = current_end

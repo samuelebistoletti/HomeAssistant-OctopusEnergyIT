@@ -25,12 +25,15 @@
 - The "smart device needs to be reconnected" repair no longer stays open on devices that work (#37). It was raised whenever Kraken reported `reAuthenticationState.isEligible`, which only says that the device *supports* re-authentication. The repair now follows the device state: it is raised when authentication failed, when the connection has been lost for over an hour (a short loss often fixes itself), or when the device was unlinked (`PENDING_RETIREMENT`, `RETIRED`). The text says whether to reconnect the device in the Octopus app or to remove it and add it again. A repair opened by mistake closes at the next update.
 - No electricity cost statistic or estimated smart charging saving for indexed tariffs (Octopus Flex, PLACET variable) (#41). Their price in the API is only the spread over the wholesale price (PUN), so the cost came out far too low. Rows already written stay: to remove them, use **Developer tools → Statistics** and adjust or delete `<account>_electricity_cost`.
 - Smart charging commands no longer report success when Kraken did not apply them (#39). When Kraken answered with an empty result and no error, changing the charging preferences counted as saved, and suspending smart charging or starting a boost ended in an unexpected error. All of them now fail with the usual error message.
+- Public tariffs, PLACET offers: the F2/F3 price of **PLACET Variabile Luce** was a copy of the F1 price, its document link was missing, and the **PLACET gas** offers were never read. After the update two new public tariff sensors appear (PLACET Fissa Gas, PLACET Variabile Gas) and both take part in the gas offer comparison where applicable.
 - A failed smart devices request (for example a rate limit) no longer makes the device entities and the planned dispatches disappear for one update: the last known devices are kept.
 - Planned dispatch requests: the limit of 4 a minute is now shared by all the accounts of a login (Kraken counts per user), and a device whose dispatches keep failing is no longer requested at every update.
 - Two requests answered "token expired" at the same time no longer cause two logins.
 - The repair of a smart device is cleared when the device leaves the account (for example after "remove it and add it again"), and all device repairs are cleared when the integration is unloaded.
 - With two Octopus logins, reloading the one that owns the public tariffs no longer leaves the public tariff sensors unavailable until a restart.
 - Setup, reauthentication and reconfiguration now say "cannot connect" when the account request fails, instead of "no accounts found".
+- A charging session that ended in the same hour as the previous one was left out of the smart/boost charging statistics.
+- The next planned dispatch is now the earliest one also when Kraken answers with different UTC offsets.
 
 ## [1.4.0b1] - 2026-11-27
 

@@ -128,11 +128,14 @@ def session_hours(
     after: datetime | None,
     *,
     now: datetime | None = None,
+    imported_until: datetime | None = None,
 ) -> dict[datetime, float]:
     """Spread the kWh of finished sessions over the UTC hours they lasted.
 
-    Only sessions of *session_type* that ended (and are not already stored,
-    i.e. whose last hour is after *after*) count. Each session's energy is
+    Only sessions of *session_type* that ended and are not already stored
+    count. A session is stored if it ended by *imported_until* (the end of
+    the last session imported in this run of Home Assistant); when that is
+    unknown, if its last hour is not after *after*. Each session's energy is
     split in proportion to its overlap with every hour. The share of a new
     session that falls on or before *after* (already written) moves to the
     first free hour, so no energy is lost.
@@ -149,8 +152,11 @@ def session_hours(
             continue
         start, end = dt_util.as_utc(start), dt_util.as_utc(end)
         last_hour = _floor_hour(max(start, end - timedelta(microseconds=1)))
-        if after is not None and last_hour <= after:
-            continue  # imported on an earlier run
+        if imported_until is not None:
+            if end <= imported_until:
+                continue  # imported on an earlier update
+        elif after is not None and last_hour <= after:
+            continue  # imported before Home Assistant started
         first_free = after + _HOUR if after is not None else None
         duration = (end - start).total_seconds()
         hour = _floor_hour(start)
@@ -341,6 +347,8 @@ class StatisticsImporter:
         """Start with no cached cursors; they are read from the recorder once."""
         self._hass = hass
         self._cursors: dict[str, Cursor] = {}
+        # statistic ID -> end of the last charging session imported
+        self._session_ends: dict[str, datetime] = {}
         # statistic ID -> rows last written by async_import_bills
         self._billed: dict[str, list[dict[str, Any]]] = {}
 
@@ -433,8 +441,15 @@ class StatisticsImporter:
             stat_id = statistic_id(series, kind)
             cursor = await self._cursor(stat_id)
             rows, cursor = hourly_rows(
-                session_hours(sessions, session_type, cursor.start), cursor
+                session_hours(
+                    sessions,
+                    session_type,
+                    cursor.start,
+                    imported_until=self._session_ends.get(stat_id),
+                ),
+                cursor,
             )
+            self._mark_sessions_imported(stat_id, sessions, session_type)
             self._write(
                 stat_id,
                 _NAMES[kind].format(account=label),
@@ -449,10 +464,16 @@ class StatisticsImporter:
         stat_id = statistic_id(series, SMART_CHARGING_SAVING)
         cursor = await self._cursor(stat_id)
         rows, cursor = hourly_rows(
-            session_hours(sessions, "SMART", cursor.start),
+            session_hours(
+                sessions,
+                "SMART",
+                cursor.start,
+                imported_until=self._session_ends.get(stat_id),
+            ),
             cursor,
             multiplier=price * discount,
         )
+        self._mark_sessions_imported(stat_id, sessions, "SMART")
         self._write(
             stat_id,
             _NAMES[SMART_CHARGING_SAVING].format(account=label),
@@ -461,6 +482,24 @@ class StatisticsImporter:
             unit=self._hass.config.currency,
             unit_class=None,
         )
+
+    def _mark_sessions_imported(
+        self, stat_id: str, sessions: list[dict[str, Any]], session_type: str
+    ) -> None:
+        """Remember the end of the last finished session of *session_type*."""
+        now = dt_util.utcnow()
+        ends = [
+            dt_util.as_utc(end)
+            for session in sessions
+            if session.get("type") == session_type
+            and session.get("energy_kwh") is not None
+            and (end := dt_util.parse_datetime(session.get("end") or "")) is not None
+            and dt_util.as_utc(end) <= now
+        ]
+        if ends:
+            self._session_ends[stat_id] = max(
+                [*ends, *filter(None, [self._session_ends.get(stat_id)])]
+            )
 
     async def async_import_account(
         self,
