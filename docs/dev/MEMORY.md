@@ -16,19 +16,24 @@ personal data, credentials, account numbers or machine paths. "Now" is rewritten
   At release, merge `[Unreleased]` into the 1.4.0 section.
 - PDF links in Markdown cards must be HTML `<a ... target="_blank">`: the frontend routes plain same-origin links
   inside the dashboard.
-- Planned (open issues):
+- Also on `main` since then, all closed:
   - #39 mutation failure shape;
   - #40 "last updated" sensors and distributor phone;
-  - #41 daily F1/F2/F3 consumption and time-of-use cost;
-  - #42 tariff comparison (blocked by #41);
-  - #43 dispatch history;
-  - #44 year-over-year bill comparison.
+  - #41 daily F1/F2/F3 statistics and per-day cost (indexed tariffs get no cost: their API price is the PUN spread);
+  - #42 offer comparison;
+  - #43 dispatch history, `get_dispatch_history`, minimum dispatch duration;
+  - #44 year-over-year sensors and `_previous_year` statistics.
 
-  Suggested order: #39, #40, #41, #42; #43 and #44 after the 1.4.0 feedback. The owner dropped the cost tracker.
+  All verified live in the dev stack. The owner dropped the cost tracker.
+- Live facts:
+  - `DAY_INTERVAL` history starts at the supply start (2024-12) and runs about 2 days late.
+  - A single page can hold 1000 days.
+- The owner's charger has smart charging on (target 100 %, ready by 04:00). Kraken plans dispatches only while the car
+  is plugged in.
 - Gas readings limit, not filed: `period_rows` books a whole monthly period at the earlier reading's day. The billed
   statistics already give the right month.
 - Kraken deprecated the OCPP onboarding API (removal from 2027-01-23): do not build on it.
-- Next step: collect beta feedback, then release 1.4.0 with the bills.
+- Next step: collect beta feedback, then release 1.4.0 with everything under `[Unreleased]`.
 - Read-only API probe on a real IT account (2026-12-13):
   - `account.bills` returns every bill (`PeriodBasedDocumentType`, `billType: STATEMENT`, identifiers `KE-`/`KG-`).
     It includes `attachments` (PDF), totals in cents, transactions whose `BillCharge.consumption` carries
