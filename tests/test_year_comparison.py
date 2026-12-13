@@ -48,6 +48,9 @@ class TestPeriodComparison:
         assert result["period_end"] == "2026-11-01"
         # Only Mar-Nov 2026 (May excluded) have a 2025 counterpart.
         assert result["compared_months"] == 8
+        assert result["compared_cost"] == 960.0
+        assert result["compared_consumption"] == 3200.0
+        assert result["compared_unit_price"] == pytest.approx(0.24)
         assert result["previous_cost"] == 800.0
         assert result["cost_change_pct"] == 20.0
         assert result["consumption_change_pct"] == 0.0
@@ -70,6 +73,7 @@ class TestPeriodComparison:
         result = period_comparison(MONTHLY[:3], LAST_12_MONTHS, TODAY)
         assert result["compared_months"] == 0
         assert result["previous_cost"] is None
+        assert result["compared_cost"] is None
         assert result["cost_change_pct"] is None
 
     def test_previous_year_months_stop_at_the_current_month(self):

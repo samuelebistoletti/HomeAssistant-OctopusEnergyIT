@@ -298,6 +298,11 @@ def period_comparison(
         "period_end": months[-1].isoformat(),
         "months": len(months),
         "compared_months": len(paired),
+        # This year's totals over the compared months only, next to the
+        # previous year's: the state and the totals above cover every month.
+        "compared_cost": now_paired["cost"] if paired else None,
+        "compared_consumption": now_paired["consumption"] if paired else None,
+        "compared_unit_price": now_paired["unit_price"] if paired else None,
         "previous_cost": before["cost"] if paired else None,
         "previous_consumption": before["consumption"] if paired else None,
         "previous_unit_price": before["unit_price"] if paired else None,
