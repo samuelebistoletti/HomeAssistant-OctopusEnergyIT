@@ -44,7 +44,17 @@ personal data, credentials, account numbers or machine paths. "Now" is rewritten
 - Gas readings limit, not filed: `period_rows` books a whole monthly period at the earlier reading's day. The billed
   statistics already give the right month.
 - Kraken deprecated the OCPP onboarding API (removal from 2027-01-23): do not build on it.
-- Next step: collect beta feedback, then release 1.4.0 with everything under `[Unreleased]`.
+- Later still on 2026-12-13, a bug hunt and an architecture review:
+  - 19 defects fixed with regression tests (`tests/test_regressions_*.py`): #49 API client and coordinator, #50
+    PLACET scraping and statistics, #51 platforms. Not tested live yet: do it at the start of the next session.
+  - Open, waiting for the owner's decision: #52 and #53 (statistics), #54 (bills), #55 (unproven suspicions).
+  - Refactors planned as #56 to #62, security audit as #63. The order and the rules are in `docs/dev/PLAN.md`.
+  - The "intentional" comment on the PLACET gas regex was a typo that tests had pinned: a comment that explains
+    why a feature never works deserves a check against the live page.
+  - This machine has no Python environment: run the tests and the linter through `uv` (commands in
+    `docs/dev/PLAN.md`).
+- Next step: session 1 of `docs/dev/PLAN.md` (the refactor), then the security audit, the open bugs, and the 1.4.0
+  release with everything under `[Unreleased]`.
 - Read-only API probe on a real IT account (2026-12-13):
   - `account.bills` returns every bill (`PeriodBasedDocumentType`, `billType: STATEMENT`, identifiers `KE-`/`KG-`).
     It includes `attachments` (PDF), totals in cents, transactions whose `BillCharge.consumption` carries
