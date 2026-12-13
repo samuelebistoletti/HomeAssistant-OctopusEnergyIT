@@ -11,12 +11,15 @@
   - New action `octopus_energy_it.get_bill_pdf`: returns a temporary link to the PDF of the latest bill, or of a given bill number.
   - Each of the latest 12 bills in the `recent_bills` attribute has its own `pdf_url`.
   - Example dashboard with only standard cards: `docs/dashboard-bollette.yaml` (latest bill, amount to pay, the latest 12 bills with their PDFs, monthly billed cost and consumption charts). In a Markdown card the PDF link must be an HTML link with `target="_blank"`: Home Assistant opens a plain Markdown link to its own address inside the dashboard.
+- Daily electricity consumption per time band, imported as statistics `<account>_electricity_consumption_f1`, `_f2`, `_f3` for the whole supply history (#41). Octopus publishes each day about two days later; finer intervals are not available in Italy.
+- The `<account>_electricity_cost` statistic is now computed from the daily consumption per band, each band at the price of the offer valid on that day: it now works for time-of-use (F1/F2/F3) tariffs too, and stays right after a change of offer (#41). Days already in the statistic are not rewritten; a new installation imports the whole history.
 - Diagnostic sensors **Account data updated**, **Meter readings updated**, **Bills updated** and **Charging sessions updated** (the last only with an EV or charger): when each kind of data was last read successfully. Disabled by default (#40).
 - The electricity meter status sensor has a new `distributor_phone_number` attribute: the phone number of the local grid operator, for outages (#40).
 - The integration now depends on Home Assistant's `http` component (always loaded) to serve the bill PDF link.
 
 ### Fixed
 - The "smart device needs to be reconnected" repair no longer stays open on devices that work (#37). It was raised whenever Kraken reported `reAuthenticationState.isEligible`, which only says that the device *supports* re-authentication. The repair now follows the device state: it is raised when authentication failed, when the connection has been lost for over an hour (a short loss often fixes itself), or when the device was unlinked (`PENDING_RETIREMENT`, `RETIRED`). The text says whether to reconnect the device in the Octopus app or to remove it and add it again. A repair opened by mistake closes at the next update.
+- No electricity cost statistic or estimated smart charging saving for indexed tariffs (Octopus Flex, PLACET variable) (#41). Their price in the API is only the spread over the wholesale price (PUN), so the cost came out far too low. Rows already written stay: to remove them, use **Developer tools → Statistics** and adjust or delete `<account>_electricity_cost`.
 - Smart charging commands no longer report success when Kraken did not apply them (#39). When Kraken answered with an empty result and no error, changing the charging preferences counted as saved, and suspending smart charging or starting a boost ended in an unexpected error. All of them now fail with the usual error message.
 
 ## [1.4.0b1] - 2026-11-27

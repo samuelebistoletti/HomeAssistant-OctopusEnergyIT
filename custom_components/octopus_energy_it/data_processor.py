@@ -360,6 +360,9 @@ async def process_api_data(  # noqa: C901 - sequential extraction steps
         )
         if latest_entry is not None:
             result_data[account_number]["electricity_last_reading"] = latest_entry
+        result_data[account_number][
+            "electricity_daily"
+        ] = await api.fetch_electricity_daily(electricity_property_id, electricity_pod)
 
     # Extract gas supply point
     gas_property_id = None

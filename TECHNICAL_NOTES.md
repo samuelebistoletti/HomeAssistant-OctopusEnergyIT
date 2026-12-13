@@ -91,6 +91,10 @@ The `TokenManager` class in `octopus_energy_it.py` handles the full token lifecy
 
 `StatisticsImporter.async_import_charging` (`statistics.py`) books each device's finished sessions as hourly external statistics: smart kWh, boost kWh and, for single-rate tariffs, the estimated saving (smart kWh × energy price × discount). A session's energy is spread over the hours it lasted; a session counts as new when its last hour is after the stored cursor, and any share falling on an already stored hour moves to the next free one. The discount (%) is kept in the entry options (`CONF_SMART_CHARGING_DISCOUNT`, default 30) and set by a `number` entity; there is no update listener, so changing it does not reload the entry.
 
+### Daily consumption per band
+
+`fetch_electricity_daily` reads `measurements` with `DAY_INTERVAL` (one node per local day, `metaData.statistics` holding F1/F2/F3 kWh that add up to `value`). The first successful call per run reads the whole history in pages of 366 days; later calls only the last 14 days, merged by `startAt` (days are published about two days late and can be corrected). `StatisticsImporter.async_import_daily` writes one daily series per band and the `electricity_cost` series: each day's band kWh × the band price of the product valid at the day's start (`band_prices`; a single-rate product prices every band the same). Indexed products (`productType` containing `VARIABLE`) are skipped: their `consumptionCharge` is the spread over PUN. Without daily data the cost falls back to register readings × the flat price. Cursors keep rows already written, so switching the cost source never rewrites history.
+
 ### Bills
 
 `fetch_bills` reads `account.bills` (newest first); `bills.process_bills` groups them by supply (from the consumption unit, else the `KE-`/`KG-` number prefix). Italian bills are `PeriodBasedDocumentType`, one per supply and month. A bill's `amount` is charges minus credits; `amount_remaining`/`due_date` come from `documentDebtPosition`. A re-billed month appears as a `BillCredit` (`REVERSED_ACCOUNT_CHARGE`) plus a new `BillCharge` for the old period on a later bill: the bill's own consumption only counts charges inside its period, and the monthly series keeps the most recently posted charge per month. `TELEVISION_FEE*` charges are not energy. `StatisticsImporter.async_import_bills` rewrites the monthly billed series whole, only when its rows changed.
@@ -254,6 +258,7 @@ The integration polls at two speeds:
 | Account, balances, tariffs, contracts | every 15 min (`ACCOUNT_REFRESH`), cached otherwise | `COMPREHENSIVE_QUERY` |
 | Electricity and gas readings | cached 30 min (`READINGS_REFRESH`) | `fetch_electricity_measurements`, `fetch_gas_meter_readings` |
 | Bills (last bill and amount-to-pay sensors, new-bill event, billed statistics) | cached 6 h (`BILLS_REFRESH`), whole history in pages of 20; on an error the cached bills are kept and retried after 30 min | `fetch_bills` |
+| Daily consumption per band (F1/F2/F3 and cost statistics) | cached 30 min (`READINGS_REFRESH`): the last 14 days; the first fetch per run reads the whole history in pages of 366 days | `fetch_electricity_daily` |
 | Charging sessions (last session sensor, charging statistics) | cached 15 min: the latest `CHARGING_SESSION_RECENT` (10); the first fetch per device and run reads the whole history in pages of 50 (max 10) | `fetch_charging_sessions` |
 
 If the full query fails, the last account data is reused; if planned dispatches are rate-limited, the last plan is kept.

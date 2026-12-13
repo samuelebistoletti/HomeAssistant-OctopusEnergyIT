@@ -129,6 +129,7 @@ def _make_api(
     api.fetch_gas_meter_readings = AsyncMock(return_value=gas_readings or [])
     api.fetch_bills = AsyncMock(return_value=[])
     api.last_fetched = MagicMock(return_value=None)
+    api.fetch_electricity_daily = AsyncMock(return_value=[])
     api.flatten_connection = flatten_connection or (lambda x: x or [])
     return api
 

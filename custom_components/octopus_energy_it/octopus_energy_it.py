@@ -13,6 +13,7 @@ import time
 
 import aiohttp
 from homeassistant.exceptions import ConfigEntryNotReady
+from homeassistant.util.dt import as_utc, parse_datetime
 import jwt
 
 from .const import (
@@ -346,6 +347,62 @@ query ElectricityMeasurements(
 }
 """
 
+# Daily electricity consumption split into the F1/F2/F3 time bands. Kraken
+# Italy supports no finer interval (KT-CT-4710) and publishes a day about two
+# days later. A page can hold the whole history; one year is read at a time.
+ELECTRICITY_DAILY_QUERY = """
+query ElectricityDaily(
+  $propertyId: ID!
+  $pod: String!
+  $startOn: Date
+  $first: Int
+  $after: String
+) {
+  property(id: $propertyId) {
+    measurements(
+      startOn: $startOn
+      first: $first
+      after: $after
+      utilityFilters: [
+        {
+          electricityFilters: {
+            marketSupplyPointId: $pod
+            readingFrequencyType: DAY_INTERVAL
+            readingDirection: CONSUMPTION
+          }
+        }
+      ]
+    ) {
+      pageInfo {
+        hasNextPage
+        endCursor
+      }
+      edges {
+        node {
+          value
+          ... on IntervalMeasurementType {
+            startAt
+            endAt
+          }
+          metaData {
+            statistics {
+              label
+              value
+            }
+          }
+        }
+      }
+    }
+  }
+}
+"""
+DAILY_PAGE = 366
+DAILY_MAX_PAGES = 10
+# After the history, each refresh reads only the latest days: a day can be
+# published late or corrected.
+DAILY_RECENT_DAYS = 14
+TIME_BANDS = ("F1", "F2", "F3")
+
 
 # Query to get vehicle device details with preference settings
 VEHICLE_DETAILS_QUERY = """
@@ -652,6 +709,11 @@ def mutation_result(response: dict, field: str) -> dict | None:
     return result if isinstance(result, dict) else None
 
 
+def _parse_day(value: str) -> datetime:
+    parsed = as_utc(parse_datetime(value)) if value else None
+    return parsed or datetime.min.replace(tzinfo=UTC)
+
+
 class OctopusEnergyITError(Exception):
     """Base error of the Octopus Energy Italy API client."""
 
@@ -893,6 +955,8 @@ class OctopusEnergyIT:
         self._sessions_backfilled: set[str] = set()
         # account_number -> (fetched_at timestamp, raw bills, newest first)
         self._bills: dict[str, tuple[float, list[dict]]] = {}
+        # POD -> (fetched_at timestamp, {startAt: day}) of daily band consumption
+        self._daily: dict[str, tuple[float, dict[str, dict]]] = {}
         # (kind, key) -> time of the last successful fetch, for diagnostics
         self._fetched_at: dict[tuple[str, str], datetime] = {}
         # HTTP status of the last request that failed with a plain 4xx response
@@ -2040,6 +2104,85 @@ class OctopusEnergyIT:
             self._readings_cache[key] = (datetime.now(UTC).timestamp(), readings)
             self._mark_fetched("readings", key[2])
         return readings
+
+    async def fetch_electricity_daily(self, property_id: str, pod: str) -> list[dict]:
+        """Return the daily consumption per time band, oldest first.
+
+        Cached ``READINGS_REFRESH``. The first successful call reads the whole
+        history; later calls the last ``DAILY_RECENT_DAYS`` days, merged into
+        it. Each day is ``{"start", "end", "total", "bands": {"F1": kWh, ...}}``.
+        On an error the days already read are returned.
+        """
+        now = datetime.now(UTC).timestamp()
+        cached = self._daily.get(pod)
+        if cached and now - cached[0] < READINGS_REFRESH:
+            return list(cached[1].values())
+
+        days = dict(cached[1]) if cached else {}
+        start_on = None
+        if cached:
+            start_on = (
+                datetime.now(UTC).date() - timedelta(days=DAILY_RECENT_DAYS)
+            ).isoformat()
+        after = None
+        complete = False
+        for _page in range(DAILY_MAX_PAGES if cached is None else 1):
+            response = await self._execute_graphql(
+                ELECTRICITY_DAILY_QUERY,
+                variables={
+                    "propertyId": property_id,
+                    "pod": pod,
+                    "startOn": start_on,
+                    "first": DAILY_PAGE,
+                    "after": after,
+                },
+            )
+            connection = (
+                ((response or {}).get("data") or {}).get("property") or {}
+            ).get("measurements")
+            if not isinstance(connection, dict) or (response or {}).get("errors"):
+                _LOGGER.debug(
+                    "No daily consumption for %s: %s",
+                    pod,
+                    (response or {}).get("errors"),
+                )
+                break
+            for edge in connection.get("edges") or []:
+                if day := self._daily_entry((edge or {}).get("node")):
+                    days[day["start"]] = day
+            page = connection.get("pageInfo") or {}
+            if not page.get("hasNextPage") or not page.get("endCursor"):
+                complete = True
+                break
+            after = page["endCursor"]
+
+        ordered = dict(sorted(days.items(), key=lambda item: _parse_day(item[0])))
+        if complete or cached:
+            # A failed history read is retried at the next refresh.
+            self._daily[pod] = (now, ordered)
+        return list(ordered.values())
+
+    @staticmethod
+    def _daily_entry(node: dict | None) -> dict | None:
+        if not isinstance(node, dict) or not node.get("startAt"):
+            return None
+        try:
+            total = float(node.get("value"))
+            bands = {
+                stat["label"]: float(stat["value"])
+                for stat in (node.get("metaData") or {}).get("statistics") or []
+                if stat
+                and stat.get("label") in TIME_BANDS
+                and stat.get("value") is not None
+            }
+        except (TypeError, ValueError):
+            return None
+        return {
+            "start": node["startAt"],
+            "end": node.get("endAt"),
+            "total": total,
+            "bands": bands,
+        }
 
     async def fetch_gas_meter_readings(
         self,

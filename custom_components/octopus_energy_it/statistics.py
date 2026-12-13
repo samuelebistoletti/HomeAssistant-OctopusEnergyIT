@@ -48,6 +48,11 @@ GAS = "gas_consumption"
 SMART_CHARGING = "smart_charging"
 BOOST_CHARGING = "boost_charging"
 SMART_CHARGING_SAVING = "smart_charging_saving"
+ELECTRICITY_BANDS = {
+    "F1": "electricity_consumption_f1",
+    "F2": "electricity_consumption_f2",
+    "F3": "electricity_consumption_f3",
+}
 BILLED = {
     "electricity": ("electricity_billed_consumption", "electricity_billed_cost"),
     "gas": ("gas_billed_consumption", "gas_billed_cost"),
@@ -63,6 +68,9 @@ _NAMES = {
     SMART_CHARGING: "Octopus {account} smart charging",
     BOOST_CHARGING: "Octopus {account} boost charging",
     SMART_CHARGING_SAVING: "Octopus {account} estimated smart charging saving",
+    "electricity_consumption_f1": "Octopus {account} electricity consumption F1",
+    "electricity_consumption_f2": "Octopus {account} electricity consumption F2",
+    "electricity_consumption_f3": "Octopus {account} electricity consumption F3",
     "electricity_billed_consumption": "Octopus {account} billed electricity consumption",
     "electricity_billed_cost": "Octopus {account} billed electricity cost",
     "gas_billed_consumption": "Octopus {account} billed gas consumption",
@@ -215,6 +223,87 @@ def monthly_rows(months: Iterable[dict[str, Any]], key: str) -> list[dict[str, A
             }
         )
     return rows
+
+
+def _day_start(day: dict[str, Any]) -> datetime | None:
+    parsed = dt_util.parse_datetime(day.get("start") or "")
+    return dt_util.as_utc(parsed) if parsed else None
+
+
+def daily_band_amounts(
+    days: Iterable[dict[str, Any]], band: str
+) -> dict[datetime, float]:
+    """Return the kWh of one time band per day, keyed by the day's start."""
+    amounts: dict[datetime, float] = {}
+    for day in days:
+        start = _day_start(day)
+        value = (day.get("bands") or {}).get(band)
+        if start is not None and value is not None:
+            amounts[start] = max(0.0, float(value))
+    return amounts
+
+
+def _is_indexed(product: dict[str, Any]) -> bool:
+    """Indexed (PUN-based) products carry only the spread as their price."""
+    return "VARIABLE" in str(product.get("productType") or "").upper()
+
+
+def band_prices(
+    products: Iterable[dict[str, Any]], moment: datetime
+) -> dict[str, float] | None:
+    """Return the €/kWh price of each band under the product valid at *moment*.
+
+    None when no product covers that moment, when the product is indexed
+    (its price is the spread over the wholesale price, not the price) or
+    when it has no price. A single-rate product has the same price in every
+    band.
+    """
+    current = None
+    current_from = None
+    for product in products:
+        valid_from = dt_util.parse_datetime(product.get("validFrom") or "")
+        if valid_from is None or dt_util.as_utc(valid_from) > moment:
+            continue
+        valid_to = dt_util.parse_datetime(product.get("validTo") or "")
+        if valid_to is not None and dt_util.as_utc(valid_to) <= moment:
+            continue
+        if current_from is None or dt_util.as_utc(valid_from) > current_from:
+            current, current_from = product, dt_util.as_utc(valid_from)
+    if current is None or _is_indexed(current):
+        return None
+    pricing = current.get("pricing") or {}
+    base = pricing.get("base")
+    if base is None:
+        return None
+    return {
+        "F1": float(base),
+        "F2": float(pricing["f2"] if pricing.get("f2") is not None else base),
+        "F3": float(pricing["f3"] if pricing.get("f3") is not None else base),
+    }
+
+
+def daily_costs(
+    days: Iterable[dict[str, Any]], products: list[dict[str, Any]]
+) -> dict[datetime, float]:
+    """Return the energy cost of each day: kWh of every band x its price.
+
+    Days without a usable price (indexed product, no product) are left out.
+    """
+    costs: dict[datetime, float] = {}
+    for day in days:
+        start = _day_start(day)
+        bands = day.get("bands") or {}
+        if start is None or not bands:
+            continue
+        prices = band_prices(products, start)
+        if prices is None:
+            continue
+        costs[start] = sum(
+            max(0.0, float(kwh)) * prices[band]
+            for band, kwh in bands.items()
+            if band in prices and kwh is not None
+        )
+    return costs
 
 
 def readings_to_points(
@@ -388,6 +477,12 @@ class StatisticsImporter:
                 unit="kWh",
                 unit_class="energy",
             )
+        daily = account.get("electricity_daily") or []
+        if daily:
+            await self.async_import_daily(
+                account_number, daily, account.get("products") or []
+            )
+        elif electricity:
             price = _flat_electricity_price(account)
             if price is not None:
                 await self.async_import(
@@ -418,6 +513,43 @@ class StatisticsImporter:
                     price=price,
                     discount=smart_charging_discount,
                 )
+
+    async def async_import_daily(
+        self,
+        account_number: str,
+        days: list[dict[str, Any]],
+        products: list[dict[str, Any]],
+    ) -> None:
+        """Import the daily kWh of each time band and the daily energy cost.
+
+        The cost prices each band with the product valid on that day, so it
+        works for single-rate and time-of-use tariffs alike.
+        """
+        for band, kind in ELECTRICITY_BANDS.items():
+            stat_id = statistic_id(account_number, kind)
+            rows, cursor = hourly_rows(
+                daily_band_amounts(days, band), await self._cursor(stat_id)
+            )
+            self._write(
+                stat_id,
+                _NAMES[kind].format(account=account_number),
+                rows,
+                cursor,
+                unit="kWh",
+                unit_class="energy",
+            )
+        stat_id = statistic_id(account_number, ELECTRICITY_COST)
+        rows, cursor = hourly_rows(
+            daily_costs(days, products), await self._cursor(stat_id)
+        )
+        self._write(
+            stat_id,
+            _NAMES[ELECTRICITY_COST].format(account=account_number),
+            rows,
+            cursor,
+            unit=self._hass.config.currency,
+            unit_class=None,
+        )
 
     def async_import_bills(self, account_number: str, supplies: dict[str, Any]) -> None:
         """Import the billed consumption and cost of each month, per supply.
@@ -453,11 +585,12 @@ class StatisticsImporter:
 def _flat_electricity_price(account: dict[str, Any]) -> float | None:
     """Return the €/kWh price of a single-rate tariff, else None.
 
-    Daily readings cannot be split by time band, so no cost is imported for
-    time-of-use (F1/F2/F3) tariffs rather than an inaccurate one.
+    Register readings cannot be split by time band, so no cost is derived
+    from them for time-of-use (F1/F2/F3) tariffs; nor for indexed tariffs,
+    whose price is only the spread over the wholesale price.
     """
     product = account.get("current_electricity_product") or {}
-    if product.get("isTimeOfUse"):
+    if product.get("isTimeOfUse") or _is_indexed(product):
         return None
     price = account.get("electricity_consumption_charge")
     try:
