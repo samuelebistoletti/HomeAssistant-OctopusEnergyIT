@@ -11,6 +11,12 @@ CONF_PASSWORD = "password"  # nosec B105 — config key name, not a hardcoded cr
 CONF_SMART_CHARGING_DISCOUNT = "smart_charging_discount"
 DEFAULT_SMART_CHARGING_DISCOUNT = 30
 
+# Planned dispatches shorter than this (minutes) are ignored by the
+# dispatching binary sensor and the dispatch sensors. Entry option, set with a
+# number entity; 0 keeps every dispatch.
+CONF_MIN_DISPATCH_MINUTES = "min_dispatch_minutes"
+DEFAULT_MIN_DISPATCH_MINUTES = 0
+
 # Fast polling cycle (devices and planned dispatches); the account, tariffs
 # and readings are refreshed less often, see octopus_energy_it.py.
 UPDATE_INTERVAL = 30  # seconds

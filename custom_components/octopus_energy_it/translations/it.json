@@ -325,6 +325,9 @@
       },
       "smart_charging_discount": {
         "name": "Sconto Intelligent Octopus"
+      },
+      "min_dispatch_duration": {
+        "name": "Durata minima ricarica pianificata"
       }
     },
     "select": {
@@ -415,6 +418,24 @@
         "bill_number": {
           "name": "Numero bolletta",
           "description": "Numero riportato sulla bolletta, per esempio KE-26-1B2C3D4E-011; l'ultima se non indicato."
+        }
+      }
+    },
+    "get_dispatch_history": {
+      "name": "Leggi lo storico delle ricariche pianificate",
+      "description": "Restituisce le ricariche pianificate (dispatch) e le sessioni di ricarica di un dispositivo smart Octopus in un intervallo di tempo (predefinito: le ultime 24 ore). Le ricariche pianificate vengono conservate per 7 giorni. Con il solo inizio, restituisce cosa succedeva in quel momento.",
+      "fields": {
+        "device_id": {
+          "name": "ID dispositivo",
+          "description": "ID Kraken del dispositivo smart (visibile negli attributi del dispositivo)."
+        },
+        "start": {
+          "name": "Inizio",
+          "description": "Inizio dell'intervallo, o il momento da verificare se non indichi la fine."
+        },
+        "end": {
+          "name": "Fine",
+          "description": "Fine dell'intervallo."
         }
       }
     }

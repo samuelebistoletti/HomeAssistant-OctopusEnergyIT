@@ -112,6 +112,40 @@ class TestAccountCoordinator:
 
         issue.assert_called_once_with(coordinator.hass, ACCOUNT, False)
 
+    async def test_short_dispatches_reach_history_but_not_sensors(self):
+        start = datetime(2026, 12, 13, 2, 0, tzinfo=UTC)
+
+        def _dispatch(minutes):
+            return {
+                "start": start.isoformat(),
+                "end": (start + timedelta(minutes=minutes)).isoformat(),
+                "meta": {"deviceId": DEVICE_ID},
+            }
+
+        short, long_ = _dispatch(5), _dispatch(60)
+        long_["start"] = (start + timedelta(hours=1)).isoformat()
+        long_["end"] = (start + timedelta(hours=2)).isoformat()
+        api = _api(
+            fetch_all_data=AsyncMock(return_value={"plannedDispatches": [short, long_]})
+        )
+        entry = MagicMock()
+        entry.options = {"min_dispatch_minutes": 15}
+        coordinator = OctopusEnergyITDataUpdateCoordinator(
+            MagicMock(), entry, api, [ACCOUNT], _public_coordinator()
+        )
+        seen = {}
+
+        async def _process(data, account_number, _api, _products):
+            seen["planned"] = data["plannedDispatches"]
+            return {account_number: {"has_electricity_tariff": True}}
+
+        with patch.object(coord_mod, "process_api_data", new=_process):
+            await coordinator._async_update_data()
+
+        assert seen["planned"] == [long_]
+        assert len(coordinator.dispatch_history._dispatches) == 2
+        assert coordinator.min_dispatch_duration == timedelta(minutes=15)
+
     async def test_statistics_failure_does_not_fail_the_update(self):
         api = _api()
         coordinator = _coordinator(api)

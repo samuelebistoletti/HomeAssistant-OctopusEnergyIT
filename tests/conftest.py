@@ -494,6 +494,32 @@ def _install_stubs() -> None:
 
         _event.EventEntity = _EventEntity
 
+    _storage = _stub("homeassistant.helpers.storage")
+    if not hasattr(_storage, "Store"):
+
+        class _Store:
+            """In-memory Store: ``saved`` holds what async_delay_save would write."""
+
+            def __init__(self, hass, version, key, **_kw):
+                self.key = key
+                self.loaded = None
+                self.saved = None
+                self.removed = False
+
+            async def async_load(self):
+                return self.loaded
+
+            def async_delay_save(self, data_func, delay=0):
+                self.saved = data_func()
+
+            async def async_save(self, data):
+                self.saved = data
+
+            async def async_remove(self):
+                self.removed = True
+
+        _storage.Store = _Store
+
     _http = _stub("homeassistant.components.http")
     if not hasattr(_http, "HomeAssistantView"):
 

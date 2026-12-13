@@ -170,6 +170,7 @@ I prezzi vengono aggiornati ogni ora. Se il sito delle tariffe non risponde, il 
 
 - `number.octopus_<account>_<device_id>_charge_target` – imposta il target di ricarica SmartFlex (10–100%, passi da 1). L'aggiornamento viene propagato al coordinatore condiviso, che mantiene coerenti sensori e controlli.
 - `number.octopus_<account>_smart_charging_discount` – sconto Intelligent Octopus (%, predefinito 30) usato per stimare il risparmio delle ricariche smart (vedi "Statistiche per la Dashboard Energia"). L'API non lo fornisce: allinealo al regolamento in vigore o alla bolletta. Creato solo se l'account ha un'auto o un caricatore.
+- `number.octopus_<account>_min_dispatch_duration` (*Durata minima ricarica pianificata*) – minuti, predefinito 0: le ricariche pianificate più brevi vengono ignorate dal sensore binario di dispatch e dai sensori delle ricariche pianificate (restano nello storico). Utile se Octopus pianifica brevi finestre che non vuoi usare nelle automazioni. Creato solo se l'account ha un'auto o un caricatore.
 
 ### Select
 
@@ -195,6 +196,11 @@ I prezzi vengono aggiornati ogni ora. Se il sito delle tariffe non risponde, il 
   - `reading`: valore del contatore in m³ interi, solo le cifre nere (obbligatorio)
   - `reading_date`: data della lettura, oggi se omessa (facoltativo)
   - `account_number`: serve solo con più account Octopus con fornitura gas (facoltativo)
+
+- `octopus_energy_it.get_dispatch_history` – restituisce le ricariche pianificate (dispatch) e le sessioni di ricarica di un dispositivo in un intervallo, da usare con `response_variable`. Octopus mostra solo le ricariche ancora pianificate: l'integrazione le conserva per 7 giorni, così si può ricostruire per esempio perché l'auto stava caricando alle 03:00. Ogni dispatch riporta inizio, fine, tipo, energia prevista e quando è stato visto pianificato la prima e l'ultima volta (se sparisce dal piano prima della fine è stato annullato o accorciato).
+  - `device_id`: ID del dispositivo (obbligatorio)
+  - `start`: inizio dell'intervallo; da solo, il momento da verificare (facoltativo)
+  - `end`: fine dell'intervallo; senza `start` e `end`, le ultime 24 ore (facoltativo)
 
 - `octopus_energy_it.get_bill_pdf` – restituisce un link temporaneo (circa un'ora) al PDF di una bolletta, da usare con `response_variable` in uno script o un'automazione
   - `bill_number`: numero della bolletta, per esempio `KE-26-1B2C3D4E-011`; l'ultima se omesso (facoltativo)

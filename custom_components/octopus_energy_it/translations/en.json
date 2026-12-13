@@ -325,6 +325,9 @@
       },
       "smart_charging_discount": {
         "name": "Intelligent Octopus discount"
+      },
+      "min_dispatch_duration": {
+        "name": "Minimum dispatch duration"
       }
     },
     "select": {
@@ -415,6 +418,24 @@
         "bill_number": {
           "name": "Bill number",
           "description": "Number printed on the bill, e.g. KE-26-1B2C3D4E-011; the latest bill if omitted."
+        }
+      }
+    },
+    "get_dispatch_history": {
+      "name": "Get dispatch history",
+      "description": "Returns the planned dispatches and the charging sessions of an Octopus smart device in a time range (default: the last 24 hours). Dispatches are kept for 7 days. With only a start time, returns what was going on at that moment.",
+      "fields": {
+        "device_id": {
+          "name": "Device ID",
+          "description": "Kraken ID of the smart device (shown in the device attributes)."
+        },
+        "start": {
+          "name": "Start",
+          "description": "Start of the range, or the moment to look up when no end is given."
+        },
+        "end": {
+          "name": "End",
+          "description": "End of the range."
         }
       }
     }

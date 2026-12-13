@@ -16,12 +16,15 @@ from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, Upda
 from homeassistant.util.dt import utcnow
 
 from .const import (
+    CONF_MIN_DISPATCH_MINUTES,
     CONF_SMART_CHARGING_DISCOUNT,
+    DEFAULT_MIN_DISPATCH_MINUTES,
     DEFAULT_SMART_CHARGING_DISCOUNT,
     DOMAIN,
     UPDATE_INTERVAL,
 )
 from .data_processor import process_api_data
+from .dispatch_history import DispatchHistory, filter_short_dispatches
 from .octopus_energy_it import OctopusEnergyIT
 from .statistics import StatisticsImporter
 from .tariff_scraper import fetch_public_tariffs
@@ -155,6 +158,7 @@ class OctopusEnergyITDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]
         self.account_numbers = account_numbers
         self.public_products_coordinator = public_products_coordinator
         self.statistics = StatisticsImporter(hass)
+        self.dispatch_history = DispatchHistory(hass, entry.entry_id)
         # When each smart device was first seen with a lost connection.
         self._lost_connection_since: dict[str, datetime] = {}
 
@@ -164,6 +168,16 @@ class OctopusEnergyITDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]
         options = self.config_entry.options if self.config_entry else {}
         return float(
             options.get(CONF_SMART_CHARGING_DISCOUNT, DEFAULT_SMART_CHARGING_DISCOUNT)
+        )
+
+    @property
+    def min_dispatch_duration(self) -> timedelta:
+        """Return the shortest planned dispatch the sensors take into account."""
+        options = self.config_entry.options if self.config_entry else {}
+        return timedelta(
+            minutes=float(
+                options.get(CONF_MIN_DISPATCH_MINUTES, DEFAULT_MIN_DISPATCH_MINUTES)
+            )
         )
 
     async def _async_update_data(self) -> dict[str, Any]:
@@ -181,6 +195,13 @@ class OctopusEnergyITDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]
                         "Failed to fetch data for account %s", account_number
                     )
                     continue
+                planned = account_data.get("plannedDispatches") or []
+                # The history keeps every dispatch; the sensors only those
+                # at least as long as the configured minimum.
+                self.dispatch_history.record(planned, utcnow())
+                account_data["plannedDispatches"] = filter_short_dispatches(
+                    planned, self.min_dispatch_duration
+                )
                 processed = await process_api_data(
                     account_data, account_number, self.api, available_products
                 )

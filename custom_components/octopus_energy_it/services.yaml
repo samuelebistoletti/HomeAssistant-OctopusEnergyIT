@@ -85,3 +85,19 @@ get_bill_pdf:
       example: "KE-26-1B2C3D4E-011"
       selector:
         text:
+
+get_dispatch_history:
+  fields:
+    device_id:
+      required: true
+      example: "xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx"
+      selector:
+        text:
+    start:
+      required: false
+      selector:
+        datetime:
+    end:
+      required: false
+      selector:
+        datetime:

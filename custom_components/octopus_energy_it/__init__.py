@@ -27,6 +27,7 @@ from .coordinator import (
     async_get_public_products_coordinator,
     async_release_public_products,
 )
+from .dispatch_history import DispatchHistory
 from .octopus_energy_it import (
     OctopusEnergyIT,
     OctopusEnergyITAuthError,
@@ -120,6 +121,7 @@ async def async_setup_entry(
     coordinator = OctopusEnergyITDataUpdateCoordinator(
         hass, entry, api, account_numbers, public_products_coordinator
     )
+    await coordinator.dispatch_history.async_load()
     await coordinator.async_config_entry_first_refresh()
 
     # A single public-tariffs device exists per Home Assistant instance.
@@ -164,3 +166,10 @@ async def async_unload_entry(
         # Another entry takes over the public-tariffs device on its next reload.
         domain_data["public_owner"] = remaining[0]
     return unload_ok
+
+
+async def async_remove_entry(
+    hass: HomeAssistant, entry: OctopusEnergyITConfigEntry
+) -> None:
+    """Delete the stored dispatch history of a removed entry."""
+    await DispatchHistory(hass, entry.entry_id).async_remove()
