@@ -25,6 +25,17 @@ personal data, credentials, account numbers or machine paths. "Now" is rewritten
   - #44 year-over-year sensors and `_previous_year` statistics.
 
   All verified live in the dev stack. The owner dropped the cost tracker.
+- Later on 2026-12-13, also on `main`:
+  - every entity has an icon, and a test checks each entity class. `mdi:calendar-compare` does not exist in MDI:
+    check a new icon name against `/static/mdi/iconList.json` of the dev HA;
+  - the bills dashboard was redesigned (summary, latest bill, year-over-year tables, charts, history; Italian
+    formats) and approved by the owner. The spending sensors gained `compared_cost`, `compared_consumption` and
+    `compared_unit_price`. "Spesa" is the bill charges before credits, so it differs from the bill amount;
+  - the dev stack runs the `stable` HA image with `pull_policy: always`.
+  - The Claude GitHub agent's duplicate PRs #45-#48 were closed and their branches deleted: do not let it pick up
+    issues that are being done locally.
+- Headless Chrome screenshots squeeze `statistics-graph` cards into a narrow strip; in a real browser they render
+  fine.
 - Live facts:
   - `DAY_INTERVAL` history starts at the supply start (2024-12) and runs about 2 days late.
   - A single page can hold 1000 days.
