@@ -1335,6 +1335,104 @@ class TestFetchAccountBundle:
         assert property_data["gasSupplyPoints"] == []
 
 
+class TestRequestLayer:
+    """``_request`` and friends: the ``data`` of an answer, or a typed error."""
+
+    @staticmethod
+    def _api_answering(response):
+        api = _make_api()
+        api._execute_graphql = AsyncMock(return_value=response)
+        return api
+
+    async def test_request_returns_the_data(self):
+        api = self._api_answering({"data": {"viewer": {"id": "1"}}})
+        assert await api._request("query Q", {"a": 1}) == {"viewer": {"id": "1"}}
+        api._execute_graphql.assert_awaited_once_with("query Q", variables={"a": 1})
+
+    async def test_request_without_variables(self):
+        api = self._api_answering({"data": {}})
+        assert await api._request("query Q") == {}
+        api._execute_graphql.assert_awaited_once_with("query Q")
+
+    @pytest.mark.parametrize("response", [{"data": None}, {}, {"data": "oops"}])
+    async def test_answer_with_neither_data_nor_errors_is_no_answer(self, response):
+        """A reader must fall back, not take it for an empty result."""
+        api = self._api_answering(response)
+        with pytest.raises(_mod.OctopusEnergyITConnectionError):
+            await api._request("query Q")
+
+    @pytest.mark.parametrize("response", [None, "oops", []])
+    async def test_no_answer_raises_a_connection_error(self, response):
+        api = self._api_answering(response)
+        with pytest.raises(_mod.OctopusEnergyITConnectionError):
+            await api._request("query Q")
+        with pytest.raises(_mod.OctopusEnergyITConnectionError):
+            await api._request_partial("query Q")
+
+    async def test_errors_raise_a_request_error_with_the_kraken_code(self):
+        errors = [
+            {
+                "message": "Too many requests.",
+                "extensions": {"errorCode": "KT-CT-1199"},
+            },
+            {"message": "second"},
+        ]
+        api = self._api_answering({"data": {"devices": None}, "errors": errors})
+        with pytest.raises(_mod.OctopusEnergyITRequestError) as raised:
+            await api._request("query Q")
+        assert raised.value.code == "KT-CT-1199"
+        assert str(raised.value) == "Too many requests."
+        assert raised.value.errors == errors
+
+    @pytest.mark.parametrize(
+        "errors", [[{}], [None], ["oops"], [{"extensions": None}, {"extensions": "x"}]]
+    )
+    async def test_error_without_code_or_message(self, errors):
+        api = self._api_answering({"errors": errors})
+        with pytest.raises(_mod.OctopusEnergyITRequestError) as raised:
+            await api._request("query Q")
+        assert raised.value.code is None
+        assert str(raised.value) == "Request rejected"
+
+    async def test_partial_request_returns_data_and_errors(self):
+        errors = [{"message": "one bill is malformed"}]
+        api = self._api_answering({"data": {"account": {}}, "errors": errors})
+        assert await api._request_partial("query Q") == ({"account": {}}, errors)
+        api = self._api_answering({"data": {"account": {}}})
+        assert await api._request_partial("query Q") == ({"account": {}}, [])
+        api = self._api_answering({"errors": errors})
+        assert await api._request_partial("query Q") == (None, errors)
+
+    async def test_mutate_returns_the_object_of_the_field(self):
+        api = self._api_answering({"data": {"doIt": {"id": "dev"}}})
+        assert await api._mutate("mutation M", {"input": {}}, "doIt") == {"id": "dev"}
+
+    @pytest.mark.parametrize(
+        "response",
+        [
+            {"data": {"doIt": None}},
+            {"data": {"doIt": "yes"}},
+            {"data": {"other": {"id": "dev"}}},
+        ],
+    )
+    async def test_mutate_without_a_result_raises(self, response):
+        api = self._api_answering(response)
+        with pytest.raises(_mod.OctopusEnergyITRequestError) as raised:
+            await api._mutate("mutation M", {"input": {}}, "doIt")
+        assert raised.value.code is None
+
+    async def test_mutate_with_errors_raises_the_kraken_code(self):
+        api = self._api_answering(
+            {
+                "data": {"doIt": None},
+                "errors": [{"message": "No", "extensions": {"errorCode": "KT-1"}}],
+            }
+        )
+        with pytest.raises(_mod.OctopusEnergyITRequestError) as raised:
+            await api._mutate("mutation M", {"input": {}}, "doIt")
+        assert raised.value.code == "KT-1"
+
+
 # ---------------------------------------------------------------------------
 # format_time_to_hh_mm() static method tests
 # ---------------------------------------------------------------------------

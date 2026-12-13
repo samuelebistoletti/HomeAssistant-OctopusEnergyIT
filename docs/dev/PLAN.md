@@ -82,7 +82,7 @@ when the owner asks.
 - [x] Step 3, #60 (2026-12-14)
 - [x] Step 4, #59 (2026-12-14)
 - [x] Step 5, #57 (2026-12-14)
-- [ ] Step 6, #58
+- [x] Step 6, #58 (2026-12-14)
 - [ ] Step 7, #56
 - [ ] Security audit, #63
 - [ ] Open bugs, #52 to #55

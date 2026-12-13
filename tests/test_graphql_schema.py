@@ -31,12 +31,12 @@ _ALLOWED_DEPRECATED: set[str] = set()
 
 
 def _operations() -> dict[str, str]:
-    """Return {name: document} for every GraphQL constant of the client module."""
-    from custom_components.octopus_energy_it import octopus_energy_it as client
+    """Return {name: document} for every GraphQL document the client sends."""
+    from custom_components.octopus_energy_it import queries
 
     return {
         name: value
-        for name, value in vars(client).items()
+        for name, value in vars(queries).items()
         if name.isupper()
         and isinstance(value, str)
         and re.match(r"\s*(query|mutation)\b", value)

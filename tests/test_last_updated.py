@@ -57,7 +57,8 @@ class TestLastFetched:
         api = _api()
         before = datetime(2026, 1, 1, tzinfo=UTC)
         api._fetched_at[("bills", ACCOUNT)] = before
-        api._bills[ACCOUNT] = (0.0, [])
+        api._bills.store(ACCOUNT, [])
+        api._bills.expire(ACCOUNT)
         with patch.object(
             api, "_execute_graphql", new=AsyncMock(return_value={"errors": [{}]})
         ):

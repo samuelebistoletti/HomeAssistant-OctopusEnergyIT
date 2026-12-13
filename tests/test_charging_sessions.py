@@ -116,7 +116,7 @@ async def test_later_fetches_read_only_recent_sessions_after_the_cache():
         await api.fetch_charging_sessions("A-1", "dev-1")  # cached
         assert execute.await_count == calls
 
-        api._charging_sessions["dev-1"] = (0.0, [])  # expire the cache
+        api._charging_sessions.expire("dev-1")
         await api.fetch_charging_sessions("A-1", "dev-1")
 
     assert execute.await_count == calls + 1
@@ -132,7 +132,8 @@ async def test_no_sessions_returns_empty_and_errors_keep_cache():
     ):
         assert await api.fetch_charging_sessions("A-1", "dev-1") == []
 
-    api._charging_sessions["dev-1"] = (0.0, [{"energy_kwh": 5.0}])
+    api._charging_sessions.store("dev-1", [{"energy_kwh": 5.0}])
+    api._charging_sessions.expire("dev-1")
     with patch.object(
         api,
         "_execute_graphql",

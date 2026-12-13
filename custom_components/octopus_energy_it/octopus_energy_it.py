@@ -14,6 +14,7 @@ import time
 import aiohttp
 import jwt
 
+from .cache import TimedCache
 from .const import (
     DEFAULT_TIME_WINDOW,
     LOG_API_RESPONSES,
@@ -25,6 +26,25 @@ from .const import (
     TOKEN_REFRESH_MARGIN,
 )
 from .data_processor import ELECTRICITY, GAS, first_supply_point, supply_point_id
+from .queries import (
+    ACCOUNT_DISCOVERY_QUERY,
+    BILL_ATTACHMENTS_QUERY,
+    BILLS_QUERY,
+    BOOST_CHARGE_MUTATION,
+    CHARGING_SESSIONS_QUERY,
+    COMPREHENSIVE_QUERY,
+    DEVICE_SUSPENSION_MUTATION,
+    DEVICES_QUERY,
+    ELECTRICITY_DAILY_QUERY,
+    FLEX_PLANNED_DISPATCHES_QUERY,
+    GAS_METER_READINGS_QUERY,
+    LOGIN_MUTATION,
+    PROPERTY_ELECTRICITY_MEASUREMENTS_QUERY,
+    RATE_LIMIT_INFO_QUERY,
+    REFRESH_TOKEN_MUTATION,
+    SET_DEVICE_PREFERENCES_MUTATION,
+    SUBMIT_GAS_SELF_READING_MUTATION,
+)
 from .util import parse_utc, to_float
 
 _LOGGER = logging.getLogger(__name__)
@@ -38,228 +58,6 @@ TRANSPORT_RETRY_DELAY = 2  # seconds
 # only adds load while the block lasts.
 LOGIN_BLOCKED_COOLDOWN = 5 * 60  # seconds
 
-# Global token manager to prevent redundant token requests
-# Comprehensive query that gets all data in one go
-COMPREHENSIVE_QUERY = """
-query ComprehensiveDataQuery($accountNumber: String!) {
-  account(accountNumber: $accountNumber) {
-    id
-    ledgers {
-      balanceDetails {
-        amountAsMinorUnits
-      }
-      ledgerType
-    }
-    properties {
-      id
-      electricitySupplyPoints {
-        id
-        pod
-        distributorPhoneNumber
-        status
-        enrolmentStatus
-        enrolmentStartDate
-        supplyStartDate
-        cancellationReason
-        isSmartMeter
-        product {
-          __typename
-          ... on ElectricityProductType {
-            code
-            description
-            displayName
-            fullName
-            termsAndConditionsUrl
-            validTo
-            params {
-              productType
-              annualStandingCharge
-              consumptionCharge
-              consumptionChargeF2
-              consumptionChargeF3
-            }
-            prices {
-              productType
-              annualStandingCharge
-              annualStandingChargeUnits
-              consumptionCharge
-              consumptionChargeF2
-              consumptionChargeF3
-              consumptionChargeUnits
-            }
-          }
-        }
-        agreements(first: 10) {
-          edges {
-            node {
-              id
-              validFrom
-              validTo
-              agreedAt
-              terminatedAt
-              isActive
-              product {
-                __typename
-                ... on ElectricityProductType {
-                  code
-                  description
-                  displayName
-                  fullName
-                  termsAndConditionsUrl
-                  validTo
-                  params {
-                    productType
-                    annualStandingCharge
-                    consumptionCharge
-                    consumptionChargeF2
-                    consumptionChargeF3
-                  }
-                  prices {
-                    productType
-                    annualStandingCharge
-                    annualStandingChargeUnits
-                    consumptionCharge
-                    consumptionChargeF2
-                    consumptionChargeF3
-                    consumptionChargeUnits
-                  }
-                }
-              }
-            }
-          }
-        }
-      }
-      gasSupplyPoints {
-        id
-        pdr
-        status
-        enrolmentStatus
-        enrolmentStartDate
-        supplyStartDate
-        cancellationReason
-        isSmartMeter
-        product {
-          __typename
-          ... on GasProductType {
-            code
-            description
-            displayName
-            fullName
-            termsAndConditionsUrl
-            validTo
-            params {
-              productType
-              annualStandingCharge
-              consumptionCharge
-            }
-            prices {
-              annualStandingCharge
-              consumptionCharge
-            }
-          }
-        }
-        agreements(first: 10) {
-          edges {
-            node {
-              id
-              validFrom
-              validTo
-              agreedAt
-              terminatedAt
-              isActive
-              product {
-                __typename
-                ... on GasProductType {
-                  code
-                  description
-                  displayName
-                  fullName
-                  termsAndConditionsUrl
-                  validTo
-                  params {
-                    productType
-                    annualStandingCharge
-                    consumptionCharge
-                  }
-                  prices {
-                    annualStandingCharge
-                    consumptionCharge
-                  }
-                }
-              }
-            }
-          }
-        }
-      }
-    }
-  }
-  devices(accountNumber: $accountNumber) {
-    status {
-      currentState
-      isSuspended
-    }
-    preferences {
-      mode
-      schedules {
-        dayOfWeek
-        max
-        min
-        time
-      }
-      targetType
-      unit
-      gridExport
-    }
-    preferenceSetting {
-      deviceType
-      id
-      mode
-      scheduleSettings {
-        id
-        max
-        min
-        step
-        timeFrom
-        timeStep
-        timeTo
-      }
-      unit
-    }
-    name
-    integrationDeviceId
-    id
-    deviceType
-    alerts {
-      message
-      publishedAt
-    }
-    capabilities {
-      __typename
-    }
-    reAuthenticationState {
-      isEligible
-    }
-    ... on SmartFlexVehicle {
-      id
-      name
-      status {
-        currentState
-        isSuspended
-      }
-      make
-      model
-      vehicleBatterySize
-      chargePointPowerOutput
-    }
-  }
-}
-"""
-
-# Fast-cycle query: only the SmartFlex devices block of COMPREHENSIVE_QUERY.
-DEVICES_QUERY = (
-    "\nquery DevicesQuery($accountNumber: String!) {\n"
-    + COMPREHENSIVE_QUERY[COMPREHENSIVE_QUERY.index("  devices(accountNumber") :]
-)
 
 # Two-speed polling: account, balances, tariffs and contracts change rarely,
 # so the full query runs at most this often; the other polls only refresh the
@@ -269,133 +67,7 @@ ACCOUNT_REFRESH = 15 * 60  # seconds
 # with the Octopus app): stay at 4 a minute in total, whatever the devices.
 DISPATCH_REQUESTS_PER_MINUTE = 4
 
-# Query to get latest gas meter readings
-GAS_METER_READINGS_QUERY = """
-query GasMeterReadings(
-  $accountNumber: String!
-  $pdr: String!
-  $dateFrom: Date
-  $dateTo: Date
-  $first: Int
-  $last: Int
-) {
-  gasMeterReadings(
-    accountNumber: $accountNumber
-    pdr: $pdr
-    dateFrom: $dateFrom
-    dateTo: $dateTo
-    first: $first
-    last: $last
-  ) {
-    edges {
-      node {
-        readingDate
-        readingType
-        readingSource
-        consumptionValue
-      }
-    }
-  }
-}
-"""
 
-# Query to get electricity measurements for a supply point
-PROPERTY_ELECTRICITY_MEASUREMENTS_QUERY = """
-query ElectricityMeasurements(
-  $propertyId: ID!
-  $pod: String!
-  $startOn: Date
-  $endOn: Date
-  $first: Int
-  $last: Int
-) {
-  property(id: $propertyId) {
-    measurements(
-      startOn: $startOn
-      endOn: $endOn
-      first: $first
-      last: $last
-      utilityFilters: [
-        {
-          electricityFilters: {
-            marketSupplyPointId: $pod
-            readingFrequencyType: POINT_IN_TIME
-            readingDirection: CONSUMPTION
-          }
-        }
-      ]
-    ) {
-      edges {
-        node {
-          value
-          unit
-          readAt
-          source
-          metaData {
-            utilityFilters {
-              ... on ElectricityFiltersOutput {
-                registerId
-                readingQuality
-                marketSupplyPointId
-              }
-            }
-          }
-        }
-      }
-    }
-  }
-}
-"""
-
-# Daily electricity consumption split into the F1/F2/F3 time bands. Kraken
-# Italy supports no finer interval (KT-CT-4710) and publishes a day about two
-# days later. A page can hold the whole history; one year is read at a time.
-ELECTRICITY_DAILY_QUERY = """
-query ElectricityDaily(
-  $propertyId: ID!
-  $pod: String!
-  $startOn: Date
-  $first: Int
-  $after: String
-) {
-  property(id: $propertyId) {
-    measurements(
-      startOn: $startOn
-      first: $first
-      after: $after
-      utilityFilters: [
-        {
-          electricityFilters: {
-            marketSupplyPointId: $pod
-            readingFrequencyType: DAY_INTERVAL
-            readingDirection: CONSUMPTION
-          }
-        }
-      ]
-    ) {
-      pageInfo {
-        hasNextPage
-        endCursor
-      }
-      edges {
-        node {
-          value
-          ... on IntervalMeasurementType {
-            startAt
-            endAt
-          }
-          metaData {
-            statistics {
-              label
-              value
-            }
-          }
-        }
-      }
-    }
-  }
-}
-"""
 DAILY_PAGE = 366
 DAILY_MAX_PAGES = 10
 # After the history, each refresh reads only the latest days: a day can be
@@ -403,122 +75,6 @@ DAILY_MAX_PAGES = 10
 DAILY_RECENT_DAYS = 14
 TIME_BANDS = ("F1", "F2", "F3")
 
-
-# Simple account discovery query
-ACCOUNT_DISCOVERY_QUERY = """
-query {
-  viewer {
-    accounts {
-      number
-    }
-  }
-}
-"""
-
-
-SET_DEVICE_PREFERENCES_MUTATION = """
-mutation SetDevicePreferences($input: SmartFlexDevicePreferencesInput!) {
-  setDevicePreferences(input: $input) {
-    id
-  }
-}
-"""
-
-DEVICE_SUSPENSION_MUTATION = """
-mutation UpdateDeviceSmartControl($input: SmartControlInput!) {
-  updateDeviceSmartControl(input: $input) {
-    id
-  }
-}
-"""
-
-FLEX_PLANNED_DISPATCHES_QUERY = """
-query FlexPlannedDispatches($deviceId: String!) {
-  flexPlannedDispatches(deviceId: $deviceId) {
-    end
-    energyAddedKwh
-    start
-    type
-  }
-}
-"""
-
-BOOST_CHARGE_MUTATION = """
-mutation updateBoostCharge($input: UpdateBoostChargeInput!) {
-  updateBoostCharge(input: $input) {
-    id
-  }
-}
-"""
-
-
-LOGIN_MUTATION = """
-mutation krakenTokenAuthentication($email: String!, $password: String!) {
-  obtainKrakenToken(input: { email: $email, password: $password }) {
-    token
-    payload
-    refreshToken
-    refreshExpiresIn
-  }
-}
-"""
-
-REFRESH_TOKEN_MUTATION = """
-mutation krakenTokenRefresh($refreshToken: String!) {
-  obtainKrakenToken(input: { refreshToken: $refreshToken }) {
-    token
-    payload
-    refreshToken
-    refreshExpiresIn
-  }
-}
-"""
-
-
-CHARGING_SESSION_FIELDS = """
-chargingSessions(last: $last, before: $before) {
-  pageInfo {
-    hasPreviousPage
-  }
-  edges {
-    node {
-      start
-      end
-      stateOfChargeChange
-      stateOfChargeFinal
-      energyAdded {
-        value
-        unit
-      }
-      cost {
-        amountAsMinorUnits
-        currencyDetails {
-          iso4217CurrencyCode
-        }
-      }
-      ... on SmartFlexChargingSession {
-        type
-      }
-    }
-  }
-}
-"""
-
-CHARGING_SESSIONS_QUERY = f"""
-query ChargingSessions(
-  $accountNumber: String!, $deviceId: String!, $last: Int!, $before: DateTime
-) {{
-  devices(accountNumber: $accountNumber, deviceId: $deviceId) {{
-    id
-    ... on SmartFlexChargePoint {{
-      {CHARGING_SESSION_FIELDS}
-    }}
-    ... on SmartFlexVehicle {{
-      {CHARGING_SESSION_FIELDS}
-    }}
-  }}
-}}
-"""
 
 # Meter readings change about once a day: refresh them at most this often.
 READINGS_REFRESH = 30 * 60  # seconds
@@ -539,121 +95,6 @@ CHARGING_SESSION_RECENT = 10
 CHARGING_SESSION_PAGE = 50
 CHARGING_SESSION_MAX_PAGES = 10
 
-SUBMIT_GAS_SELF_READING_MUTATION = """
-mutation SubmitGasSelfReading($input: SubmitGasSelfReadingInput!) {
-  submitGasSelfReading(input: $input) {
-    submitted
-  }
-}
-"""
-
-RATE_LIMIT_INFO_QUERY = """
-query RateLimitInfo {
-  rateLimitInfo {
-    pointsAllowanceRateLimit {
-      limit
-      remainingPoints
-      usedPoints
-      ttl
-      isBlocked
-    }
-    fieldSpecificRateLimits(first: 50) {
-      edges {
-        node {
-          field
-          rate
-          ttl
-          isBlocked
-        }
-      }
-    }
-  }
-}
-"""
-
-
-# Bills of an account, newest first. Italian bills are PeriodBasedDocumentType
-# (one per supply and month); the other types are read for older accounts.
-# ``openingBalance``/``closingBalance`` are left out on purpose: on some
-# period-based documents they fail with KT-CT-7899, which nulls the whole bill.
-BILL_TRANSACTION_FIELDS = """
-__typename
-postedDate
-title
-reasonCode
-amounts { net tax gross }
-... on BillCharge {
-  consumption { startDate endDate quantity unit usageCost supplyCharge }
-}
-"""
-
-BILLS_QUERY = f"""
-query Bills($accountNumber: String!, $first: Int!, $after: String) {{
-  account(accountNumber: $accountNumber) {{
-    bills(
-      first: $first
-      after: $after
-      orderBy: ISSUED_DATE_DESC
-      includeBillsWithoutPDF: true
-      includeHistoricStatements: true
-      includeInvoices: true
-    ) {{
-      pageInfo {{ hasNextPage endCursor }}
-      edges {{
-        node {{
-          __typename
-          id
-          billType
-          fromDate
-          toDate
-          issuedDate
-          attachments {{ edges {{ node {{ filename }} }} }}
-          ... on PeriodBasedDocumentType {{
-            identifier
-            isAnnulled
-            totalCharges {{ grossTotal taxTotal }}
-            totalCredits {{ grossTotal }}
-            documentDebtPosition {{ dueDate expectedAmount remainingAmount }}
-            transactions(first: 50) {{
-              edges {{ node {{ {BILL_TRANSACTION_FIELDS} }} }}
-            }}
-          }}
-          ... on StatementType {{
-            paymentDueDate
-            totalCharges {{ grossTotal taxTotal }}
-            totalCredits {{ grossTotal }}
-          }}
-          ... on InvoiceType {{
-            invoiceIdentifier: identifier
-            isAnnulled
-            totalCharges {{ grossTotal taxTotal }}
-            totalCredits {{ grossTotal }}
-          }}
-        }}
-      }}
-    }}
-  }}
-}}
-"""
-
-BILL_ATTACHMENTS_QUERY = """
-query BillAttachments($accountNumber: String!, $billId: ID!, $billType: BillTypeEnum) {
-  account(accountNumber: $accountNumber) {
-    bill(id: $billId, billType: $billType) {
-      id
-      attachments {
-        edges {
-          node {
-            filename
-            temporaryUrl
-            temporaryUrlExpiresAt
-          }
-        }
-      }
-    }
-  }
-}
-"""
 
 # Bills are monthly: read them again at most this often.
 BILLS_REFRESH = 6 * 60 * 60  # seconds
@@ -669,18 +110,6 @@ def round_up_to_half_hour(moment: datetime) -> datetime:
     return aligned
 
 
-def mutation_result(response: dict, field: str) -> dict | None:
-    """Return the object a successful mutation answered with, else ``None``.
-
-    Kraken answers a failed mutation with ``data: {field: null}`` and
-    ``errors`` (since 2026-09), or with ``data: null``: both mean failure.
-    """
-    if response.get("errors"):
-        return None
-    result = (response.get("data") or {}).get(field)
-    return result if isinstance(result, dict) else None
-
-
 def _parse_day(value: str) -> datetime:
     """Return a day's start as an instant; a start that cannot be read sorts first."""
     return parse_utc(value) or datetime.min.replace(tzinfo=UTC)
@@ -688,6 +117,10 @@ def _parse_day(value: str) -> datetime:
 
 class OctopusEnergyITError(Exception):
     """Base error of the Octopus Energy Italy API client."""
+
+    # The Kraken error code and the GraphQL errors, when the API gave any.
+    code: str | None = None
+    errors: tuple[dict, ...] | list[dict] = ()
 
 
 class OctopusEnergyITAuthError(OctopusEnergyITError):
@@ -701,10 +134,24 @@ class OctopusEnergyITConnectionError(OctopusEnergyITError):
 class OctopusEnergyITRequestError(OctopusEnergyITError):
     """The API rejected a request; ``code`` holds the Kraken error code."""
 
-    def __init__(self, code: str | None, message: str) -> None:
-        """Store the Kraken error *code* next to the message."""
+    def __init__(
+        self, code: str | None, message: str, errors: list[dict] | None = None
+    ) -> None:
+        """Store the Kraken error *code* and the GraphQL *errors* with the message."""
         super().__init__(message)
         self.code = code
+        self.errors = errors or []
+
+    @classmethod
+    def from_errors(cls, errors: list[dict]) -> "OctopusEnergyITRequestError":
+        """Build the error from the ``errors`` of a GraphQL answer."""
+        first = errors[0] if errors and isinstance(errors[0], dict) else {}
+        extensions = first.get("extensions")
+        return cls(
+            extensions.get("errorCode") if isinstance(extensions, dict) else None,
+            first.get("message") or "Request rejected",
+            errors,
+        )
 
 
 class TokenManager:
@@ -913,24 +360,24 @@ class OctopusEnergyIT:
         self._token_manager = TokenManager()
         self._login_lock = asyncio.Lock()
         self._missing_device_logged_accounts: set[str] = set()
-        # cache key -> (fetched_at timestamp, readings); readings change daily
-        self._readings_cache: dict[tuple, tuple[float, list[dict]]] = {}
+        # request arguments -> readings; readings change daily
+        self._readings_cache = TimedCache(READINGS_REFRESH)
         # device_id -> last planned dispatches fetched successfully
         self._last_dispatches: dict[str, list[dict]] = {}
         # account_number -> smart devices of its last successful devices query
         self._last_devices: dict[str, list[dict]] = {}
         # device_id -> when its planned dispatches were last requested
         self._dispatches_requested_at: dict[str, float] = {}
-        # account_number -> (fetched_at, account payload of the last full query)
-        self._account_cache: dict[str, tuple[float, dict]] = {}
-        # device_id -> (fetched_at timestamp, charging sessions, oldest first)
-        self._charging_sessions: dict[str, tuple[float, list[dict]]] = {}
+        # account_number -> account payload of the last full query
+        self._account_cache = TimedCache(ACCOUNT_REFRESH)
+        # device_id -> charging sessions, oldest first
+        self._charging_sessions = TimedCache(CHARGING_SESSION_REFRESH)
         # devices whose whole session history was read in this run
         self._sessions_backfilled: set[str] = set()
-        # account_number -> (fetched_at timestamp, raw bills, newest first)
-        self._bills: dict[str, tuple[float, list[dict]]] = {}
-        # POD -> (fetched_at timestamp, {startAt: day}) of daily band consumption
-        self._daily: dict[str, tuple[float, dict[str, dict]]] = {}
+        # account_number -> raw bills, newest first
+        self._bills = TimedCache(BILLS_REFRESH)
+        # POD -> {startAt: day} of daily band consumption
+        self._daily = TimedCache(READINGS_REFRESH)
         # (kind, key) -> time of the last successful fetch, for diagnostics
         self._fetched_at: dict[tuple[str, str], datetime] = {}
         # HTTP status of the last request that failed with a plain 4xx response
@@ -1035,6 +482,49 @@ class OctopusEnergyIT:
             return None
 
         return response
+
+    async def _request_partial(
+        self, query: str, variables: dict | None = None
+    ) -> tuple[dict | None, list[dict]]:
+        """Return the ``data`` and the ``errors`` of a request Kraken answered.
+
+        For the readers that accept data that came with errors. Raises
+        ``OctopusEnergyITConnectionError`` when there is no answer at all
+        (network, refusal, no valid token).
+        """
+        if variables is None:
+            response = await self._execute_graphql(query)
+        else:
+            response = await self._execute_graphql(query, variables=variables)
+        if not isinstance(response, dict):
+            raise OctopusEnergyITConnectionError("No answer from the Octopus API")
+        return response.get("data"), response.get("errors") or []
+
+    async def _request(self, query: str, variables: dict | None = None) -> dict:
+        """Return the ``data`` of a request, or raise.
+
+        ``OctopusEnergyITConnectionError`` when there is no answer or the
+        answer has neither data nor errors, ``OctopusEnergyITRequestError``
+        (with the Kraken code) when it carries errors. Each reader decides
+        what it falls back to.
+        """
+        data, errors = await self._request_partial(query, variables)
+        if errors:
+            raise OctopusEnergyITRequestError.from_errors(errors)
+        if not isinstance(data, dict):
+            raise OctopusEnergyITConnectionError("Answer without data")
+        return data
+
+    async def _mutate(self, query: str, variables: dict, field: str) -> dict:
+        """Return the object the mutation *field* answered with, or raise.
+
+        Kraken answers a failed mutation with ``data: {field: null}`` and
+        ``errors`` (since 2026-09), or with ``data: null``: both raise.
+        """
+        result = (await self._request(query, variables)).get(field)
+        if not isinstance(result, dict):
+            raise OctopusEnergyITRequestError(None, f"No result from {field}")
+        return result
 
     @staticmethod
     def _mask_token_response(response: dict) -> dict:
@@ -1246,20 +736,20 @@ class OctopusEnergyIT:
             return await self.login()
         return True
 
-    # Consolidated query to get both accounts list and initial data in one API call
-
     async def fetch_accounts_with_initial_data(self) -> list[dict]:
         """Return the accounts of the login (an empty list if it has none).
 
         Raises ``OctopusEnergyITConnectionError`` when the request fails, so a
         failure is never mistaken for a login without accounts.
         """
-        response = await self._execute_graphql(ACCOUNT_DISCOVERY_QUERY)
+        try:
+            data, errors = await self._request_partial(ACCOUNT_DISCOVERY_QUERY)
+        except OctopusEnergyITConnectionError:
+            data, errors = None, []
 
-        viewer = ((response or {}).get("data") or {}).get("viewer")
+        viewer = (data or {}).get("viewer")
         if not isinstance(viewer, dict):
-            errors = response.get("errors") if isinstance(response, dict) else None
-            _LOGGER.error("Could not fetch the accounts: %s", errors or response)
+            _LOGGER.error("Could not fetch the accounts: %s", errors or data)
             raise OctopusEnergyITConnectionError("Unable to fetch the accounts")
 
         accounts = viewer.get("accounts") or []
@@ -1312,11 +802,8 @@ class OctopusEnergyIT:
         the devices are queried.
         """
         variables = {"accountNumber": account_number}
-        now = datetime.now(UTC).timestamp()
-        cached_account = self._account_cache.get(account_number)
-        devices_only = (
-            cached_account is not None and now - cached_account[0] < ACCOUNT_REFRESH
-        )
+        cached_account = self._account_cache.last(account_number)
+        devices_only = self._account_cache.fresh(account_number) is not None
 
         try:
             _LOGGER.debug(
@@ -1324,144 +811,121 @@ class OctopusEnergyIT:
                 account_number,
                 "devices only" if devices_only else "full",
             )
-            response = await self._execute_graphql(
-                DEVICES_QUERY if devices_only else COMPREHENSIVE_QUERY,
-                variables=variables,
+            data, errors = await self._request_partial(
+                DEVICES_QUERY if devices_only else COMPREHENSIVE_QUERY, variables
             )
-
-            if response is None:
-                _LOGGER.error("API returned None response")
-                return None
-
             if LOG_API_RESPONSES:
-                _LOGGER.info("API Response: %s", json.dumps(response, indent=2))
-            else:
-                _LOGGER.debug(
-                    "API request completed. Set LOG_API_RESPONSES=True for details"
+                _LOGGER.info(
+                    "API Response: %s",
+                    json.dumps({"data": data, "errors": errors}, indent=2),
                 )
+            if data is None:
+                # KT-CT-1124 (token expiry) is already retried inside
+                # _execute_graphql: no need to handle it here again.
+                _LOGGER.error("API returned critical errors with no data: %s", errors)
+                return None
 
             result = {"account": {}, "devices": [], "dispatches": {}}
 
-            # Process the GraphQL response, tolerate partial data when possible
-            if "data" in response:
-                data = response["data"]
+            # Partial data is used as far as it goes.
+            account_payload = None if devices_only else data.get("account")
+            if devices_only or (not account_payload and cached_account):
+                # Reuse the account of the last full query.
+                result["account"] = cached_account
+            elif account_payload:
+                self.normalise_account_properties(account_payload)
+                result["account"] = account_payload
+                self._mark_fetched("account", account_number)
+                self._account_cache.store(account_number, account_payload)
+            else:
+                _LOGGER.debug("No account payload returned in response")
 
-                account_payload = None if devices_only else data.get("account")
-                if devices_only or (not account_payload and cached_account):
-                    # Reuse the account of the last full query.
-                    result["account"] = cached_account[1]
-                elif account_payload:
-                    self.normalise_account_properties(account_payload)
-                    result["account"] = account_payload
-                    self._mark_fetched("account", account_number)
-                    self._account_cache[account_number] = (now, account_payload)
-                else:
-                    _LOGGER.debug("No account payload returned in response")
-
-                if data.get("devices") is None and self._devices_query_failed(response):
-                    # The query failed (rate limit, backend error): that is not
-                    # "no smart devices". Keep the last known ones.
-                    _LOGGER.warning(
-                        "Could not refresh the devices of account %s, keeping "
-                        "the last known ones",
-                        account_number,
-                    )
-                    result["devices"] = self._last_devices.get(account_number, [])
-                else:
-                    result["devices"] = data.get("devices") or []
-                    self._last_devices[account_number] = result["devices"]
-
-                # Planned dispatches of every device, in parallel.
-                device_ids = [d["id"] for d in result["devices"] if d.get("id")]
-                if device_ids:
-                    # Kraken's limit is per user: the budget is shared by the
-                    # devices of every account of this login.
-                    min_interval = (
-                        60
-                        * sum(len(known) for known in self._last_devices.values())
-                        / DISPATCH_REQUESTS_PER_MINUTE
-                    )
-                    dispatch_results = await asyncio.gather(
-                        *[
-                            self.fetch_flex_planned_dispatches(
-                                device_id, min_interval=min_interval
-                            )
-                            for device_id in device_ids
-                        ],
-                        return_exceptions=True,
-                    )
-                    for device_id, dispatches in zip(
-                        device_ids, dispatch_results, strict=True
-                    ):
-                        if isinstance(dispatches, Exception):
-                            _LOGGER.warning(
-                                "Failed to fetch flex dispatches for device %s: %s",
-                                device_id,
-                                dispatches,
-                            )
-                        elif dispatches:
-                            result["dispatches"][device_id] = dispatches
-
-                await self._attach_charging_sessions(account_number, result["devices"])
-
-                # Log errors but don't fail if we got account data
-                if "errors" in response and result["account"]:
-                    # Filter errors about missing devices/dispatches
-                    non_critical_errors = [
-                        error
-                        for error in response["errors"]
-                        if (
-                            error.get("path", [])
-                            and error.get("path")[0] == "devices"
-                            and error.get("extensions", {}).get("errorCode")
-                            == "KT-CT-4301"
-                        )
-                    ]
-
-                    # Handle other errors that might affect the account data
-                    other_errors = [
-                        error
-                        for error in response["errors"]
-                        if error not in non_critical_errors
-                    ]
-
-                    if non_critical_errors:
-                        if account_number not in self._missing_device_logged_accounts:
-                            self._missing_device_logged_accounts.add(account_number)
-                            _LOGGER.info(
-                                "No devices/dispatches for"
-                                " account %s (expected without"
-                                " smart devices): %s",
-                                account_number,
-                                non_critical_errors,
-                            )
-                        else:
-                            _LOGGER.debug(
-                                "Still no devices/dispatches for"
-                                " account %s (expected without"
-                                " smart devices)",
-                                account_number,
-                            )
-
-                    if other_errors:
-                        _LOGGER.error("API returned critical errors: %s", other_errors)
-
-                return result
-            if "errors" in response:
-                # Handle critical errors that prevent any data from being returned
-                # Note: KT-CT-1124 (token expiry) is already retried inside
-                # _execute_graphql — no need to handle it here again.
-                _LOGGER.error(
-                    "API returned critical errors with no data: %s",
-                    response.get("errors"),
+            if data.get("devices") is None and self._devices_query_failed(errors):
+                # The query failed (rate limit, backend error): that is not
+                # "no smart devices". Keep the last known ones.
+                _LOGGER.warning(
+                    "Could not refresh the devices of account %s, keeping "
+                    "the last known ones",
+                    account_number,
                 )
-                return None
+                result["devices"] = self._last_devices.get(account_number, [])
+            else:
+                result["devices"] = data.get("devices") or []
+                self._last_devices[account_number] = result["devices"]
+
+            # Planned dispatches of every device, in parallel.
+            device_ids = [d["id"] for d in result["devices"] if d.get("id")]
+            if device_ids:
+                # Kraken's limit is per user: the budget is shared by the
+                # devices of every account of this login.
+                min_interval = (
+                    60
+                    * sum(len(known) for known in self._last_devices.values())
+                    / DISPATCH_REQUESTS_PER_MINUTE
+                )
+                dispatch_results = await asyncio.gather(
+                    *[
+                        self.fetch_flex_planned_dispatches(
+                            device_id, min_interval=min_interval
+                        )
+                        for device_id in device_ids
+                    ],
+                    return_exceptions=True,
+                )
+                for device_id, dispatches in zip(
+                    device_ids, dispatch_results, strict=True
+                ):
+                    if isinstance(dispatches, Exception):
+                        _LOGGER.warning(
+                            "Failed to fetch flex dispatches for device %s: %s",
+                            device_id,
+                            dispatches,
+                        )
+                    elif dispatches:
+                        result["dispatches"][device_id] = dispatches
+
+            await self._attach_charging_sessions(account_number, result["devices"])
+
+            # Errors next to account data are logged, not fatal.
+            if errors and result["account"]:
+                no_device_errors = [
+                    error
+                    for error in errors
+                    if (
+                        error.get("path", [])
+                        and error.get("path")[0] == "devices"
+                        and error.get("extensions", {}).get("errorCode") == "KT-CT-4301"
+                    )
+                ]
+                other_errors = [
+                    error for error in errors if error not in no_device_errors
+                ]
+
+                if no_device_errors:
+                    if account_number not in self._missing_device_logged_accounts:
+                        self._missing_device_logged_accounts.add(account_number)
+                        _LOGGER.info(
+                            "No devices/dispatches for"
+                            " account %s (expected without"
+                            " smart devices): %s",
+                            account_number,
+                            no_device_errors,
+                        )
+                    else:
+                        _LOGGER.debug(
+                            "Still no devices/dispatches for"
+                            " account %s (expected without"
+                            " smart devices)",
+                            account_number,
+                        )
+
+                if other_errors:
+                    _LOGGER.error("API returned critical errors: %s", other_errors)
+
         except Exception as e:  # noqa: BLE001 - the coordinator treats None as a failed account
             _LOGGER.error("Error fetching all data: %s", e)
             return None
-
-        _LOGGER.error("API response contains neither data nor errors")
-        return None
+        return result
 
     async def _attach_charging_sessions(
         self, account_number: str, devices: list[dict]
@@ -1522,31 +986,17 @@ class OctopusEnergyIT:
             action,
         )
 
-        response = await self._execute_graphql(
-            DEVICE_SUSPENSION_MUTATION,
-            variables=payload,
-        )
-
-        if not isinstance(response, dict):
-            _LOGGER.error(
-                "Invalid response while changing device suspension: %s", response
+        try:
+            result = await self._mutate(
+                DEVICE_SUSPENSION_MUTATION, payload, "updateDeviceSmartControl"
             )
-            return None
-
-        if errors := response.get("errors"):
-            first_error = errors[0] if errors else {}
-            error_code = first_error.get("extensions", {}).get("errorCode")
-            error_message = first_error.get("message", "Unknown error")
+        except OctopusEnergyITError as err:
             _LOGGER.error(
-                "API returned errors when changing device suspension: %s (code: %s)",
-                error_message,
-                error_code,
+                "Could not change the suspension of device %s: %s (code: %s)",
+                device_id,
+                err,
+                err.code,
             )
-            return None
-
-        result = mutation_result(response, "updateDeviceSmartControl")
-        if result is None:
-            _LOGGER.error("No result changing device suspension for %s", device_id)
             return None
         return result.get("id")
 
@@ -1614,41 +1064,30 @@ class OctopusEnergyIT:
             formatted_time,
         )
 
-        response = await self._execute_graphql(
-            SET_DEVICE_PREFERENCES_MUTATION,
-            variables=variables,
-        )
-
-        if not isinstance(response, dict):
-            _LOGGER.error("Invalid response setting device preferences: %s", response)
-            return False
-
-        if errors := response.get("errors"):
-            first_error = errors[0] if errors else {}
-            error_code = first_error.get("extensions", {}).get("errorCode")
-            error_message = first_error.get("message", "Unknown error")
-            _LOGGER.error(
-                "API error setting device preferences: %s (code: %s)",
-                error_message,
-                error_code,
+        try:
+            await self._mutate(
+                SET_DEVICE_PREFERENCES_MUTATION, variables, "setDevicePreferences"
             )
-            return False
-
-        if mutation_result(response, "setDevicePreferences") is None:
-            _LOGGER.error("No result setting device preferences for %s", device_id)
+        except OctopusEnergyITError as err:
+            _LOGGER.error(
+                "Could not set the preferences of device %s: %s (code: %s)",
+                device_id,
+                err,
+                err.code,
+            )
             return False
         return True
 
     @staticmethod
-    def _devices_query_failed(response: dict) -> bool:
-        """Return True if *response* carries an error on ``devices``.
+    def _devices_query_failed(errors: list[dict]) -> bool:
+        """Return True if *errors* carry an error on ``devices``.
 
         KT-CT-4301 is not a failure: it means the account has no smart device.
         """
         return any(
             (error or {}).get("path", [None])[0] == "devices"
             and ((error or {}).get("extensions") or {}).get("errorCode") != "KT-CT-4301"
-            for error in response.get("errors") or []
+            for error in errors
         )
 
     async def fetch_flex_planned_dispatches(
@@ -1664,12 +1103,11 @@ class OctopusEnergyIT:
         if last_request is not None and now - last_request < min_interval:
             return self._last_dispatches.get(device_id)
         self._dispatches_requested_at[device_id] = now
-        response = await self._execute_graphql(
-            FLEX_PLANNED_DISPATCHES_QUERY,
-            variables={"deviceId": device_id},
-        )
-
-        if not isinstance(response, dict) or response.get("errors"):
+        try:
+            data = await self._request(
+                FLEX_PLANNED_DISPATCHES_QUERY, {"deviceId": device_id}
+            )
+        except OctopusEnergyITError as err:
             # Kraken limits flexPlannedDispatches to 5 requests a minute: on a
             # rate limit (or any error) keep the last known plan instead of
             # reporting that no charge is planned.
@@ -1677,11 +1115,11 @@ class OctopusEnergyIT:
                 "Could not refresh planned dispatches for %s, keeping the last "
                 "known ones: %s",
                 device_id,
-                response.get("errors") if isinstance(response, dict) else response,
+                err.errors or err,
             )
             return self._last_dispatches.get(device_id)
 
-        dispatches = response.get("data", {}).get("flexPlannedDispatches") or []
+        dispatches = data.get("flexPlannedDispatches") or []
         self._last_dispatches[device_id] = dispatches
         _LOGGER.debug(
             "Fetched %d flex planned dispatches for device %s",
@@ -1709,44 +1147,33 @@ class OctopusEnergyIT:
             boost_input["targetSocPercentage"] = int(target_percentage)
         if end_time is not None:
             boost_input["endTime"] = round_up_to_half_hour(end_time).isoformat()
-        response = await self._execute_graphql(
-            BOOST_CHARGE_MUTATION,
-            variables={"input": boost_input},
-        )
-
-        if not isinstance(response, dict):
-            _LOGGER.error(
-                "Invalid response for boost charge %s on %s: %s",
-                action,
-                device_id,
-                response,
+        try:
+            result = await self._mutate(
+                BOOST_CHARGE_MUTATION, {"input": boost_input}, "updateBoostCharge"
             )
-            return None
-
-        if errors := response.get("errors"):
-            error_messages = [(e.get("message") or "Unknown error") for e in errors]
+        except OctopusEnergyITRequestError as err:
             reasons = [
                 reason
-                for e in errors
-                for reason in (e.get("extensions") or {}).get(
+                for error in err.errors
+                for reason in (error.get("extensions") or {}).get(
                     "boostChargeRefusalReasons"
                 )
                 or []
             ]
+            messages = [
+                error.get("message") or "Unknown error" for error in err.errors
+            ] or [str(err)]
             _LOGGER.error(
                 "Boost charge %s refused for %s: %s%s",
                 action,
                 device_id,
-                "; ".join(error_messages),
+                "; ".join(messages),
                 f" (reasons: {', '.join(map(str, reasons))})" if reasons else "",
             )
             return None
-
-        result = mutation_result(response, "updateBoostCharge")
-        if result is None:
-            _LOGGER.error("No result from updateBoostCharge for device %s", device_id)
+        except OctopusEnergyITConnectionError as err:
+            _LOGGER.error("Boost charge %s not sent for %s: %s", action, device_id, err)
             return None
-
         return result.get("id")
 
     def _mark_fetched(self, kind: str, key: str) -> None:
@@ -1765,15 +1192,9 @@ class OctopusEnergyIT:
         ]
         return max(times, default=None)
 
-    def _cached_readings(self, key: tuple) -> list[dict] | None:
-        cached = self._readings_cache.get(key)
-        if cached and datetime.now(UTC).timestamp() - cached[0] < READINGS_REFRESH:
-            return cached[1]
-        return None
-
     def _store_readings(self, key: tuple, readings: list[dict]) -> list[dict]:
         if readings:  # never cache an empty or failed answer
-            self._readings_cache[key] = (datetime.now(UTC).timestamp(), readings)
+            self._readings_cache.store(key, readings)
             self._mark_fetched("readings", key[2])
         return readings
 
@@ -1785,39 +1206,36 @@ class OctopusEnergyIT:
         it. Each day is ``{"start", "end", "total", "bands": {"F1": kWh, ...}}``.
         On an error the days already read are returned.
         """
-        now = datetime.now(UTC).timestamp()
-        cached = self._daily.get(pod)
-        if cached and now - cached[0] < READINGS_REFRESH:
-            return list(cached[1].values())
+        if (fresh := self._daily.fresh(pod)) is not None:
+            return list(fresh.values())
 
-        days = dict(cached[1]) if cached else {}
+        cached = self._daily.last(pod)
+        days = dict(cached) if cached else {}
         start_on = None
-        if cached:
+        if cached is not None:
             start_on = (
                 datetime.now(UTC).date() - timedelta(days=DAILY_RECENT_DAYS)
             ).isoformat()
         after = None
         complete = False
         for _page in range(DAILY_MAX_PAGES if cached is None else 1):
-            response = await self._execute_graphql(
-                ELECTRICITY_DAILY_QUERY,
-                variables={
-                    "propertyId": property_id,
-                    "pod": pod,
-                    "startOn": start_on,
-                    "first": DAILY_PAGE,
-                    "after": after,
-                },
-            )
-            connection = (
-                ((response or {}).get("data") or {}).get("property") or {}
-            ).get("measurements")
-            if not isinstance(connection, dict) or (response or {}).get("errors"):
-                _LOGGER.debug(
-                    "No daily consumption for %s: %s",
-                    pod,
-                    (response or {}).get("errors"),
+            try:
+                data = await self._request(
+                    ELECTRICITY_DAILY_QUERY,
+                    {
+                        "propertyId": property_id,
+                        "pod": pod,
+                        "startOn": start_on,
+                        "first": DAILY_PAGE,
+                        "after": after,
+                    },
                 )
+            except OctopusEnergyITError as err:
+                _LOGGER.debug("No daily consumption for %s: %s", pod, err)
+                break
+            connection = (data.get("property") or {}).get("measurements")
+            if not isinstance(connection, dict):
+                _LOGGER.debug("No daily consumption for %s", pod)
                 break
             for edge in connection.get("edges") or []:
                 if day := self._daily_entry((edge or {}).get("node")):
@@ -1829,9 +1247,9 @@ class OctopusEnergyIT:
             after = page["endCursor"]
 
         ordered = dict(sorted(days.items(), key=lambda item: _parse_day(item[0])))
-        if complete or cached:
+        if complete or cached is not None:
             # A failed history read is retried at the next refresh.
-            self._daily[pod] = (now, ordered)
+            self._daily.store(pod, ordered)
         return list(ordered.values())
 
     @staticmethod
@@ -1868,7 +1286,7 @@ class OctopusEnergyIT:
     ) -> list[dict]:
         """Fetch gas meter readings for the specified PDR (cached for 30 minutes)."""
         key = ("gas", account_number, pdr, date_from, date_to, first, last)
-        if (cached := self._cached_readings(key)) is not None:
+        if (cached := self._readings_cache.fresh(key)) is not None:
             return cached
         return self._store_readings(
             key,
@@ -1913,28 +1331,18 @@ class OctopusEnergyIT:
             date_to,
         )
 
-        response = await self._execute_graphql(
-            GAS_METER_READINGS_QUERY,
-            variables=variables,
-        )
-
-        if not isinstance(response, dict):
+        try:
+            data = await self._request(GAS_METER_READINGS_QUERY, variables)
+        except OctopusEnergyITError as err:
             _LOGGER.error(
-                "Invalid gas readings response for account %s, PDR %s: %s",
+                "Could not read the gas meter readings of account %s, PDR %s: %s",
                 account_number,
                 pdr,
-                response,
+                err.errors or err,
             )
             return []
 
-        if errors := response.get("errors"):
-            _LOGGER.error(
-                "GraphQL errors in gas meter readings response: %s",
-                errors,
-            )
-            return []
-
-        readings_data = response.get("data", {}).get("gasMeterReadings")
+        readings_data = data.get("gasMeterReadings")
         if not readings_data:
             _LOGGER.debug(
                 "No gas meter readings returned for account %s, PDR %s",
@@ -1984,7 +1392,7 @@ class OctopusEnergyIT:
     ) -> list[dict]:
         """Fetch electricity measurements for the property/POD (cached for 30 minutes)."""
         key = ("electricity", property_id, pod, start_on, end_on, first, last)
-        if (cached := self._cached_readings(key)) is not None:
+        if (cached := self._readings_cache.fresh(key)) is not None:
             return cached
         return self._store_readings(
             key,
@@ -2029,27 +1437,19 @@ class OctopusEnergyIT:
             end_on,
         )
 
-        response = await self._execute_graphql(
-            PROPERTY_ELECTRICITY_MEASUREMENTS_QUERY,
-            variables=variables,
-        )
-
-        if not isinstance(response, dict):
+        try:
+            data = await self._request(
+                PROPERTY_ELECTRICITY_MEASUREMENTS_QUERY, variables
+            )
+        except OctopusEnergyITError as err:
             _LOGGER.error(
-                "Invalid electricity measurements response for property %s: %s",
+                "Could not read the electricity measurements of property %s: %s",
                 property_id,
-                response,
+                err.errors or err,
             )
             return []
 
-        if errors := response.get("errors"):
-            _LOGGER.error(
-                "GraphQL errors in electricity measurements response: %s",
-                errors,
-            )
-            return []
-
-        property_data = response.get("data", {}).get("property") or {}
+        property_data = data.get("property") or {}
         measurements_data = property_data.get("measurements") or {}
         edges = measurements_data.get("edges") or []
 
@@ -2104,35 +1504,32 @@ class OctopusEnergyIT:
         is flattened by ``_flatten_charging_session``. On an error the cached
         sessions are returned.
         """
-        now = datetime.now(UTC).timestamp()
-        cached = self._charging_sessions.get(device_id)
-        if cached and now - cached[0] < CHARGING_SESSION_REFRESH:
-            return cached[1]
+        if (fresh := self._charging_sessions.fresh(device_id)) is not None:
+            return fresh
 
         backfill = device_id not in self._sessions_backfilled
         nodes: list[dict] = []
         before = None
         for _page in range(CHARGING_SESSION_MAX_PAGES if backfill else 1):
-            response = await self._execute_graphql(
-                CHARGING_SESSIONS_QUERY,
-                variables={
-                    "accountNumber": account_number,
-                    "deviceId": device_id,
-                    "last": CHARGING_SESSION_PAGE
-                    if backfill
-                    else CHARGING_SESSION_RECENT,
-                    "before": before,
-                },
-            )
-            if not isinstance(response, dict) or response.get("errors"):
-                _LOGGER.debug(
-                    "No charging sessions for device %s: %s", device_id, response
+            try:
+                data = await self._request(
+                    CHARGING_SESSIONS_QUERY,
+                    {
+                        "accountNumber": account_number,
+                        "deviceId": device_id,
+                        "last": CHARGING_SESSION_PAGE
+                        if backfill
+                        else CHARGING_SESSION_RECENT,
+                        "before": before,
+                    },
                 )
+            except OctopusEnergyITError as err:
+                _LOGGER.debug("No charging sessions for device %s: %s", device_id, err)
                 if not nodes:
-                    return cached[1] if cached else []
+                    return self._charging_sessions.last(device_id) or []
                 backfill = False  # keep what was read, retry the history later
                 break
-            page, has_previous = self._session_page(response)
+            page, has_previous = self._session_page(data)
             nodes = page + nodes
             if not (backfill and has_previous and page and page[0].get("start")):
                 break
@@ -2141,14 +1538,14 @@ class OctopusEnergyIT:
         if backfill:
             self._sessions_backfilled.add(device_id)
         sessions = [self._flatten_charging_session(node) for node in nodes]
-        self._charging_sessions[device_id] = (now, sessions)
+        self._charging_sessions.store(device_id, sessions)
         self._mark_fetched("charging_sessions", account_number)
         return sessions
 
     @staticmethod
-    def _session_page(response: dict) -> tuple[list[dict], bool]:
-        """Return the session nodes of a response and whether older ones exist."""
-        for device in (response.get("data") or {}).get("devices") or []:
+    def _session_page(data: dict) -> tuple[list[dict], bool]:
+        """Return the session nodes of an answer and whether older ones exist."""
+        for device in data.get("devices") or []:
             connection = (device or {}).get("chargingSessions") or {}
             edges = connection.get("edges") or []
             nodes = [edge["node"] for edge in edges if edge and edge.get("node")]
@@ -2183,43 +1580,41 @@ class OctopusEnergyIT:
         cached bills are returned (None if there are none) and the request is
         retried after ``READINGS_REFRESH``.
         """
-        now = datetime.now(UTC).timestamp()
-        cached = self._bills.get(account_number)
-        if cached and now - cached[0] < BILLS_REFRESH:
-            return cached[1]
+        if (fresh := self._bills.fresh(account_number)) is not None:
+            return fresh
 
         bills: list[dict] = []
         after = None
         for _page in range(BILLS_MAX_PAGES):
-            response = await self._execute_graphql(
-                BILLS_QUERY,
-                variables={
-                    "accountNumber": account_number,
-                    "first": BILLS_PAGE,
-                    "after": after,
-                },
-            )
-            connection = (
-                ((response or {}).get("data") or {}).get("account") or {}
-            ).get("bills")
+            try:
+                data, errors = await self._request_partial(
+                    BILLS_QUERY,
+                    {
+                        "accountNumber": account_number,
+                        "first": BILLS_PAGE,
+                        "after": after,
+                    },
+                )
+            except OctopusEnergyITConnectionError:
+                data, errors = None, []
+            connection = ((data or {}).get("account") or {}).get("bills")
             if not isinstance(connection, dict):
                 _LOGGER.warning(
                     "Could not read the bills of account %s: %s",
                     account_number,
-                    (response or {}).get("errors"),
+                    errors or None,
                 )
-                retry_at = now - BILLS_REFRESH + READINGS_REFRESH
-                if cached:
-                    self._bills[account_number] = (retry_at, cached[1])
-                    return cached[1]
-                return None
-            if response.get("errors"):
+                # Keep the bills already read and try again sooner than a
+                # whole BILLS_REFRESH.
+                self._bills.keep_for(account_number, READINGS_REFRESH)
+                return self._bills.last(account_number)
+            if errors:
                 # A single malformed bill comes back as null with an error;
                 # keep the others.
                 _LOGGER.debug(
                     "Partial errors reading bills of %s: %s",
                     account_number,
-                    response["errors"][:3],
+                    errors[:3],
                 )
             bills.extend(
                 edge["node"]
@@ -2231,7 +1626,7 @@ class OctopusEnergyIT:
                 break
             after = page["endCursor"]
 
-        self._bills[account_number] = (now, bills)
+        self._bills.store(account_number, bills)
         self._mark_fetched("bills", account_number)
         return bills
 
@@ -2243,23 +1638,17 @@ class OctopusEnergyIT:
         The URL is generated by Octopus at each request and stays valid for a
         short time (about an hour). Returns None when the bill has no PDF.
         """
-        response = await self._execute_graphql(
+        data, errors = await self._request_partial(
             BILL_ATTACHMENTS_QUERY,
-            variables={
+            {
                 "accountNumber": account_number,
                 "billId": bill_id,
                 "billType": bill_type or None,
             },
         )
-        if not isinstance(response, dict):
-            raise OctopusEnergyITConnectionError("Bill could not be read")
-        bill = ((response.get("data") or {}).get("account") or {}).get("bill")
-        if not bill and response.get("errors"):
-            first = response["errors"][0] or {}
-            raise OctopusEnergyITRequestError(
-                (first.get("extensions") or {}).get("errorCode"),
-                first.get("message") or "Bill could not be read",
-            )
+        bill = ((data or {}).get("account") or {}).get("bill")
+        if not bill and errors:
+            raise OctopusEnergyITRequestError.from_errors(errors)
         for edge in ((bill or {}).get("attachments") or {}).get("edges") or []:
             node = (edge or {}).get("node") or {}
             if node.get("temporaryUrl"):
@@ -2282,27 +1671,23 @@ class OctopusEnergyIT:
         reading: dict = {"pdr": pdr, "consumptionValue": int(consumption_value)}
         if reading_date is not None:
             reading["readingDate"] = reading_date.isoformat()
-        response = await self._execute_graphql(
-            SUBMIT_GAS_SELF_READING_MUTATION, variables={"input": reading}
+        data, errors = await self._request_partial(
+            SUBMIT_GAS_SELF_READING_MUTATION, {"input": reading}
         )
-        if not isinstance(response, dict):
-            raise OctopusEnergyITConnectionError("Gas reading could not be sent")
-        if errors := response.get("errors"):
-            first = errors[0] or {}
-            raise OctopusEnergyITRequestError(
-                (first.get("extensions") or {}).get("errorCode"),
-                first.get("message") or "Gas reading rejected",
-            )
-        result = (response.get("data") or {}).get("submitGasSelfReading") or {}
+        if errors:
+            raise OctopusEnergyITRequestError.from_errors(errors)
+        # An answer without the result is a reading Kraken did not take.
+        result = (data or {}).get("submitGasSelfReading") or {}
         if not result.get("submitted"):
             raise OctopusEnergyITRequestError(None, "Gas reading not accepted")
 
     async def fetch_rate_limit_info(self) -> dict | None:
         """Return the hourly points allowance of the logged-in user, if available."""
-        response = await self._execute_graphql(RATE_LIMIT_INFO_QUERY)
-        if not isinstance(response, dict) or response.get("errors"):
+        try:
+            data = await self._request(RATE_LIMIT_INFO_QUERY)
+        except OctopusEnergyITError:
             return None
-        info = (response.get("data") or {}).get("rateLimitInfo") or {}
+        info = data.get("rateLimitInfo") or {}
         result = dict(info.get("pointsAllowanceRateLimit") or {})
         result["field_limits"] = [
             edge["node"]

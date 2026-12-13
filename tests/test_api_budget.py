@@ -34,8 +34,7 @@ async def test_cache_expires():
     fetch = AsyncMock(return_value=READINGS)
     with patch.object(api, "_fetch_electricity_measurements", new=fetch):
         await api.fetch_electricity_measurements("p", "pod", last=10)
-        key = next(iter(api._readings_cache))
-        api._readings_cache[key] = (0.0, READINGS)
+        api._readings_cache.expire(("electricity", "p", "pod", None, None, None, 10))
         await api.fetch_electricity_measurements("p", "pod", last=10)
     assert fetch.await_count == 2
 
@@ -46,6 +45,18 @@ async def test_empty_readings_are_not_cached():
     with patch.object(api, "_fetch_gas_meter_readings", new=fetch):
         assert await api.fetch_gas_meter_readings("A-1", "pdr", first=5) == []
         assert await api.fetch_gas_meter_readings("A-1", "pdr", first=5) == READINGS
+
+
+async def test_answer_without_data_keeps_the_last_dispatch_plan():
+    api = _api()
+    plan = [{"start": "2026-11-06T18:30:00+00:00", "end": "2026-11-07T03:00:00+00:00"}]
+    execute = AsyncMock(
+        side_effect=[{"data": {"flexPlannedDispatches": plan}}, {"data": None}]
+    )
+    with patch.object(api, "_execute_graphql", new=execute):
+        assert await api.fetch_flex_planned_dispatches("dev") == plan
+        assert await api.fetch_flex_planned_dispatches("dev") == plan
+    assert api._last_dispatches["dev"] == plan
 
 
 async def test_rate_limited_dispatches_keep_the_last_plan():
@@ -125,8 +136,7 @@ async def test_first_poll_runs_the_full_query_then_devices_only():
 async def test_full_query_again_after_account_refresh_interval():
     api = _api()
     await _fetch(api, [_full()])
-    stamp, cached = api._account_cache["A-1"]
-    api._account_cache["A-1"] = (stamp - client_mod.ACCOUNT_REFRESH - 1, cached)
+    api._account_cache.expire("A-1")
 
     _result, execute = await _fetch(api, [_full()])
     assert execute.await_args.args[0] == client_mod.COMPREHENSIVE_QUERY
@@ -135,8 +145,7 @@ async def test_full_query_again_after_account_refresh_interval():
 async def test_failed_full_query_reuses_cached_account():
     api = _api()
     first, _ = await _fetch(api, [_full()])
-    stamp, cached = api._account_cache["A-1"]
-    api._account_cache["A-1"] = (stamp - client_mod.ACCOUNT_REFRESH - 1, cached)
+    api._account_cache.expire("A-1")
 
     result, _ = await _fetch(api, [{"data": {"account": None, "devices": [DEVICE]}}])
     assert result["account"] == first["account"]

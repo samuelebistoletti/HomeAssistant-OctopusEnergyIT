@@ -13,6 +13,8 @@
 | File | Role |
 |------|------|
 | `octopus_energy_it.py` | GraphQL API client — authentication, token refresh, all API calls |
+| `queries.py` | The GraphQL documents the client sends (validated against the schema by `tests/test_graphql_schema.py`) |
+| `cache.py` | `TimedCache`: values fresh for a time and kept past it for when a refresh fails |
 | `__init__.py` | Integration setup and unload, `CONFIG_SCHEMA`, service registration in `async_setup` |
 | `coordinator.py` | `OctopusEnergyITDataUpdateCoordinator`, shared public-tariffs coordinator, `OctopusEnergyITRuntimeData` |
 | `services.py` | Service actions (device preferences, boost, gas reading, bill PDF) |
@@ -42,6 +44,27 @@ ConfigEntry (email + password)
 The client fetches, caches and hands over what Kraken returned: `fetch_account_bundle` gives `account` (agreements flattened to plain lists), `devices` (with their charging sessions), `dispatches` (device id → planned dispatches), `bills`, `electricity_measurements`, `electricity_daily`, `gas_readings` and `fetched_at`. It only looks at the account to know which POD and PDR to request the readings for.
 
 `data_processor.py` is the one module that shapes the account data, and it is pure: no network, no clock, the bundle is not changed. `process_api_data` is synchronous and takes the current time; `product_entries` (one entry per agreement), `planned_dispatches`, `dispatch_plan` and `product_valid_at` live next to it. Electricity and gas go through the same functions (`first_supply_point`, `_supply_data`, `_current_product_data`), keyed by the commodity. Its tests use plain dicts; `tests/test_account_pipeline.py` runs a whole account from raw GraphQL responses and compares the result with `tests/fixtures/account_data_snapshot.json`, which is also what the diagnostics download contains.
+
+### Requests and caches in the client
+
+Requests go through three layers in `octopus_energy_it.py`:
+
+- `_execute_graphql` is the transport and authentication seam: token, one retry on a network error, one retry after `KT-CT-1124`. It returns the raw answer, or None. Login and token refresh use it directly, and tests patch it.
+- `_request(query, variables)` returns the `data` of the answer or raises: `OctopusEnergyITConnectionError` when there is no answer, `OctopusEnergyITRequestError` (with the Kraken `code` and the `errors`) when the answer carries errors. `_request_partial` returns `(data, errors)` for the four readers that accept data that came with errors (accounts list, account query, bills, bill PDF). An answer with neither data nor errors counts as no answer. `_mutate(query, variables, field)` returns the object of a mutation or raises.
+- Each fetch method is "variables in, parsed nodes out" and decides its own fallback:
+
+| Reader | When the request fails |
+|--------|------------------------|
+| `fetch_all_data` | returns None (the coordinator skips the account); a failed `devices` field keeps the last devices; without an account in the answer the cached one is used |
+| `fetch_flex_planned_dispatches` | the last plan of the device (rate limit of 5 requests a minute) |
+| `fetch_bills` | the cached bills, asked again after `READINGS_REFRESH` (30 min) and not a whole `BILLS_REFRESH`; a single malformed bill (null node plus an error) does not lose the others |
+| `fetch_charging_sessions` | the cached sessions, asked again at the next poll |
+| `fetch_electricity_daily` | the days already read; an incomplete first history is read again |
+| readings (`fetch_electricity_measurements`, `fetch_gas_meter_readings`) | an empty list, which is never cached |
+| mutations (`set_device_preferences`, `change_device_suspension`, `update_boost_charge`) | log the Kraken message (and code, or the boost refusal reasons) and return False/None; the entity or service raises the translated error |
+| `submit_gas_self_reading`, `fetch_bill_attachment` | the typed error reaches the service, which maps the code to a translated message |
+
+The account, readings, daily consumption, charging sessions and bills are kept in a `TimedCache` each (`cache.py`): `fresh(key)` while the value is younger than the cache's time, `last(key)` whatever its age, `keep_for(key, seconds)` to set when a failed refresh is tried again. The planned dispatches are throttled instead (`_dispatches_requested_at`, by the per-minute budget, also after a failure) and the devices have no time limit (`_last_devices`).
 
 ### Coordinator Data Structure
 

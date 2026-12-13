@@ -67,6 +67,11 @@ personal data, credentials, account numbers or machine paths. "Now" is rewritten
     synchronous `process_api_data(bundle, account_number, now)` shapes it. `tests/test_account_pipeline.py` pins
     the whole account data against a snapshot (regenerate with `UPDATE_SNAPSHOT=1`). A gas product without a
     price still gives `gas_price` 0, as before: decide whether it should be unknown.
+  - Step 6 (#58): the client's readers use `_request` (data or a typed error with the Kraken code) above
+    `_execute_graphql`, and `TimedCache` (`cache.py`); the queries are in `queries.py`. Mutations still return
+    False/None on failure, so the user still sees a generic error: surfacing the Kraken code needs new
+    translated messages. The three pagination loops and the double check of the ready-by window (translated in
+    the service, last guard in the client) were left as they are.
 - Read-only API probe on a real IT account (2026-12-13):
   - `account.bills` returns every bill (`PeriodBasedDocumentType`, `billType: STATEMENT`, identifiers `KE-`/`KG-`).
     It includes `attachments` (PDF), totals in cents, transactions whose `BillCharge.consumption` carries

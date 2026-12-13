@@ -77,7 +77,7 @@ class TestFetchElectricityDaily:
         )
         with patch.object(api, "_execute_graphql", new=execute):
             await api.fetch_electricity_daily("prop-1", POD)
-            api._daily[POD] = (0.0, api._daily[POD][1])  # expire the cache
+            api._daily.expire(POD)
             days = await api.fetch_electricity_daily("prop-1", POD)
         assert execute.await_args_list[1].kwargs["variables"]["startOn"] is not None
         assert [d["bands"]["F2"] for d in days] == [1.0, 1.0, 2.0]

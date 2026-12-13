@@ -24,6 +24,7 @@ from custom_components.octopus_energy_it.bills import (
     parse_bill,
     process_bills,
 )
+from custom_components.octopus_energy_it.cache import TimedCache
 from custom_components.octopus_energy_it.event import OctopusNewBillEvent
 from custom_components.octopus_energy_it.octopus_energy_it import (
     OctopusEnergyIT,
@@ -325,22 +326,45 @@ class TestFetchBills:
         execute = AsyncMock(side_effect=[_page([GAS_OCT]), _page([GAS_NOV, GAS_OCT])])
         with patch.object(api, "_execute_graphql", new=execute):
             await api.fetch_bills(ACCOUNT)
-            api._bills[ACCOUNT] = (0.0, api._bills[ACCOUNT][1])
+            api._bills.expire(ACCOUNT)
             assert await api.fetch_bills(ACCOUNT) == [GAS_NOV, GAS_OCT]
 
     async def test_error_keeps_cached_bills_and_retries_sooner(self):
         api = _api()
         failure = {"errors": [{"message": "boom"}]}
-        execute = AsyncMock(side_effect=[_page([GAS_OCT]), failure])
+        execute = AsyncMock(side_effect=[_page([GAS_OCT]), failure, _page([GAS_NOV])])
+        now = [0.0]
+        api._bills = TimedCache(client_mod.BILLS_REFRESH, clock=lambda: now[0])
         with patch.object(api, "_execute_graphql", new=execute):
             await api.fetch_bills(ACCOUNT)
-            api._bills[ACCOUNT] = (0.0, api._bills[ACCOUNT][1])
+            now[0] += client_mod.BILLS_REFRESH
+            assert await api.fetch_bills(ACCOUNT) == [GAS_OCT]  # the failure
+            # Not asked again at the next polls...
+            now[0] += client_mod.READINGS_REFRESH - 1
             assert await api.fetch_bills(ACCOUNT) == [GAS_OCT]
-        fetched_at = api._bills[ACCOUNT][0]
-        now = datetime.now(UTC).timestamp()
-        assert now - fetched_at == pytest.approx(
-            client_mod.BILLS_REFRESH - client_mod.READINGS_REFRESH, abs=5
-        )
+            assert execute.await_count == 2
+            # ...but after 30 minutes, not after a whole BILLS_REFRESH.
+            now[0] += 1
+            assert await api.fetch_bills(ACCOUNT) == [GAS_NOV]
+        assert client_mod.READINGS_REFRESH < client_mod.BILLS_REFRESH
+
+    async def test_a_malformed_bill_does_not_lose_the_others(self):
+        """Kraken answers one bad bill with a null node and an error."""
+        api = _api()
+        page = _page([GAS_NOV, GAS_OCT])
+        page["data"]["account"]["bills"]["edges"].insert(1, {"node": None})
+        page["errors"] = [{"message": "boom", "path": ["account", "bills", 1]}]
+        with patch.object(api, "_execute_graphql", new=AsyncMock(return_value=page)):
+            assert await api.fetch_bills(ACCOUNT) == [GAS_NOV, GAS_OCT]
+        assert api.last_fetched("bills", ACCOUNT) is not None
+
+    async def test_no_answer_keeps_cached_bills(self):
+        api = _api()
+        execute = AsyncMock(side_effect=[_page([GAS_OCT]), None])
+        with patch.object(api, "_execute_graphql", new=execute):
+            await api.fetch_bills(ACCOUNT)
+            api._bills.expire(ACCOUNT)
+            assert await api.fetch_bills(ACCOUNT) == [GAS_OCT]
 
     async def test_error_without_cache_returns_none(self):
         api = _api()
