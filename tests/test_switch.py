@@ -1,90 +1,15 @@
 """Tests for switch.py — OctopusSwitch and BoostChargeSwitch."""
 
 from datetime import UTC, datetime
-import sys
-import types
 from unittest.mock import AsyncMock, MagicMock, patch
 
+from homeassistant.exceptions import HomeAssistantError
 import pytest
 
-# ---------------------------------------------------------------------------
-# HA stubs (same pattern as test_sensor.py — idempotent if already present)
-# ---------------------------------------------------------------------------
-
-
-def _ensure_ha_stubs():
-    def _stub(name):
-        if name not in sys.modules:
-            sys.modules[name] = types.ModuleType(name)
-        return sys.modules[name]
-
-    _stub("homeassistant")
-    _stub("homeassistant.components")
-    _stub("homeassistant.config_entries")
-    _stub("homeassistant.core")
-    _stub("homeassistant.helpers")
-    _stub("homeassistant.helpers.entity_platform")
-    _stub("homeassistant.helpers.device_registry")
-
-    switch_mod = _stub("homeassistant.components.switch")
-    if not hasattr(switch_mod, "SwitchEntity"):
-        switch_mod.SwitchEntity = type("SwitchEntity", (), {})
-
-    coord_mod = _stub("homeassistant.helpers.update_coordinator")
-    if not hasattr(coord_mod, "CoordinatorEntity"):
-
-        class CoordinatorEntity:
-            def __init__(self, coordinator):
-                self.coordinator = coordinator
-
-        coord_mod.CoordinatorEntity = CoordinatorEntity
-
-    device_mod = _stub("homeassistant.helpers.device_registry")
-    if not hasattr(device_mod, "DeviceInfo"):
-        device_mod.DeviceInfo = dict
-
-    config_mod = _stub("homeassistant.config_entries")
-    if not hasattr(config_mod, "ConfigEntry"):
-        config_mod.ConfigEntry = type("ConfigEntry", (), {})
-
-    core_mod = _stub("homeassistant.core")
-    if not hasattr(core_mod, "HomeAssistant"):
-        core_mod.HomeAssistant = type("HomeAssistant", (), {})
-    if not hasattr(core_mod, "callback"):
-        core_mod.callback = lambda f: f
-
-    ep_mod = _stub("homeassistant.helpers.entity_platform")
-    if not hasattr(ep_mod, "AddEntitiesCallback"):
-        ep_mod.AddEntitiesCallback = type("AddEntitiesCallback", (), {})
-
-    exc_mod = _stub("homeassistant.exceptions")
-    if not hasattr(exc_mod, "HomeAssistantError"):
-        exc_mod.HomeAssistantError = Exception
-
-    dt_mod = _stub("homeassistant.util.dt")
-    _stub("homeassistant.util")
-    if not hasattr(dt_mod, "utcnow"):
-        dt_mod.utcnow = lambda: datetime.now(tz=UTC)
-
-    # sensor stubs needed by entity.py indirectly (if already done, skip)
-    sensor_mod = _stub("homeassistant.components.sensor")
-    if not hasattr(sensor_mod, "SensorEntity"):
-        sensor_mod.SensorEntity = type("SensorEntity", (), {})
-    if not hasattr(sensor_mod, "SensorDeviceClass"):
-        sensor_mod.SensorDeviceClass = types.SimpleNamespace(
-            TIMESTAMP="timestamp", ENERGY="energy", MONETARY="monetary"
-        )
-    if not hasattr(sensor_mod, "SensorStateClass"):
-        sensor_mod.SensorStateClass = types.SimpleNamespace(
-            MEASUREMENT="measurement", TOTAL_INCREASING="total_increasing"
-        )
-
-
-_ensure_ha_stubs()
-
 from custom_components.octopus_energy_it.const import DOMAIN
-from custom_components.octopus_energy_it.entity import OctopusCoordinatorEntity
 from custom_components.octopus_energy_it.switch import BoostChargeSwitch, OctopusSwitch
+
+from .conftest import make_coordinator
 
 # ---------------------------------------------------------------------------
 # Helpers
@@ -97,70 +22,23 @@ DEVICE_ID_2 = "device-bbb-222"
 _UTC = UTC
 
 
-def _make_coordinator(account_data: dict) -> MagicMock:
-    coordinator = MagicMock()
-    coordinator.data = {ACCOUNT: account_data}
-    coordinator.last_update_success = True
-    return coordinator
+def _make_coordinator(account_data: dict):
+    return make_coordinator(account_data, account=ACCOUNT)
 
 
 def _make_octopus_switch(device: dict, coordinator=None, account=ACCOUNT):
-    """Construct an OctopusSwitch without HA plumbing."""
     if coordinator is None:
         coordinator = _make_coordinator({"devices": [device]})
-    api = MagicMock()
-    config_entry = MagicMock()
-    config_entry.data = {}
-
-    with patch.object(
-        OctopusCoordinatorEntity, "__init__", lambda self, acc, coord: None
-    ):
-        switch = OctopusSwitch.__new__(OctopusSwitch)
-        # Replicate OctopusSwitch.__init__ manually, skipping super().__init__
-        switch._account_number = account
-        switch.coordinator = coordinator
-        switch._attr_device_info = {}
-        switch._api = api
-        switch._device = device
-        switch._config_entry = config_entry
-        switch._device_id = device["id"]
-        switch._current_state = not device.get("status", {}).get("isSuspended", True)
-        switch._is_switching = False
-        switch._pending_state = None
-        switch._pending_until = None
-        switch._attr_unique_id = (
-            f"octopus_{account}_{device['id']}_ev_charge_smart_control"
-        )
-        switch._attr_extra_state_attributes = {}
-    return switch
+    return OctopusSwitch(MagicMock(), device, coordinator, account)
 
 
 def _make_boost_switch(
     device_id: str, device_name: str = "My Car", coordinator=None, account=ACCOUNT
 ):
-    """Construct a BoostChargeSwitch without HA plumbing."""
     if coordinator is None:
-        coordinator = MagicMock()
+        coordinator = make_coordinator(None, account=account)
         coordinator.data = {}
-        coordinator.last_update_success = True
-    client = MagicMock()
-
-    with patch.object(
-        OctopusCoordinatorEntity, "__init__", lambda self, acc, coord: None
-    ):
-        switch = BoostChargeSwitch.__new__(BoostChargeSwitch)
-        switch._account_number = account
-        switch.coordinator = coordinator
-        switch._attr_device_info = {}
-        switch._api = client
-        switch._device_id = device_id
-        switch._device_name = device_name
-        switch.account_number = account
-        switch._attr_unique_id = f"{DOMAIN}_{account}_{device_id}_boost_charge"
-        switch._is_switching = False
-        switch._pending_state = None
-        switch._pending_until = None
-    return switch
+    return BoostChargeSwitch(coordinator, MagicMock(), device_id, device_name, account)
 
 
 # ---------------------------------------------------------------------------
@@ -471,7 +349,7 @@ class TestOctopusSwitchTurnOnOff:
         switch._api.change_device_suspension = AsyncMock(return_value=False)
         with (
             patch(self._UTCNOW, return_value=self._FIXED_NOW),
-            pytest.raises(sys.modules["homeassistant.exceptions"].HomeAssistantError),
+            pytest.raises(HomeAssistantError),
         ):
             await switch.async_turn_on()
         assert switch._is_switching is False
@@ -483,7 +361,7 @@ class TestOctopusSwitchTurnOnOff:
         switch._api.change_device_suspension = AsyncMock(side_effect=Exception("boom"))
         with (
             patch(self._UTCNOW, return_value=self._FIXED_NOW),
-            pytest.raises(sys.modules["homeassistant.exceptions"].HomeAssistantError),
+            pytest.raises(HomeAssistantError),
         ):
             await switch.async_turn_on()
         assert switch._is_switching is False
@@ -505,7 +383,7 @@ class TestOctopusSwitchTurnOnOff:
         switch._api.change_device_suspension = AsyncMock(return_value=False)
         with (
             patch(self._UTCNOW, return_value=self._FIXED_NOW),
-            pytest.raises(sys.modules["homeassistant.exceptions"].HomeAssistantError),
+            pytest.raises(HomeAssistantError),
         ):
             await switch.async_turn_off()
         assert switch._is_switching is False
@@ -646,30 +524,26 @@ class TestBoostChargeSwitchTurnOnOff:
 
     @pytest.mark.asyncio
     async def test_turn_on_api_returns_none_clears_pending(self):
-        import sys
 
-        ha_exc = sys.modules["homeassistant.exceptions"]
         switch = self._make()
         switch._api.update_boost_charge = AsyncMock(return_value=None)
         with (
             patch(self._UTCNOW, return_value=self._FIXED_NOW),
-            pytest.raises(ha_exc.HomeAssistantError),
+            pytest.raises(HomeAssistantError),
         ):
             await switch.async_turn_on()
         assert switch._is_switching is False
 
     @pytest.mark.asyncio
     async def test_turn_on_api_exception_clears_pending(self):
-        import sys
 
-        ha_exc = sys.modules["homeassistant.exceptions"]
         switch = self._make()
         switch._api.update_boost_charge = AsyncMock(
             side_effect=RuntimeError("api down")
         )
         with (
             patch(self._UTCNOW, return_value=self._FIXED_NOW),
-            pytest.raises(ha_exc.HomeAssistantError),
+            pytest.raises(HomeAssistantError),
         ):
             await switch.async_turn_on()
         assert switch._is_switching is False

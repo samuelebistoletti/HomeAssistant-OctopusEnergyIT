@@ -675,8 +675,9 @@ def mutation_result(response: dict, field: str) -> dict | None:
 
 
 def _parse_day(value: str) -> datetime:
-    parsed = as_utc(parse_datetime(value)) if value else None
-    return parsed or datetime.min.replace(tzinfo=UTC)
+    """Return a day's start as an instant; a start that cannot be read sorts first."""
+    parsed = parse_datetime(value) if value else None
+    return as_utc(parsed) if parsed else datetime.min.replace(tzinfo=UTC)
 
 
 class OctopusEnergyITError(Exception):

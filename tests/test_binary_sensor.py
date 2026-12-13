@@ -1,116 +1,13 @@
 """Tests for binary_sensor.py — IntelligentDispatchingBinarySensor."""
 
 from datetime import UTC, datetime, timedelta
-import sys
-import types
 from unittest.mock import MagicMock, patch
-
-# ---------------------------------------------------------------------------
-# HA stubs (idempotent — safe to run alongside other test modules)
-# ---------------------------------------------------------------------------
-
-
-def _ensure_ha_stubs():
-    def _stub(name):
-        if name not in sys.modules:
-            sys.modules[name] = types.ModuleType(name)
-        return sys.modules[name]
-
-    _stub("homeassistant")
-    _stub("homeassistant.components")
-    _stub("homeassistant.config_entries")
-    _stub("homeassistant.helpers")
-    _stub("homeassistant.helpers.entity_platform")
-    _stub("homeassistant.helpers.device_registry")
-    _stub("homeassistant.util")
-
-    binary_mod = _stub("homeassistant.components.binary_sensor")
-    if not hasattr(binary_mod, "BinarySensorEntity"):
-        binary_mod.BinarySensorEntity = type("BinarySensorEntity", (), {})
-
-    coord_mod = _stub("homeassistant.helpers.update_coordinator")
-    if not hasattr(coord_mod, "CoordinatorEntity"):
-
-        class CoordinatorEntity:
-            def __init__(self, coordinator):
-                self.coordinator = coordinator
-
-            async def async_update(self):
-                pass
-
-        coord_mod.CoordinatorEntity = CoordinatorEntity
-
-    device_mod = _stub("homeassistant.helpers.device_registry")
-    if not hasattr(device_mod, "DeviceInfo"):
-        device_mod.DeviceInfo = dict
-
-    config_mod = _stub("homeassistant.config_entries")
-    if not hasattr(config_mod, "ConfigEntry"):
-        config_mod.ConfigEntry = type("ConfigEntry", (), {})
-
-    core_mod = _stub("homeassistant.core")
-    if not hasattr(core_mod, "HomeAssistant"):
-        core_mod.HomeAssistant = type("HomeAssistant", (), {})
-    if not hasattr(core_mod, "callback"):
-        core_mod.callback = lambda f: f
-
-    ep_mod = _stub("homeassistant.helpers.entity_platform")
-    if not hasattr(ep_mod, "AddEntitiesCallback"):
-        ep_mod.AddEntitiesCallback = type("AddEntitiesCallback", (), {})
-
-    exc_mod = _stub("homeassistant.exceptions")
-    if not hasattr(exc_mod, "HomeAssistantError"):
-        exc_mod.HomeAssistantError = Exception
-
-    dt_mod = _stub("homeassistant.util.dt")
-    if not hasattr(dt_mod, "utcnow"):
-        dt_mod.utcnow = lambda: datetime.now(tz=UTC)
-    if not hasattr(dt_mod, "parse_datetime"):
-
-        def _parse_dt(s):
-            if not s:
-                return None
-            try:
-                return datetime.fromisoformat(s)
-            except (ValueError, TypeError):
-                return None
-
-        dt_mod.parse_datetime = _parse_dt
-    if not hasattr(dt_mod, "as_utc"):
-
-        def _as_utc(dt_obj):
-            if dt_obj is None:
-                return None
-            if dt_obj.tzinfo is None:
-                return dt_obj.replace(tzinfo=UTC)
-            return dt_obj.astimezone(UTC)
-
-        dt_mod.as_utc = _as_utc
-
-    # sensor stubs needed by entity.py / sensor.py imports
-    sensor_mod = _stub("homeassistant.components.sensor")
-    if not hasattr(sensor_mod, "SensorEntity"):
-        sensor_mod.SensorEntity = type("SensorEntity", (), {})
-    if not hasattr(sensor_mod, "SensorDeviceClass"):
-        sensor_mod.SensorDeviceClass = types.SimpleNamespace(
-            TIMESTAMP="timestamp", ENERGY="energy", MONETARY="monetary"
-        )
-    if not hasattr(sensor_mod, "SensorStateClass"):
-        sensor_mod.SensorStateClass = types.SimpleNamespace(
-            MEASUREMENT="measurement", TOTAL_INCREASING="total_increasing"
-        )
-
-    switch_mod = _stub("homeassistant.components.switch")
-    if not hasattr(switch_mod, "SwitchEntity"):
-        switch_mod.SwitchEntity = type("SwitchEntity", (), {})
-
-
-_ensure_ha_stubs()
 
 from custom_components.octopus_energy_it.binary_sensor import (
     OctopusIntelligentDispatchingBinarySensor,
 )
-from custom_components.octopus_energy_it.entity import OctopusCoordinatorEntity
+
+from .conftest import make_coordinator
 
 # ---------------------------------------------------------------------------
 # Helpers
@@ -127,32 +24,15 @@ def _iso(dt: datetime) -> str:
     return dt.isoformat()
 
 
-def _make_coordinator(planned_dispatches: list) -> MagicMock:
-    coordinator = MagicMock()
-    coordinator.data = {
-        ACCOUNT: {
-            "devices": [{"id": "dev-001"}],
-            "planned_dispatches": planned_dispatches,
-        }
-    }
-    coordinator.last_update_success = True
-    return coordinator
+def _make_coordinator(planned_dispatches: list):
+    return make_coordinator(
+        {"devices": [{"id": "dev-001"}], "planned_dispatches": planned_dispatches},
+        account=ACCOUNT,
+    )
 
 
 def _make_sensor(coordinator) -> OctopusIntelligentDispatchingBinarySensor:
-    """Build the binary sensor, bypassing super().__init__."""
-    with patch.object(
-        OctopusCoordinatorEntity, "__init__", lambda self, acc, coord: None
-    ):
-        sensor = OctopusIntelligentDispatchingBinarySensor.__new__(
-            OctopusIntelligentDispatchingBinarySensor
-        )
-        sensor._account_number = ACCOUNT
-        sensor.coordinator = coordinator
-        sensor._attr_device_info = {}
-        sensor._attr_unique_id = f"octopus_{ACCOUNT}_intelligent_dispatching"
-        sensor._attributes = {}
-    return sensor
+    return OctopusIntelligentDispatchingBinarySensor(ACCOUNT, coordinator)
 
 
 def _sensor_with_dispatches(
@@ -256,9 +136,7 @@ class TestIntelligentDispatchingBinarySensorIsOn:
         coordinator.data = {ACCOUNT: {"devices": [{"id": "dev-001"}]}}
         coordinator.last_update_success = True
         sensor = _make_sensor(coordinator)
-        dt_mod = sys.modules["homeassistant.util.dt"]
-        with patch.object(dt_mod, "utcnow", return_value=_NOW):
-            assert sensor.is_on is False
+        assert sensor.is_on is False
 
     def test_no_coordinator_data_is_on_false(self):
         coordinator = MagicMock()

@@ -1841,9 +1841,9 @@ class OctopusEvPlannedDispatchesSensor(OctopusCoordinatorEntity, SensorEntity):
             try:
                 raw_start = d.get("start", "")
                 raw_end = d.get("end", "")
-                ds = as_utc(_parse_dt(raw_start)) if raw_start else None
-                de = as_utc(_parse_dt(raw_end)) if raw_end else None
-                is_active = bool(ds and de and ds <= now <= de)
+                ds = _parse_dt(raw_start) if raw_start else None
+                de = _parse_dt(raw_end) if raw_end else None
+                is_active = bool(ds and de and as_utc(ds) <= now <= as_utc(de))
             except (TypeError, ValueError, AttributeError):
                 is_active = False
             slots.append(

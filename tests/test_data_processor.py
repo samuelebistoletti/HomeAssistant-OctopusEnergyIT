@@ -13,7 +13,6 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
-# conftest._install_stubs() already ran; HA stubs are in sys.modules.
 from custom_components.octopus_energy_it.data_processor import (
     _select_current_product,
     build_electricity_reading,

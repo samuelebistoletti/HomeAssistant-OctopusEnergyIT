@@ -20,6 +20,8 @@ from custom_components.octopus_energy_it.tariff_comparison import (
     period_cost,
 )
 
+from .conftest import make_coordinator
+
 ROME = ZoneInfo("Europe/Rome")
 ACCOUNT = "A-1B2C3D4E"
 
@@ -133,10 +135,7 @@ class TestCompare:
 
 
 def _coordinator(account_data):
-    coordinator = MagicMock()
-    coordinator.data = {ACCOUNT: account_data}
-    coordinator.last_update_success = True
-    return coordinator
+    return make_coordinator(account_data, account=ACCOUNT)
 
 
 class TestOfferComparisonSensor:

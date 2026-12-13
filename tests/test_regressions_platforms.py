@@ -22,16 +22,14 @@ from custom_components.octopus_energy_it.octopus_energy_it import OctopusEnergyI
 from custom_components.octopus_energy_it.select import OctopusDeviceTargetTimeSelect
 from custom_components.octopus_energy_it.switch import OctopusSwitch
 
+from .conftest import make_coordinator
+
 ACCOUNT = "A-1B2C3D4E"
 DEVICE_ID = "00000000-0000-0000-0000-000000000001"
 
 
 def _coordinator(account_data: dict) -> MagicMock:
-    coordinator = MagicMock()
-    coordinator.data = {ACCOUNT: account_data}
-    coordinator.last_update_success = True
-    coordinator.async_request_refresh = AsyncMock()
-    return coordinator
+    return make_coordinator(account_data, account=ACCOUNT)
 
 
 def _recorded_attributes(entity) -> dict:

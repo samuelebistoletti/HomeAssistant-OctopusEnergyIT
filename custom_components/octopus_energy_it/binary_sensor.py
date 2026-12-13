@@ -99,11 +99,11 @@ class OctopusIntelligentDispatchingBinarySensor(
                 end_str = dispatch.get("end")
                 if not start_str or not end_str:
                     continue
-                start = as_utc(parse_datetime(start_str))
-                end = as_utc(parse_datetime(end_str))
+                start = parse_datetime(start_str)
+                end = parse_datetime(end_str)
                 if not start or not end:
                     continue
-                if start <= now <= end:
+                if as_utc(start) <= now <= as_utc(end):
                     return True
             except (ValueError, TypeError) as e:
                 _LOGGER.warning(

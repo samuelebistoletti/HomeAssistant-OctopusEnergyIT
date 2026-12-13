@@ -547,7 +547,7 @@ async def process_api_data(  # noqa: C901 - sequential extraction steps
 
         valid_to = current_electricity_product.get("validTo")
         if valid_to:
-            end_date = as_utc(parse_datetime(valid_to))
+            end_date = _parse_utc(valid_to)
             if end_date is not None:
                 days_diff = (end_date - utcnow()).days
                 result_data[account_number][
@@ -601,7 +601,7 @@ async def process_api_data(  # noqa: C901 - sequential extraction steps
         gas_contract_end = current_gas_product.get("validTo")
 
         if gas_contract_end:
-            end_date = as_utc(parse_datetime(gas_contract_end))
+            end_date = _parse_utc(gas_contract_end)
             if end_date is not None:
                 gas_contract_days_until_expiry = max(0, (end_date - utcnow()).days)
 

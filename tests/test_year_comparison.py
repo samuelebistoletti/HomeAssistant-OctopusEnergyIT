@@ -18,6 +18,8 @@ from custom_components.octopus_energy_it.bills import (
 from custom_components.octopus_energy_it.sensor import OctopusBilledPeriodSensor
 from custom_components.octopus_energy_it.statistics import StatisticsImporter
 
+from .conftest import make_coordinator
+
 TODAY = date(2026, 12, 13)
 ACCOUNT = "A-1B2C3D4E"
 
@@ -85,10 +87,9 @@ class TestPeriodComparison:
 
 
 def _coordinator(monthly):
-    coordinator = MagicMock()
-    coordinator.data = {ACCOUNT: {"bills": {"electricity": {"monthly": monthly}}}}
-    coordinator.last_update_success = True
-    return coordinator
+    return make_coordinator(
+        {"bills": {"electricity": {"monthly": monthly}}}, account=ACCOUNT
+    )
 
 
 class TestBilledPeriodSensor:

@@ -1,132 +1,8 @@
 """Tests for sensor.py — dispatch window logic and meter reading sensors."""
 
 from datetime import UTC, datetime
+from unittest.mock import MagicMock
 
-# ---------------------------------------------------------------------------
-# Minimal stubs so sensor.py can be imported without homeassistant installed
-# ---------------------------------------------------------------------------
-import sys
-import types
-from unittest.mock import MagicMock, patch
-
-
-def _make_ha_stubs():
-    """Insert lightweight HA stubs into sys.modules."""
-
-    def _stub_module(*parts):
-        mod = types.ModuleType(".".join(parts))
-        sys.modules[".".join(parts)] = mod
-        return mod
-
-    # Top-level homeassistant package
-    ha = types.ModuleType("homeassistant")
-    sys.modules.setdefault("homeassistant", ha)
-
-    for sub in [
-        "homeassistant.components",
-        "homeassistant.components.sensor",
-        "homeassistant.config_entries",
-        "homeassistant.core",
-        "homeassistant.helpers",
-        "homeassistant.helpers.entity_platform",
-        "homeassistant.helpers.update_coordinator",
-        "homeassistant.helpers.device_registry",
-        "homeassistant.util",
-        "homeassistant.util.dt",
-        "homeassistant.exceptions",
-    ]:
-        if sub not in sys.modules:
-            sys.modules[sub] = types.ModuleType(sub)
-
-    # SensorEntity / SensorDeviceClass / SensorStateClass stubs
-    sensor_mod = sys.modules["homeassistant.components.sensor"]
-    if not hasattr(sensor_mod, "SensorEntity"):
-        sensor_mod.SensorEntity = type("SensorEntity", (), {})
-    if not hasattr(sensor_mod, "SensorDeviceClass"):
-        sensor_mod.SensorDeviceClass = types.SimpleNamespace(
-            TIMESTAMP="timestamp",
-            ENERGY="energy",
-            MONETARY="monetary",
-            POWER="power",
-            GAS="gas",
-        )
-    if not hasattr(sensor_mod, "SensorStateClass"):
-        sensor_mod.SensorStateClass = types.SimpleNamespace(
-            MEASUREMENT="measurement", TOTAL_INCREASING="total_increasing"
-        )
-
-    # CoordinatorEntity stub
-    coord_mod = sys.modules["homeassistant.helpers.update_coordinator"]
-    if not hasattr(coord_mod, "CoordinatorEntity"):
-
-        class CoordinatorEntity:
-            def __init__(self, coordinator):
-                self.coordinator = coordinator
-
-            async def async_update(self):
-                pass
-
-        coord_mod.CoordinatorEntity = CoordinatorEntity
-
-    # DeviceInfo stub
-    device_mod = sys.modules["homeassistant.helpers.device_registry"]
-    if not hasattr(device_mod, "DeviceInfo"):
-        device_mod.DeviceInfo = dict
-
-    # ConfigEntry stub
-    config_mod = sys.modules["homeassistant.config_entries"]
-    if not hasattr(config_mod, "ConfigEntry"):
-        config_mod.ConfigEntry = type("ConfigEntry", (), {})
-
-    # HomeAssistant / callback stubs
-    core_mod = sys.modules["homeassistant.core"]
-    if not hasattr(core_mod, "HomeAssistant"):
-        core_mod.HomeAssistant = type("HomeAssistant", (), {})
-    if not hasattr(core_mod, "callback"):
-        core_mod.callback = lambda f: f
-
-    # AddEntitiesCallback stub
-    ep_mod = sys.modules["homeassistant.helpers.entity_platform"]
-    if not hasattr(ep_mod, "AddEntitiesCallback"):
-        ep_mod.AddEntitiesCallback = type("AddEntitiesCallback", (), {})
-
-    # HomeAssistantError stub
-    exc_mod = sys.modules["homeassistant.exceptions"]
-    if not hasattr(exc_mod, "HomeAssistantError"):
-        exc_mod.HomeAssistantError = Exception
-
-    # homeassistant.util.dt stubs — utcnow, parse_datetime, as_utc
-    dt_mod = sys.modules["homeassistant.util.dt"]
-    if not hasattr(dt_mod, "utcnow"):
-        dt_mod.utcnow = lambda: datetime.now(tz=UTC)
-    if not hasattr(dt_mod, "parse_datetime"):
-        from datetime import datetime as _dt
-
-        def _parse_dt(s):
-            if not s:
-                return None
-            try:
-                return _dt.fromisoformat(s)
-            except (ValueError, TypeError):
-                return None
-
-        dt_mod.parse_datetime = _parse_dt
-    if not hasattr(dt_mod, "as_utc"):
-
-        def _as_utc(dt_obj):
-            if dt_obj is None:
-                return None
-            if dt_obj.tzinfo is None:
-                return dt_obj.replace(tzinfo=UTC)
-            return dt_obj.astimezone(UTC)
-
-        dt_mod.as_utc = _as_utc
-
-
-_make_ha_stubs()
-
-# Now we can import from the integration
-from custom_components.octopus_energy_it.entity import OctopusCoordinatorEntity
 from custom_components.octopus_energy_it.sensor import (
     OctopusElectricityLastDailyReadingSensor,
     OctopusElectricityLastReadingSensor,
@@ -135,6 +11,8 @@ from custom_components.octopus_energy_it.sensor import (
     OctopusEvNextDispatchStartSensor,
     _effective_dispatch_window,
 )
+
+from .conftest import make_coordinator
 
 # ---------------------------------------------------------------------------
 # Helpers
@@ -152,30 +30,12 @@ _T_1801 = datetime(2024, 1, 15, 18, 1, 0, tzinfo=_UTC)
 _T_1900 = datetime(2024, 1, 15, 19, 0, 0, tzinfo=_UTC)
 
 
-def _make_coordinator(account_data: dict) -> MagicMock:
-    coordinator = MagicMock()
-    coordinator.data = {ACCOUNT: account_data}
-    coordinator.last_update_success = True
-    return coordinator
+def _make_coordinator(account_data: dict):
+    return make_coordinator(account_data, account=ACCOUNT)
 
 
 def _make_sensor(cls, coordinator):
-    """Instantiate a sensor entity, patching CoordinatorEntity.__init__."""
-    with patch.object(
-        OctopusCoordinatorEntity, "__init__", lambda self, acc, coord: None
-    ):
-        sensor = cls.__new__(cls)
-        sensor._account_number = ACCOUNT
-        sensor.coordinator = coordinator
-        # Call the sensor's own __init__ directly but skip super().__init__
-        sensor._attr_unique_id = None
-        sensor._attr_device_info = {}
-    return sensor
-
-
-# ---------------------------------------------------------------------------
-# _effective_dispatch_window
-# ---------------------------------------------------------------------------
+    return cls(ACCOUNT, coordinator)
 
 
 class TestEffectiveDispatchWindow:

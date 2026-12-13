@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from datetime import UTC, datetime
-from unittest.mock import AsyncMock, MagicMock, patch
+from unittest.mock import AsyncMock, patch
 
 from custom_components.octopus_energy_it.octopus_energy_it import OctopusEnergyIT
 from custom_components.octopus_energy_it.sensor import (
@@ -12,6 +12,8 @@ from custom_components.octopus_energy_it.sensor import (
     _build_sensors_for_account,
     _last_updated_kinds,
 )
+
+from .conftest import make_coordinator
 
 ACCOUNT = "A-1B2C3D4E"
 POD = "IT001E00000000"
@@ -82,10 +84,7 @@ class TestLastFetched:
 
 
 def _coordinator(account_data):
-    coordinator = MagicMock()
-    coordinator.data = {ACCOUNT: account_data}
-    coordinator.last_update_success = True
-    return coordinator
+    return make_coordinator(account_data, account=ACCOUNT)
 
 
 class TestLastUpdatedSensors:

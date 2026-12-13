@@ -8,108 +8,11 @@ the no-tariff repair issue.
 from __future__ import annotations
 
 import json
-import sys
-import types
 from unittest.mock import AsyncMock, MagicMock
 
 import aiohttp
 import pytest
 
-# ---------------------------------------------------------------------------
-# Bootstrap: stub out the homeassistant package tree so that the integration
-# module can be imported in a plain pytest environment (no HA installed).
-# ---------------------------------------------------------------------------
-
-
-def _make_ha_stubs():
-    """Inject minimal homeassistant stub modules into sys.modules.
-
-    Also stubs third-party deps (jwt) that are imported by the integration
-    sub-module but are not required for the functions under test.
-    """
-    from datetime import UTC, datetime as _datetime
-
-    # ---- homeassistant package ----
-    ha = types.ModuleType("homeassistant")
-
-    ha_config_entries = types.ModuleType("homeassistant.config_entries")
-    ha_config_entries.ConfigEntry = object
-
-    ha_const = types.ModuleType("homeassistant.const")
-    ha_const.Platform = MagicMock()
-
-    ha_core = types.ModuleType("homeassistant.core")
-    ha_core.HomeAssistant = object
-    ha_core.ServiceCall = object
-    ha_core.callback = lambda f: f  # decorator passthrough
-
-    ha_exceptions = types.ModuleType("homeassistant.exceptions")
-
-    class _ConfigEntryNotReady(Exception):
-        pass
-
-    ha_exceptions.ConfigEntryNotReady = _ConfigEntryNotReady
-    ha_exceptions.ServiceValidationError = Exception
-
-    ha_helpers = types.ModuleType("homeassistant.helpers")
-    ha_helpers_aiohttp = types.ModuleType("homeassistant.helpers.aiohttp_client")
-    ha_helpers_aiohttp.async_get_clientsession = MagicMock()
-    ha_helpers_update = types.ModuleType("homeassistant.helpers.update_coordinator")
-
-    class _UpdateFailed(Exception):
-        pass
-
-    ha_helpers_update.DataUpdateCoordinator = object
-    ha_helpers_update.UpdateFailed = _UpdateFailed
-
-    ha_util = types.ModuleType("homeassistant.util")
-    ha_util_dt = types.ModuleType("homeassistant.util.dt")
-
-    def _as_utc(dt):
-        if dt is None:
-            return dt
-        if dt.tzinfo is None:
-            return dt.replace(tzinfo=UTC)
-        return dt.astimezone(UTC)
-
-    def _parse_datetime(s):
-        if s is None:
-            return None
-        return _datetime.fromisoformat(s)
-
-    def _utcnow():
-        return _datetime.now(UTC)
-
-    ha_util_dt.as_utc = _as_utc
-    ha_util_dt.parse_datetime = _parse_datetime
-    ha_util_dt.utcnow = _utcnow
-
-    # ---- third-party stubs ----
-    jwt_stub = types.ModuleType("jwt")
-    jwt_stub.decode = MagicMock(return_value={})
-
-    for name, mod in [
-        ("homeassistant", ha),
-        ("homeassistant.config_entries", ha_config_entries),
-        ("homeassistant.const", ha_const),
-        ("homeassistant.core", ha_core),
-        ("homeassistant.exceptions", ha_exceptions),
-        ("homeassistant.helpers", ha_helpers),
-        ("homeassistant.helpers.aiohttp_client", ha_helpers_aiohttp),
-        ("homeassistant.helpers.update_coordinator", ha_helpers_update),
-        ("homeassistant.util", ha_util),
-        ("homeassistant.util.dt", ha_util_dt),
-        ("jwt", jwt_stub),
-    ]:
-        sys.modules.setdefault(name, mod)
-
-    # Expose UpdateFailed at package level for convenience
-    return _UpdateFailed
-
-
-_UpdateFailed = _make_ha_stubs()
-
-# Now import the integration module (and its public helpers)
 import custom_components.octopus_energy_it.coordinator as coord_mod
 from custom_components.octopus_energy_it.data_processor import process_api_data
 import custom_components.octopus_energy_it.tariff_scraper as tariff_mod

@@ -37,6 +37,7 @@
 - Setup, reauthentication and reconfiguration now say "cannot connect" when the account request fails, instead of "no accounts found".
 - A charging session that ended in the same hour as the previous one was left out of the smart/boost charging statistics.
 - The next planned dispatch is now the earliest one also when Kraken answers with different UTC offsets.
+- A timestamp Octopus sends in a form Home Assistant cannot read no longer breaks the update: an unreadable contract end left the whole account without data, an unreadable day lost the daily consumption history, and an unreadable dispatch time made the intelligent dispatching sensor fail.
 
 ### Changed
 - The EV charging status sensor no longer has the `last_synced_at` attribute. It changed at every update (every 30 seconds) and made the recorder store a new attribute set each time, about 3 MB a day; the **Account data updated** diagnostic sensor gives the same information. Update any template that read it.

@@ -53,8 +53,10 @@ personal data, credentials, account numbers or machine paths. "Now" is rewritten
     why a feature never works deserves a check against the live page.
   - This machine has no Python environment: run the tests and the linter through `uv` (commands in
     `docs/dev/PLAN.md`).
-- Next step: session 1 of `docs/dev/PLAN.md` (the refactor), then the security audit, the open bugs, and the 1.4.0
-  release with everything under `[Unreleased]`.
+- Session 1 of `docs/dev/PLAN.md` (the refactor) is in progress: its "Progress" list says which steps are done.
+  After it come the security audit, the open bugs and the 1.4.0 release with everything under `[Unreleased]`.
+  - Step 1 (#61): `tests/conftest.py` is the only stub seam and its `dt` stubs raise like Home Assistant. That
+    exposed three paths that passed an unparseable timestamp to `as_utc` (fixed, `tests/test_regressions_datetimes.py`).
 - Read-only API probe on a real IT account (2026-12-13):
   - `account.bills` returns every bill (`PeriodBasedDocumentType`, `billType: STATEMENT`, identifiers `KE-`/`KG-`).
     It includes `attachments` (PDF), totals in cents, transactions whose `BillCharge.consumption` carries

@@ -41,10 +41,10 @@ uv run --with aiohttp scripts/dev-bootstrap  # first start: dev user + ha-mcp to
 
 - One shared coordinator and API client per entry, from `entry.runtime_data` (`OctopusEnergyITRuntimeData`). Never create per-platform coordinators or GraphQL clients, and never call `_get_graphql_client()` from platform code. `hass.data[DOMAIN]` only holds state shared by all entries (the public-tariffs coordinator).
 - Tokens live in memory only. Never log credentials; token logging is masked to the first 8 characters.
-- Datetimes: use HA `as_utc(parse_datetime(...))`, not `datetime.fromisoformat` or string comparison.
+- Datetimes: use HA `parse_datetime` then `as_utc`, not `datetime.fromisoformat` or string comparison. `parse_datetime` returns `None` for a string it cannot read and `as_utc(None)` raises: check the result before `as_utc`.
 - Parallel per-device API calls use `asyncio.gather(..., return_exceptions=True)` and log per-device failures as warnings.
 - All user-facing strings, including exception messages, go through translation keys in `strings.json` and both translation files. Code, comments and docstrings are in English.
-- Tests: in test modules use `sys.modules.setdefault(...)`, never direct assignment, so the conftest stubs are not overwritten. Add or update tests for any logic change.
+- Tests: `tests/conftest.py` is the only place that stubs Home Assistant; test modules never touch `sys.modules`. Its `dt` stubs raise where Home Assistant raises (`as_utc(None)`, `parse_datetime(None)`). Build entities with their real constructor on `make_coordinator(...)`. Add or update tests for any logic change.
 - Changing an entity `unique_id` is a breaking change: document it in `CHANGELOG.md` with orphan-entity cleanup steps. No backwards-compatibility migrations.
 - Changing a sensor's `state_class` or unit (for example `total` to `measurement`, or a custom unit to one HA cannot convert) makes HA raise one statistics repair per change per entity (`units_changed`, `mean_type_changed`; the latter is fixed only by deleting the old statistics). List every such repair in `CHANGELOG.md` with the fix.
 - Debug flags in `const.py` (`DEBUG_ENABLED`, `LOG_API_RESPONSES`, `LOG_TOKEN_RESPONSES`) must be `False` in any commit.

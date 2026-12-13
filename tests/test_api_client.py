@@ -6,51 +6,11 @@ a Home Assistant installation.
 """
 
 from datetime import UTC, datetime
-import sys
-import types
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
-# ---------------------------------------------------------------------------
-# Stub out homeassistant before importing the module under test
-# ---------------------------------------------------------------------------
-
-# homeassistant.exceptions stub
-_ha_exceptions = types.ModuleType("homeassistant.exceptions")
-
-
-class ConfigEntryNotReady(Exception):
-    pass
-
-
-_ha_exceptions.ConfigEntryNotReady = ConfigEntryNotReady
-
-_ha = types.ModuleType("homeassistant")
-sys.modules.setdefault("homeassistant", _ha)
-sys.modules.setdefault("homeassistant.exceptions", _ha_exceptions)
-
-# Import the module under test using importlib to handle the relative imports
-import importlib
-import importlib.util
-import os
-
-_MODULE_PATH = os.path.join(
-    os.path.dirname(__file__),
-    "..",
-    "custom_components",
-    "octopus_energy_it",
-    "octopus_energy_it.py",
-)
-
-_spec = importlib.util.spec_from_file_location(
-    "custom_components.octopus_energy_it.octopus_energy_it",
-    _MODULE_PATH,
-)
-_mod = importlib.util.module_from_spec(_spec)
-# Patch the relative imports that the module will resolve at load time
-_mod.__package__ = "custom_components.octopus_energy_it"
-_spec.loader.exec_module(_mod)
+from custom_components.octopus_energy_it import octopus_energy_it as _mod
 
 OctopusEnergyIT = _mod.OctopusEnergyIT
 TokenManager = _mod.TokenManager
