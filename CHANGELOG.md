@@ -14,6 +14,7 @@
 - The integration now depends on Home Assistant's `http` component (always loaded) to serve the bill PDF link.
 
 ### Fixed
+- Failed SmartFlex mutations are always reported as failures (#39). Kraken answers a failed mutation with `data: {<field>: null}`, usually with `errors`. When the field came back null without `errors`, setting the charging target and time reported success, and smart-control suspend/resume and boost charge raised an exception instead of a clean failure. Every mutation (device preferences, smart control, boost charge, gas self-reading, token login and refresh) now treats `errors`, a null `data` or a null mutation field as a failure.
 - The "smart device needs to be reconnected" repair no longer stays open on devices that work (#37). It was raised whenever Kraken reported `reAuthenticationState.isEligible`, which only says that the device *supports* re-authentication. The repair now follows the device state: it is raised when authentication failed, when the connection has been lost for over an hour (a short loss often fixes itself), or when the device was unlinked (`PENDING_RETIREMENT`, `RETIRED`). The text says whether to reconnect the device in the Octopus app or to remove it and add it again. A repair opened by mistake closes at the next update.
 
 ## [1.4.0b1] - 2026-11-27

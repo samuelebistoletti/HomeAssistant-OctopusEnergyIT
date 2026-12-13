@@ -980,6 +980,16 @@ class OctopusEnergyIT:
         return response
 
     @staticmethod
+    def _mutation_result(response: dict, field: str) -> dict | None:
+        """Return the mutation *field* of a GraphQL answer, or None if it is missing.
+
+        Kraken answers a failed mutation with ``data: {field: null}`` plus
+        ``errors`` (or with ``data: null``): a null field is never a success.
+        """
+        result = (response.get("data") or {}).get(field)
+        return result if isinstance(result, dict) else None
+
+    @staticmethod
     def _mask_token_response(response: dict) -> dict:
         """Return a deep copy of *response* with the token value masked for logging."""
         safe = copy.deepcopy(response)
@@ -1061,8 +1071,9 @@ class OctopusEnergyIT:
             await asyncio.sleep(delay)
             return False, False, next_delay
 
-        if "data" in response and "obtainKrakenToken" in response["data"]:
-            if self._store_token_data(response["data"]["obtainKrakenToken"]):
+        token_data = self._mutation_result(response, "obtainKrakenToken")
+        if token_data is not None:
+            if self._store_token_data(token_data):
                 return True, False, next_delay
             _LOGGER.error(
                 "No token in response despite success (attempt %s of %s)",
@@ -1769,7 +1780,13 @@ class OctopusEnergyIT:
             )
             return None
 
-        return response.get("data", {}).get("updateDeviceSmartControl", {}).get("id")
+        result = self._mutation_result(response, "updateDeviceSmartControl")
+        if result is None:
+            _LOGGER.error(
+                "No result from updateDeviceSmartControl for device %s", device_id
+            )
+            return None
+        return result.get("id")
 
     async def set_device_preferences(
         self,
@@ -1852,6 +1869,12 @@ class OctopusEnergyIT:
                 "API error setting device preferences: %s (code: %s)",
                 error_message,
                 error_code,
+            )
+            return False
+
+        if self._mutation_result(response, "setDevicePreferences") is None:
+            _LOGGER.error(
+                "No result from setDevicePreferences for device %s", device_id
             )
             return False
 
@@ -1981,7 +2004,7 @@ class OctopusEnergyIT:
             )
             return None
 
-        result = response.get("data", {}).get("updateBoostCharge")
+        result = self._mutation_result(response, "updateBoostCharge")
         if result is None:
             _LOGGER.error("No result from updateBoostCharge for device %s", device_id)
             return None
@@ -2434,7 +2457,7 @@ class OctopusEnergyIT:
                 (first.get("extensions") or {}).get("errorCode"),
                 first.get("message") or "Gas reading rejected",
             )
-        result = (response.get("data") or {}).get("submitGasSelfReading") or {}
+        result = self._mutation_result(response, "submitGasSelfReading") or {}
         if not result.get("submitted"):
             raise OctopusEnergyITRequestError(None, "Gas reading not accepted")
 

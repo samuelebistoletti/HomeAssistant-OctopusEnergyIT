@@ -1487,3 +1487,103 @@ class TestFetchFlexPlannedDispatches:
             result = await api.fetch_flex_planned_dispatches(DEVICE_ID)
 
         assert result is None
+
+
+# ---------------------------------------------------------------------------
+# Failed mutations: data {field: null} with errors, or a null field (#39)
+# ---------------------------------------------------------------------------
+
+
+def _null_field_response(field: str, with_errors: bool = True) -> dict:
+    """Build the failed-mutation shape Kraken uses since 2026-09-28."""
+    response: dict = {"data": {field: None}}
+    if with_errors:
+        response["errors"] = _error_response("KT-CT-0000", "Mutation failed")["errors"]
+    return response
+
+
+class TestFailedMutationShape:
+    @pytest.mark.parametrize("with_errors", [True, False])
+    async def test_set_device_preferences(self, with_errors):
+        api = _make_api()
+        response = _null_field_response("setDevicePreferences", with_errors)
+        with (
+            patch.object(api, "ensure_token", new=AsyncMock(return_value=True)),
+            patch.object(api, "_execute_graphql", new=AsyncMock(return_value=response)),
+        ):
+            assert await api.set_device_preferences(DEVICE_ID, 80, "07:00") is False
+
+    @pytest.mark.parametrize("with_errors", [True, False])
+    async def test_change_device_suspension(self, with_errors):
+        api = _make_api()
+        response = _null_field_response("updateDeviceSmartControl", with_errors)
+        with patch.object(
+            api, "_execute_graphql", new=AsyncMock(return_value=response)
+        ):
+            assert await api.change_device_suspension(DEVICE_ID, "SUSPEND") is None
+
+    @pytest.mark.parametrize("with_errors", [True, False])
+    async def test_update_boost_charge(self, with_errors):
+        api = _make_api()
+        response = _null_field_response("updateBoostCharge", with_errors)
+        with patch.object(
+            api, "_execute_graphql", new=AsyncMock(return_value=response)
+        ):
+            assert await api.update_boost_charge(DEVICE_ID, "BOOST") is None
+
+    @pytest.mark.parametrize("with_errors", [True, False])
+    async def test_submit_gas_self_reading(self, with_errors):
+        api = _make_api()
+        api._token_manager.set_token(_VALID_TOKEN, expiry=_FUTURE_EXP)
+        response = _null_field_response("submitGasSelfReading", with_errors)
+        with (
+            patch.object(api, "_execute_graphql", new=AsyncMock(return_value=response)),
+            pytest.raises(_mod.OctopusEnergyITRequestError),
+        ):
+            await api.submit_gas_self_reading("00000000000000", 540)
+
+    @pytest.mark.parametrize("with_errors", [True, False])
+    async def test_login(self, with_errors):
+        api = _make_api()
+        response = _null_field_response("obtainKrakenToken", with_errors)
+        with (
+            patch.object(api, "_execute_graphql", new=AsyncMock(return_value=response)),
+            patch("asyncio.sleep", new=AsyncMock()),
+        ):
+            assert await api.login() is False
+        assert api._token_manager.token is None
+
+    @pytest.mark.parametrize("with_errors", [True, False])
+    async def test_refresh(self, with_errors):
+        api = _make_api()
+        api._token_manager.set_refresh_token("refresh-1", _REFRESH_EXP)
+        response = _null_field_response("obtainKrakenToken", with_errors)
+        with patch.object(
+            api, "_execute_graphql", new=AsyncMock(return_value=response)
+        ):
+            assert await api._refresh_access_token() is False
+        assert api._token_manager.token is None
+        assert api._token_manager.refresh_token is None
+
+    @pytest.mark.parametrize(
+        ("field", "call"),
+        [
+            ("updateDeviceSmartControl", "suspension"),
+            ("updateBoostCharge", "boost"),
+            ("obtainKrakenToken", "login"),
+        ],
+    )
+    async def test_null_data_is_a_failure(self, field, call):
+        """data: null without errors must fail, not raise."""
+        api = _make_api()
+        response = {"data": None}
+        with (
+            patch.object(api, "_execute_graphql", new=AsyncMock(return_value=response)),
+            patch("asyncio.sleep", new=AsyncMock()),
+        ):
+            if call == "suspension":
+                assert await api.change_device_suspension(DEVICE_ID, "SUSPEND") is None
+            elif call == "boost":
+                assert await api.update_boost_charge(DEVICE_ID, "BOOST") is None
+            else:
+                assert await api.login() is False
