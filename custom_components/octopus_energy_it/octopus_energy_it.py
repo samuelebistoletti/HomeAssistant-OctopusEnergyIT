@@ -13,6 +13,7 @@ import time
 
 import aiohttp
 from homeassistant.exceptions import ConfigEntryNotReady
+from homeassistant.util import dt as dt_util
 import jwt
 
 from .const import (
@@ -498,6 +499,62 @@ query ChargingSessions(
 # Meter readings change about once a day: refresh them at most this often.
 READINGS_REFRESH = 30 * 60  # seconds
 
+# Daily consumption of a POD split into time bands (F1/F2/F3) in
+# ``metaData.statistics``. Kraken IT only aggregates by day: HOUR_INTERVAL and
+# finer intervals answer KT-CT-4710 "Unsupported aggregation interval".
+ELECTRICITY_DAILY_MEASUREMENTS_QUERY = """
+query ElectricityDailyMeasurements(
+  $propertyId: ID!
+  $pod: String!
+  $last: Int!
+  $before: String
+) {
+  property(id: $propertyId) {
+    measurements(
+      last: $last
+      before: $before
+      utilityFilters: [
+        {
+          electricityFilters: {
+            marketSupplyPointId: $pod
+            readingFrequencyType: DAY_INTERVAL
+            readingDirection: CONSUMPTION
+          }
+        }
+      ]
+    ) {
+      pageInfo {
+        hasPreviousPage
+        startCursor
+      }
+      edges {
+        node {
+          value
+          unit
+          ... on IntervalMeasurementType {
+            startAt
+            endAt
+          }
+          metaData {
+            statistics {
+              label
+              value
+            }
+          }
+        }
+      }
+    }
+  }
+}
+"""
+# Days read on each refresh (``READINGS_REFRESH``): enough to cover data that
+# reaches Kraken a few days late.
+DAILY_MEASUREMENTS_RECENT = 7
+# Once per POD and Home Assistant run, the whole history is read in pages
+# (going back from today), so the statistics can be backfilled.
+DAILY_MEASUREMENTS_PAGE = 100
+DAILY_MEASUREMENTS_MAX_PAGES = 10
+
 # Charging sessions change rarely: refresh them at most this often.
 CHARGING_SESSION_REFRESH = 15 * 60  # seconds
 # Sessions requested on each refresh; a session lasts hours, so a handful is
@@ -629,6 +686,38 @@ query BillAttachments($accountNumber: String!, $billId: ID!, $billType: BillType
 BILLS_REFRESH = 6 * 60 * 60  # seconds
 BILLS_PAGE = 20
 BILLS_MAX_PAGES = 10
+
+
+def _decimal(value) -> float | None:
+    try:
+        return float(value) if value is not None else None
+    except (TypeError, ValueError):
+        return None
+
+
+def parse_daily_measurement(node: dict) -> dict | None:
+    """Flatten one DAY_INTERVAL measurement, or return None if it is unusable.
+
+    Returns ``{"start", "end", "value", "bands"}``: *start* and *end* are UTC
+    ISO timestamps, *value* the day's kWh and *bands* the kWh of each time
+    band label (``F1``, ``F2``, ``F3``) found in ``metaData.statistics``.
+    """
+    start = dt_util.parse_datetime(node.get("startAt") or "")
+    end = dt_util.parse_datetime(node.get("endAt") or "")
+    if start is None or end is None:
+        return None
+    bands: dict[str, float] = {}
+    for statistic in (node.get("metaData") or {}).get("statistics") or []:
+        label = str((statistic or {}).get("label") or "").strip().upper()
+        value = _decimal((statistic or {}).get("value"))
+        if label and value is not None:
+            bands[label] = bands.get(label, 0.0) + value
+    return {
+        "start": dt_util.as_utc(start).isoformat(),
+        "end": dt_util.as_utc(end).isoformat(),
+        "value": _decimal(node.get("value")),
+        "bands": bands,
+    }
 
 
 def round_up_to_half_hour(moment: datetime) -> datetime:
@@ -868,6 +957,10 @@ class OctopusEnergyIT:
         self._missing_device_logged_accounts: set[str] = set()
         # cache key -> (fetched_at timestamp, readings); readings change daily
         self._readings_cache: dict[tuple, tuple[float, list[dict]]] = {}
+        # (property_id, pod) -> (fetched_at timestamp, {day start: daily entry})
+        self._daily_measurements: dict[tuple, tuple[float, dict[str, dict]]] = {}
+        # PODs whose whole daily history was read in this run
+        self._daily_backfilled: set[tuple] = set()
         # device_id -> last planned dispatches fetched successfully
         self._last_dispatches: dict[str, list[dict]] = {}
         # device_id -> when its planned dispatches were last requested
@@ -2236,6 +2329,84 @@ class OctopusEnergyIT:
             )
 
         return measurements
+
+    async def fetch_electricity_daily_bands(
+        self, property_id: str, pod: str
+    ) -> list[dict]:
+        """Return the daily consumption of a POD per time band, oldest first.
+
+        Each entry is ``{"start", "end", "value", "bands": {"F1": kWh, ...}}``
+        (see ``parse_daily_measurement``). The first call for a POD reads the
+        whole history in pages; later calls only the latest
+        ``DAILY_MEASUREMENTS_RECENT`` days, merged into the cached ones. The
+        answer is cached ``READINGS_REFRESH``, failures included, so a POD
+        without daily data is not asked again on every poll.
+        """
+        key = (property_id, pod)
+        now = datetime.now(UTC).timestamp()
+        cached = self._daily_measurements.get(key)
+        if cached and now - cached[0] < READINGS_REFRESH:
+            return self._sorted_days(cached[1])
+
+        days = dict(cached[1]) if cached else {}
+        backfill = key not in self._daily_backfilled
+        before = None
+        read_any = False
+        for _page in range(DAILY_MEASUREMENTS_MAX_PAGES if backfill else 1):
+            response = await self._execute_graphql(
+                ELECTRICITY_DAILY_MEASUREMENTS_QUERY,
+                variables={
+                    "propertyId": property_id,
+                    "pod": pod,
+                    "last": DAILY_MEASUREMENTS_PAGE
+                    if backfill
+                    else DAILY_MEASUREMENTS_RECENT,
+                    "before": before,
+                },
+            )
+            connection = None
+            if isinstance(response, dict):
+                connection = ((response.get("data") or {}).get("property") or {}).get(
+                    "measurements"
+                )
+            if not isinstance(connection, dict):
+                _LOGGER.debug(
+                    "No daily electricity measurements for property %s: %s",
+                    property_id,
+                    (response or {}).get("errors")
+                    if isinstance(response, dict)
+                    else response,
+                )
+                if not read_any:
+                    backfill = False  # retry the history after READINGS_REFRESH
+                break
+            read_any = True
+            nodes = [
+                edge["node"]
+                for edge in connection.get("edges") or []
+                if edge and edge.get("node")
+            ]
+            for node in nodes:
+                if (entry := parse_daily_measurement(node)) is not None:
+                    days[entry["start"]] = entry
+            page = connection.get("pageInfo") or {}
+            if not (
+                backfill
+                and nodes
+                and page.get("hasPreviousPage")
+                and page.get("startCursor")
+            ):
+                break
+            before = page["startCursor"]
+
+        if backfill:
+            self._daily_backfilled.add(key)
+        self._daily_measurements[key] = (now, days)
+        return self._sorted_days(days)
+
+    @staticmethod
+    def _sorted_days(days: dict[str, dict]) -> list[dict]:
+        return [days[start] for start in sorted(days)]
 
     async def fetch_charging_sessions(
         self, account_number: str, device_id: str

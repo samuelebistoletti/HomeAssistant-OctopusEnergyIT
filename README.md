@@ -219,7 +219,9 @@ Le letture del contatore arrivano all'API con qualche giorno di ritardo, quindi 
 | Statistica | Unità | Note |
 |---|---|---|
 | `octopus_energy_it:<account>_electricity_consumption` | kWh | Consumo elettrico giornaliero dalle letture del contatore |
-| `octopus_energy_it:<account>_electricity_cost` | EUR | Consumo × prezzo attuale; solo per tariffe monorarie (con le letture giornaliere non si può ripartire il consumo per fascia F1/F2/F3) |
+| `octopus_energy_it:<account>_electricity_cost` | EUR | Consumo × prezzo attuale; solo per tariffe monorarie (per le tariffe a fasce vedi `_electricity_cost_f1`, `_f2`, `_f3`) |
+| `octopus_energy_it:<account>_electricity_consumption_f1`, `_f2`, `_f3` | kWh | Consumo elettrico giornaliero per fascia F1/F2/F3, come lo aggrega Octopus (dato giornaliero, di solito disponibile il giorno dopo) |
+| `octopus_energy_it:<account>_electricity_cost_f1`, `_f2`, `_f3` | EUR | Consumo di ogni fascia × prezzo attuale della fascia; solo per tariffe a fasce, dal giorno di inizio della tariffa attuale. Nelle tariffe biorarie (F1/F23) il prezzo F23 vale per F2 e F3 |
 | `octopus_energy_it:<account>_gas_consumption` | m³ | Consumo gas tra due letture, attribuito al giorno della lettura precedente |
 | `octopus_energy_it:<account>_electricity_billed_consumption`, `_gas_billed_consumption` | kWh, m³ | Consumo **fatturato** di ogni mese, dalle bollette (il gas è fatturato in Smc, riportati come m³) |
 | `octopus_energy_it:<account>_electricity_billed_cost`, `_gas_billed_cost` | EUR | Costo **fatturato** di ogni mese per la fornitura, IVA e quota fissa incluse, come addebitato in bolletta; senza accrediti (premi, bonus) e senza canone RAI |
@@ -228,6 +230,8 @@ Le letture del contatore arrivano all'API con qualche giorno di ritardo, quindi 
 | `octopus_energy_it:<account>_<dispositivo>_smart_charging_saving` | EUR | Risparmio **stimato**: kWh smart × prezzo attuale × sconto Intelligent Octopus; solo per tariffe monorarie |
 
 Per usarle: **Impostazioni → Dashboard → Energia**, aggiungi la statistica *Octopus … electricity consumption* come consumo dalla rete (e, se vuoi, *… electricity cost* come costo), e *Octopus … gas consumption* per il gas. L'import è incrementale: al primo avvio vengono recuperati gli ultimi giorni disponibili, poi solo i periodi nuovi.
+
+Con una tariffa **a fasce** aggiungi invece come consumo dalla rete le tre statistiche *Octopus … electricity consumption F1*, *F2* e *F3*, ognuna con il proprio costo *Octopus … electricity cost F1*, *F2* e *F3* (opzione "Usa un'entità che tiene traccia dei costi totali"). Al primo avvio viene letto tutto lo storico giornaliero disponibile, poi solo gli ultimi giorni ogni 30 minuti; un giorno viene importato solo quando è finito. Il costo usa il prezzo in vigore quando il giorno viene importato: con le tariffe indicizzate, che cambiano prezzo ogni mese, è una stima, e il costo reale resta quello delle statistiche fatturate.
 
 Le statistiche **fatturate** coprono tutto lo storico delle bollette, una riga per mese attribuita al primo giorno del mese, e vengono riscritte quando Octopus rifattura un mese (per esempio quando una lettura gas stimata viene sostituita da una reale): conta solo l'ultimo addebito di ogni mese. Sono il modo per avere nella Dashboard Energia il costo reale anche del gas e delle tariffe a fasce, ma con dettaglio mensile: nella vista giornaliera il mese compare tutto nel primo giorno. Per confrontare i mesi con l'anno precedente usa una card *Grafico statistiche* con periodo *mese*.
 

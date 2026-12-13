@@ -6,6 +6,10 @@ Energy dashboard the right days, the cumulative readings are imported as
 external statistics: the consumption between two readings is booked at the
 start of the period it belongs to (local midnight of the earlier reading).
 
+The daily consumption per time band (F1/F2/F3) that Kraken aggregates is
+imported the same way, one row per band and day; for time-of-use tariffs
+each band also gets a cost series (band kWh x band price).
+
 Charging sessions of EVs and chargers are imported the same way, as hourly
 rows: smart and boost kWh, and an estimated Intelligent Octopus saving.
 
@@ -56,6 +60,20 @@ BILLED = {
 # (Smc), which Home Assistant has no unit for; they are stored as m³.
 _BILLED_UNITS = {"electricity": ("kWh", "energy"), "gas": ("m³", "volume")}
 
+# Time bands of Italian electricity tariffs, as labelled by Kraken.
+BANDS = ("F1", "F2", "F3")
+
+
+def band_kind(band: str) -> str:
+    """Return the series kind of a band's consumption, e.g. ``electricity_consumption_f1``."""
+    return f"{ELECTRICITY}_{band.lower()}"
+
+
+def band_cost_kind(band: str) -> str:
+    """Return the series kind of a band's cost, e.g. ``electricity_cost_f1``."""
+    return f"{ELECTRICITY_COST}_{band.lower()}"
+
+
 _NAMES = {
     ELECTRICITY: "Octopus {account} electricity consumption",
     ELECTRICITY_COST: "Octopus {account} electricity cost",
@@ -67,6 +85,14 @@ _NAMES = {
     "electricity_billed_cost": "Octopus {account} billed electricity cost",
     "gas_billed_consumption": "Octopus {account} billed gas consumption",
     "gas_billed_cost": "Octopus {account} billed gas cost",
+    **{
+        band_kind(band): f"Octopus {{account}} electricity consumption {band}"
+        for band in BANDS
+    },
+    **{
+        band_cost_kind(band): f"Octopus {{account}} electricity cost {band}"
+        for band in BANDS
+    },
 }
 
 # Session types of SmartFlexChargingSession.type
@@ -145,10 +171,39 @@ def session_hours(
     return dict(hours)
 
 
+def band_days(
+    days: Iterable[dict[str, Any]],
+    band: str,
+    *,
+    since: datetime | None = None,
+    now: datetime | None = None,
+) -> dict[datetime, float]:
+    """Return the kWh of *band* per day, keyed by the local start of the day (UTC).
+
+    *days* are entries of ``fetch_electricity_daily_bands``. Only days that
+    have ended count (a day still in progress would be frozen half-filled),
+    and only from *since* (a local start of day) on, if given. A negative
+    value is imported as zero.
+    """
+    now = now or dt_util.utcnow()
+    out: dict[datetime, float] = defaultdict(float)
+    for day in days:
+        start = dt_util.parse_datetime(day.get("start") or "")
+        end = dt_util.parse_datetime(day.get("end") or "")
+        value = (day.get("bands") or {}).get(band)
+        if start is None or end is None or value is None or dt_util.as_utc(end) > now:
+            continue
+        key = dt_util.as_utc(dt_util.start_of_local_day(dt_util.as_local(start)))
+        if since is not None and key < since:
+            continue
+        out[key] += max(0.0, float(value))
+    return dict(out)
+
+
 def hourly_rows(
     hours: dict[datetime, float], cursor: Cursor, *, multiplier: float = 1.0
 ) -> tuple[list[dict[str, Any]], Cursor]:
-    """Turn per-hour amounts into cumulative statistic rows after *cursor*."""
+    """Turn per-period amounts (hours or days) into cumulative rows after *cursor*."""
     rows: list[dict[str, Any]] = []
     running = cursor.sum
     for hour in sorted(hours):
@@ -399,6 +454,13 @@ class StatisticsImporter:
                     multiplier=price,
                 )
 
+        await self.async_import_bands(
+            account_number,
+            account.get("electricity_daily_bands") or [],
+            prices=_band_prices(account),
+            cost_since=_current_product_start(account),
+        )
+
         gas = readings_to_points(
             account.get("gas_readings") or [], date_key="readingDate"
         )
@@ -417,6 +479,50 @@ class StatisticsImporter:
                     device,
                     price=price,
                     discount=smart_charging_discount,
+                )
+
+    async def async_import_bands(
+        self,
+        account_number: str,
+        days: list[dict[str, Any]],
+        *,
+        prices: dict[str, float],
+        cost_since: datetime | None = None,
+    ) -> None:
+        """Import the daily kWh of each time band and, if priced, its cost.
+
+        *prices* maps a band to its €/kWh price (empty for single-rate
+        tariffs, which keep the cost from the meter readings). The cost is
+        booked only from *cost_since* (start of the current tariff) on: the
+        price of an earlier tariff is not known.
+        """
+        if not days:
+            return
+        for band in BANDS:
+            series = [(band_kind(band), "kWh", "energy", 1.0, None)]
+            if (price := prices.get(band)) is not None:
+                series.append(
+                    (
+                        band_cost_kind(band),
+                        self._hass.config.currency,
+                        None,
+                        price,
+                        cost_since,
+                    )
+                )
+            for kind, unit, unit_class, multiplier, since in series:
+                stat_id = statistic_id(account_number, kind)
+                cursor = await self._cursor(stat_id)
+                rows, cursor = hourly_rows(
+                    band_days(days, band, since=since), cursor, multiplier=multiplier
+                )
+                self._write(
+                    stat_id,
+                    _NAMES[kind].format(account=account_number),
+                    rows,
+                    cursor,
+                    unit=unit,
+                    unit_class=unit_class,
                 )
 
     def async_import_bills(self, account_number: str, supplies: dict[str, Any]) -> None:
@@ -462,5 +568,47 @@ def _flat_electricity_price(account: dict[str, Any]) -> float | None:
     price = account.get("electricity_consumption_charge")
     try:
         return float(price) if price is not None else None
+    except (TypeError, ValueError):
+        return None
+
+
+def _band_prices(account: dict[str, Any]) -> dict[str, float]:
+    """Return the €/kWh price of each band of a time-of-use tariff, else {}.
+
+    Two-band tariffs (F1 and F23) have no F3 price: their F23 price, given
+    as F2, applies to F3 too.
+    """
+    product = account.get("current_electricity_product") or {}
+    if not product.get("isTimeOfUse"):
+        return {}
+    f1, f2, f3 = (
+        _to_float(account.get(key))
+        for key in (
+            "electricity_consumption_charge",
+            "electricity_consumption_charge_f2",
+            "electricity_consumption_charge_f3",
+        )
+    )
+    if f3 is None:
+        f3 = f2
+    return {
+        band: price
+        for band, price in zip(BANDS, (f1, f2, f3), strict=True)
+        if price is not None
+    }
+
+
+def _current_product_start(account: dict[str, Any]) -> datetime | None:
+    """Return the local start of the day the current electricity tariff began."""
+    product = account.get("current_electricity_product") or {}
+    valid_from = dt_util.parse_datetime(product.get("validFrom") or "")
+    if valid_from is None:
+        return None
+    return dt_util.as_utc(dt_util.start_of_local_day(dt_util.as_local(valid_from)))
+
+
+def _to_float(value: Any) -> float | None:
+    try:
+        return float(value) if value is not None else None
     except (TypeError, ValueError):
         return None

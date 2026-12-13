@@ -215,6 +215,7 @@ async def process_api_data(  # noqa: C901 - sequential extraction steps
             "gas_agreements": [],
             "electricity_last_reading": None,
             "electricity_readings": [],
+            "electricity_daily_bands": [],
             "gas_readings": [],
             "gas_last_reading": None,
             "available_products": available_products or {},
@@ -360,6 +361,12 @@ async def process_api_data(  # noqa: C901 - sequential extraction steps
         )
         if latest_entry is not None:
             result_data[account_number]["electricity_last_reading"] = latest_entry
+        # Daily kWh per time band (F1/F2/F3), for the statistics.
+        result_data[account_number][
+            "electricity_daily_bands"
+        ] = await api.fetch_electricity_daily_bands(
+            electricity_property_id, electricity_pod
+        )
 
     # Extract gas supply point
     gas_property_id = None

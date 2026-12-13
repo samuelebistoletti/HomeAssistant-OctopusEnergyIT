@@ -1,0 +1,41 @@
+{
+  "data": {
+    "property": {
+      "measurements": {
+        "pageInfo": {"hasPreviousPage": false, "startCursor": "YXJyYXljb25uZWN0aW9uOjA="},
+        "edges": [
+          {
+            "node": {
+              "value": "9.876",
+              "unit": "kWh",
+              "startAt": "2026-12-01T00:00:00+01:00",
+              "endAt": "2026-12-02T00:00:00+01:00",
+              "metaData": {
+                "statistics": [
+                  {"label": "F1", "value": "3.210"},
+                  {"label": "F2", "value": "2.345"},
+                  {"label": "F3", "value": "4.321"}
+                ]
+              }
+            }
+          },
+          {
+            "node": {
+              "value": "12.5",
+              "unit": "kWh",
+              "startAt": "2026-12-02T00:00:00+01:00",
+              "endAt": "2026-12-03T00:00:00+01:00",
+              "metaData": {
+                "statistics": [
+                  {"label": "F1", "value": "5.0"},
+                  {"label": "F2", "value": "3.0"},
+                  {"label": "F3", "value": "4.5"}
+                ]
+              }
+            }
+          }
+        ]
+      }
+    }
+  }
+}

@@ -71,6 +71,13 @@ async def async_get_config_entry_diagnostics(
             except Exception as err:  # noqa: BLE001 - diagnostics must not fail
                 raw_measurements = f"unavailable: {err}"
 
+        # The daily per-band history can span years: keep the latest week.
+        account = {
+            **account,
+            "electricity_daily_bands": (account.get("electricity_daily_bands") or [])[
+                -7:
+            ],
+        }
         # Key accounts by position so account numbers are not leaked.
         accounts[f"account_{index}"] = {
             "data": async_redact_data(account, TO_REDACT),

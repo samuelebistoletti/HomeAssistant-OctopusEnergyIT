@@ -11,6 +11,8 @@
   - New action `octopus_energy_it.get_bill_pdf`: returns a temporary link to the PDF of the latest bill, or of a given bill number.
   - Each of the latest 12 bills in the `recent_bills` attribute has its own `pdf_url`.
   - Example dashboard with only standard cards: `docs/dashboard-bollette.yaml` (latest bill, amount to pay, the latest 12 bills with their PDFs, monthly billed cost and consumption charts). In a Markdown card the PDF link must be an HTML link with `target="_blank"`: Home Assistant opens a plain Markdown link to its own address inside the dashboard.
+- Daily electricity consumption per time band (#41): `<account>_electricity_consumption_f1`, `_f2` and `_f3` statistics in kWh, from the daily F1/F2/F3 split Kraken provides, booked at the local start of each day. The whole available history is read once after each Home Assistant start, then the latest days every 30 minutes.
+- Electricity cost for time-of-use tariffs (#41): `<account>_electricity_cost_f1`, `_f2` and `_f3`, the kWh of each band × its current price, from the day the current tariff began (on two-band F1/F23 tariffs, F3 uses the F23 price). In the Energy dashboard add each band as a grid consumption source with its cost statistic. Single-rate tariffs keep `<account>_electricity_cost` from the meter readings, unchanged. On indexed tariffs a day is priced at the price in force when it is imported, so it is an estimate; the billed cost statistics stay the exact figure.
 - The integration now depends on Home Assistant's `http` component (always loaded) to serve the bill PDF link.
 
 ### Fixed

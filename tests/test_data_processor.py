@@ -128,6 +128,7 @@ def _make_api(
     )
     api.fetch_gas_meter_readings = AsyncMock(return_value=gas_readings or [])
     api.fetch_bills = AsyncMock(return_value=[])
+    api.fetch_electricity_daily_bands = AsyncMock(return_value=[])
     api.flatten_connection = flatten_connection or (lambda x: x or [])
     return api
 
@@ -354,6 +355,18 @@ class TestProcessApiDataElectricitySupplyPoint:
         data = _minimal_account_data(electricity_supply_points=[self._SUPPLY_POINT])
         result = await process_api_data(data, ACCOUNT, api, {})
         assert result[ACCOUNT]["electricity_is_smart_meter"] is True
+
+    @pytest.mark.asyncio
+    async def test_daily_bands_fetched_for_the_pod(self):
+        api = _make_api()
+        days = [{"start": "2026-12-01T00:00:00+00:00", "bands": {"F1": 1.0}}]
+        api.fetch_electricity_daily_bands.return_value = days
+        data = _minimal_account_data(electricity_supply_points=[self._SUPPLY_POINT])
+        result = await process_api_data(data, ACCOUNT, api, {})
+        api.fetch_electricity_daily_bands.assert_awaited_once_with(
+            "prop-001", "IT001E12345678901"
+        )
+        assert result[ACCOUNT]["electricity_daily_bands"] == days
 
     @pytest.mark.asyncio
     async def test_no_supply_points_gives_none_pod(self):

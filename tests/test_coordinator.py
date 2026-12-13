@@ -773,6 +773,7 @@ async def _process_dispatches(planned_dispatches_raw, now):
     api = MagicMock()
     api.flatten_connection = lambda connection: connection or []
     api.fetch_bills = AsyncMock(return_value=[])
+    api.fetch_electricity_daily_bands = AsyncMock(return_value=[])
     data = {
         "account": {"ledgers": [], "properties": []},
         "plannedDispatches": planned_dispatches_raw,

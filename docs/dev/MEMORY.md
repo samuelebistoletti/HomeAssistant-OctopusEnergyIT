@@ -18,7 +18,8 @@ personal data, credentials, account numbers or machine paths. "Now" is rewritten
   inside the dashboard.
 - Possible follow-ups, not started:
   - year-over-year comparison (year-to-date, last 12 months, a previous-year shifted series);
-  - daily F1/F2/F3 consumption from `DAY_INTERVAL`;
+  - daily F1/F2/F3 consumption from `DAY_INTERVAL`: implemented in the PR for #41, still to check live (history depth
+    of `DAY_INTERVAL`, whether `last`/`before` paging works without `startOn`);
   - spreading monthly gas readings over their days (`period_rows` books the whole period at the earlier reading's
     day). The billed statistics already give the right month.
   Ask the owner before opening issues.
