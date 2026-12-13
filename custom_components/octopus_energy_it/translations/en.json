@@ -272,6 +272,18 @@
       "ev_planned_dispatches": {
         "name": "Planned EV dispatches"
       },
+      "account_last_updated": {
+        "name": "Account last updated"
+      },
+      "readings_last_updated": {
+        "name": "Meter readings last updated"
+      },
+      "bills_last_updated": {
+        "name": "Bills last updated"
+      },
+      "charging_sessions_last_updated": {
+        "name": "Charging sessions last updated"
+      },
       "last_charging_session": {
         "name": "Last charging session"
       },

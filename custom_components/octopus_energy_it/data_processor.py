@@ -603,5 +603,39 @@ async def process_api_data(  # noqa: C901 - sequential extraction steps
     result_data[account_number]["gas_contract_days_until_expiry"] = (
         gas_contract_days_until_expiry
     )
+    result_data[account_number]["data_fetched_at"] = data_fetched_at(
+        api, account_number, result_data[account_number]
+    )
 
     return result_data
+
+
+def _latest(*moments: Any) -> datetime | None:
+    found = [moment for moment in moments if isinstance(moment, datetime)]
+    return max(found) if found else None
+
+
+def data_fetched_at(
+    api: Any, account_number: str, account_data: dict[str, Any]
+) -> dict[str, datetime | None]:
+    """Return when each kind of account data was last read from the API.
+
+    Readings and charging sessions report the most recent read of any meter
+    or device; the per-meter times are kept under ``readings_electricity``
+    and ``readings_gas``.
+    """
+    electricity = api.fetched_at("readings", account_data.get("electricity_pod"))
+    gas = api.fetched_at("readings", account_data.get("gas_pdr"))
+    sessions = [
+        api.fetched_at("charging_sessions", device.get("id"))
+        for device in account_data.get("devices") or []
+        if device.get("deviceType") in ("ELECTRIC_VEHICLES", "CHARGE_POINTS")
+    ]
+    return {
+        "account": _latest(api.fetched_at("account", account_number)),
+        "bills": _latest(api.fetched_at("bills", account_number)),
+        "readings": _latest(electricity, gas),
+        "readings_electricity": _latest(electricity),
+        "readings_gas": _latest(gas),
+        "charging_sessions": _latest(*sessions),
+    }

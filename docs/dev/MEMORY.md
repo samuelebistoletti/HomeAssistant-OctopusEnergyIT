@@ -13,6 +13,7 @@ personal data, credentials, account numbers or machine paths. "Now" is rewritten
     sensors per supply, a `new_bill` event, monthly billed consumption and cost statistics, a signed `pdf_url` per
     bill and the `get_bill_pdf` action;
   - the example dashboard `docs/dashboard-bollette.yaml`, tested live on the owner's account.
+  - #40 (PR from the GitHub agent): "last updated" diagnostic sensors and the distributor phone number attribute.
   At release, merge `[Unreleased]` into the 1.4.0 section.
 - PDF links in Markdown cards must be HTML `<a ... target="_blank">`: the frontend routes plain same-origin links
   inside the dashboard.

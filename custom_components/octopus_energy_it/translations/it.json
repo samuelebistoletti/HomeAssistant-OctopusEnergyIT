@@ -272,6 +272,18 @@
       "ev_planned_dispatches": {
         "name": "Ricariche pianificate"
       },
+      "account_last_updated": {
+        "name": "Ultimo aggiornamento conto"
+      },
+      "readings_last_updated": {
+        "name": "Ultimo aggiornamento letture"
+      },
+      "bills_last_updated": {
+        "name": "Ultimo aggiornamento bollette"
+      },
+      "charging_sessions_last_updated": {
+        "name": "Ultimo aggiornamento sessioni di ricarica"
+      },
       "last_charging_session": {
         "name": "Ultima sessione di ricarica"
       },

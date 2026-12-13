@@ -97,6 +97,10 @@ The `TokenManager` class in `octopus_energy_it.py` handles the full token lifecy
 
 The PDF URL (`attachments.temporaryUrl`; the bill-level `temporaryUrl` is deprecated) expires after about an hour, so the last-bill sensor exposes `pdf_url`, a path to `OctopusBillPdfView` signed with `async_sign_path` for 24 h and re-signed every 12 h (not at every state write, which would change the attribute every 30 s). The view looks the bill up in the coordinator data and redirects to a fresh URL. `recent_bills` and `pdf_url` are unrecorded attributes.
 
+### Data freshness
+
+`OctopusEnergyIT.fetched_at(kind, scope)` returns when data was last read from the API successfully: `account` and `bills` per account number, `readings` per POD/PDR (only non-empty answers count), `charging_sessions` per device id. The times are kept in `_fetched_at`, apart from the caches, because a failed bills fetch rewrites its cache timestamp to schedule an earlier retry; cache hits do not count. `data_processor.data_fetched_at` copies them into `coordinator.data[account]["data_fetched_at"]` for the diagnostic `OctopusDataLastUpdatedSensor` entities (disabled by default).
+
 ### Localization and Entities
 
 All entities expose `_attr_translation_key`. Translation files are at `translations/it.json` and `translations/en.json`. The helper functions `_normalize_supply_status` and `_normalize_ev_status` convert raw Kraken backend states into human-readable slugs.

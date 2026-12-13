@@ -105,7 +105,7 @@ logger:
 | `sensor.octopus_<account>_electricity_last_reading` | kWh | `period_start`, `period_end`, `data_source`, `unit_of_measurement`, `register_start_value`, `register_end_value` |
 | `sensor.octopus_<account>_electricity_last_daily_reading` | kWh | `period_start`, `period_end`, `data_source`, `unit_of_measurement`, `register_start_value`, `register_end_value` |
 | `sensor.octopus_<account>_electricity_last_reading_date` | data | — |
-| `sensor.octopus_<account>_electricity_meter_status` | testo | `account_number`, `pod`, `supply_point_id`, `enrollment_status`, `enrollment_started_at`, `supply_started_at`, `is_smart_meter`, `cancellation_reason` |
+| `sensor.octopus_<account>_electricity_meter_status` | testo | `account_number`, `pod`, `supply_point_id`, `enrollment_status`, `enrollment_started_at`, `supply_started_at`, `is_smart_meter`, `cancellation_reason`, `distributor_phone_number` (numero del distributore locale, utile per i guasti) |
 | `sensor.octopus_<account>_gas_last_reading` | m³ | `recorded_at`, `measurement_type`, `measurement_source`, `unit_of_measurement` |
 | `sensor.octopus_<account>_gas_last_reading_date` | data | — |
 | `sensor.octopus_<account>_gas_meter_status` | testo | `account_number`, `pdr`, `enrollment_status`, `enrollment_started_at`, `supply_started_at`, `is_smart_meter`, `cancellation_reason` |
@@ -201,6 +201,17 @@ Le entità dei dispositivi smart (switch, number, select) vengono create solo se
 ### Diagnostica
 
 Da **Impostazioni → Dispositivi e servizi → Octopus Energy Italy → ⋮ → Scarica diagnostica** si ottiene un file con dati personali, credenziali, POD/PDR e numeri di account oscurati, le ultime letture grezze del contatore e il consumo dei punti API orari. Allegalo alle segnalazioni di problemi.
+
+**Ultimo aggiornamento dei dati.** Sensori diagnostici (timestamp), disattivati di default: si attivano dalla pagina del dispositivo dell'account. Ognuno indica quando l'integrazione ha letto con successo quel tipo di dato da Octopus; una lettura fallita lascia l'orario precedente, quindi servono nelle condizioni delle automazioni (per esempio "letture più vecchie di 3 giorni").
+
+| Entità | Dato |
+| --- | --- |
+| `sensor.octopus_<account>_account_last_updated` (*Ultimo aggiornamento conto*) | account, saldi, tariffe e contratti |
+| `sensor.octopus_<account>_readings_last_updated` (*Ultimo aggiornamento letture*) | letture del contatore: la più recente tra luce e gas, con l'orario di ciascuna negli attributi `electricity` e `gas` |
+| `sensor.octopus_<account>_bills_last_updated` (*Ultimo aggiornamento bollette*) | bollette |
+| `sensor.octopus_<account>_charging_sessions_last_updated` (*Ultimo aggiornamento sessioni di ricarica*) | sessioni di ricarica (la più recente tra auto e caricatori), solo con un'auto o un caricatore |
+
+Le risposte prese dalla cache non contano: l'orario cambia solo quando i dati vengono richiesti di nuovo a Octopus (vedi "Frequenza di aggiornamento"). Le letture vuote non contano come lettura riuscita.
 
 ## Frequenza di aggiornamento
 

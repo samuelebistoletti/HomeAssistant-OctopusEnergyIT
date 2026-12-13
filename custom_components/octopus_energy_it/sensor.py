@@ -12,7 +12,7 @@ from homeassistant.components.sensor import (
     SensorStateClass,
 )
 from homeassistant.config_entries import ConfigEntry
-from homeassistant.const import UnitOfTime
+from homeassistant.const import EntityCategory, UnitOfTime
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.util.dt import as_utc, parse_datetime as _parse_dt, utcnow
@@ -314,6 +314,19 @@ def _build_sensors_for_account(  # noqa: C901 - flat list of optional sensors
 
     if account_data.get("heat_balance", 0):
         sensors.append(OctopusHeatBalanceSensor(account_number, coordinator))
+
+    last_updated_kinds = ["account", "bills"]
+    if account_data.get("electricity_pod") or account_data.get("gas_pdr"):
+        last_updated_kinds.append("readings")
+    if any(
+        device.get("deviceType") in ("ELECTRIC_VEHICLES", "CHARGE_POINTS")
+        for device in devices
+    ):
+        last_updated_kinds.append("charging_sessions")
+    sensors.extend(
+        OctopusDataLastUpdatedSensor(account_number, coordinator, kind)
+        for kind in last_updated_kinds
+    )
 
     other_ledgers = account_data.get("other_ledgers") or {}
     sensors.extend(
@@ -942,6 +955,7 @@ class OctopusElectricityMeterStatusSensor(OctopusCoordinatorEntity, SensorEntity
             else supply_point.get("isSmartMeter"),
             "cancellation_reason": account_data.get("electricity_cancellation_reason")
             or supply_point.get("cancellationReason"),
+            "distributor_phone_number": supply_point.get("distributorPhoneNumber"),
             "status_raw": status,
         }
 
@@ -2181,4 +2195,44 @@ class OctopusAmountToPaySensor(OctopusCoordinatorEntity, SensorEntity):
         return {
             "due_date": supply.get("due_date"),
             "unpaid_bills": supply.get("unpaid_bills") or [],
+        }
+
+
+class OctopusDataLastUpdatedSensor(OctopusCoordinatorEntity, SensorEntity):
+    """When one kind of account data was last read from the API successfully.
+
+    Data is refreshed at different speeds (account, readings, bills, charging
+    sessions); a failed fetch keeps the previous time.
+    """
+
+    _attr_device_class = SensorDeviceClass.TIMESTAMP
+    _attr_entity_category = EntityCategory.DIAGNOSTIC
+    _attr_entity_registry_enabled_default = False
+    _attr_icon = "mdi:clock-check-outline"
+
+    def __init__(self, account_number, coordinator, kind: str) -> None:
+        super().__init__(account_number, coordinator)
+        self._kind = kind
+        self._attr_translation_key = f"{kind}_last_updated"
+        self._attr_unique_id = f"octopus_{account_number}_{kind}_last_updated"
+
+    def _fetched_at(self) -> dict[str, Any]:
+        account_data = _get_account_data(self.coordinator, self._account_number) or {}
+        return account_data.get("data_fetched_at") or {}
+
+    @property
+    def native_value(self) -> datetime | None:
+        return self._fetched_at().get(self._kind)
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any] | None:
+        if self._kind != "readings":
+            return None
+        fetched_at = self._fetched_at()
+        return {
+            supply: moment.isoformat() if moment else None
+            for supply, moment in (
+                ("electricity", fetched_at.get("readings_electricity")),
+                ("gas", fetched_at.get("readings_gas")),
+            )
         }
