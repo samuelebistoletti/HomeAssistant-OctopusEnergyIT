@@ -1,11 +1,12 @@
 """Tests for binary_sensor.py — IntelligentDispatchingBinarySensor."""
 
 from datetime import UTC, datetime, timedelta
-from unittest.mock import MagicMock, patch
+from unittest.mock import MagicMock
 
 from custom_components.octopus_energy_it.binary_sensor import (
     OctopusIntelligentDispatchingBinarySensor,
 )
+from custom_components.octopus_energy_it.data_processor import dispatch_plan
 
 from .conftest import make_coordinator
 
@@ -24,9 +25,14 @@ def _iso(dt: datetime) -> str:
     return dt.isoformat()
 
 
-def _make_coordinator(planned_dispatches: list):
+def _make_coordinator(planned_dispatches: list, now: datetime = _NOW):
+    """Coordinator whose account data holds the plan worked out at *now*."""
     return make_coordinator(
-        {"devices": [{"id": "dev-001"}], "planned_dispatches": planned_dispatches},
+        {
+            "devices": [{"id": "dev-001"}],
+            "planned_dispatches": planned_dispatches,
+            **dispatch_plan(planned_dispatches, now),
+        },
         account=ACCOUNT,
     )
 
@@ -35,31 +41,16 @@ def _make_sensor(coordinator) -> OctopusIntelligentDispatchingBinarySensor:
     return OctopusIntelligentDispatchingBinarySensor(ACCOUNT, coordinator)
 
 
-def _sensor_with_dispatches(
-    dispatches: list,
-) -> OctopusIntelligentDispatchingBinarySensor:
-    return _make_sensor(_make_coordinator(dispatches))
-
-
 # ---------------------------------------------------------------------------
 # OctopusIntelligentDispatchingBinarySensor.is_on
 # ---------------------------------------------------------------------------
 
 
 class TestIntelligentDispatchingBinarySensorIsOn:
-    """Tests for OctopusIntelligentDispatchingBinarySensor.is_on."""
+    """is_on follows the plan the processor works out at every update."""
 
     def _is_on(self, dispatches, now=_NOW):
-        """Helper: evaluate is_on with a fixed 'now'.
-
-        The production code does `from homeassistant.util.dt import utcnow`,
-        so `utcnow` is bound directly in the binary_sensor module namespace.
-        We must patch it there, not on the dt stub module.
-        """
-        sensor = _sensor_with_dispatches(dispatches)
-        target = "custom_components.octopus_energy_it.binary_sensor.utcnow"
-        with patch(target, return_value=now):
-            return sensor.is_on
+        return _make_sensor(_make_coordinator(dispatches, now)).is_on
 
     # ------------------------------------------------------------------
     # Dispatch containing 'now'

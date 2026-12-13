@@ -40,6 +40,7 @@ from homeassistant.util import dt as dt_util
 
 from .bills import previous_year_months
 from .const import DOMAIN
+from .data_processor import product_valid_at
 from .tariff_comparison import is_indexed as _is_indexed
 from .util import parse_utc
 
@@ -268,17 +269,7 @@ def band_prices(
     when it has no price. A single-rate product has the same price in every
     band.
     """
-    current = None
-    current_from = None
-    for product in products:
-        valid_from = dt_util.parse_datetime(product.get("validFrom") or "")
-        if valid_from is None or dt_util.as_utc(valid_from) > moment:
-            continue
-        valid_to = dt_util.parse_datetime(product.get("validTo") or "")
-        if valid_to is not None and dt_util.as_utc(valid_to) <= moment:
-            continue
-        if current_from is None or dt_util.as_utc(valid_from) > current_from:
-            current, current_from = product, dt_util.as_utc(valid_from)
+    current = product_valid_at(products, moment)
     if current is None or _is_indexed(current):
         return None
     pricing = current.get("pricing") or {}

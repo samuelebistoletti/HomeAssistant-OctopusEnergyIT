@@ -59,6 +59,8 @@ personal data, credentials, account numbers or machine paths. "Now" is rewritten
     exposed three paths that passed an unparseable timestamp to `as_utc` (fixed, `tests/test_regressions_datetimes.py`).
   - Step 2 (#62): `util.py` holds the shared `to_float` and `parse_utc` (some inline parsing remains in
     `statistics.py` and `services.py`); the target percentage is clamped only in the client.
+  - Step 3 (#60): `dispatch_plan` and `product_valid_at` (`data_processor.py`) are the single sources; the
+    dispatch entities read `current_start`, `dispatch_window` and `dispatch_slots` from the account data.
 - Read-only API probe on a real IT account (2026-12-13):
   - `account.bills` returns every bill (`PeriodBasedDocumentType`, `billType: STATEMENT`, identifiers `KE-`/`KG-`).
     It includes `attachments` (PDF), totals in cents, transactions whose `BillCharge.consumption` carries

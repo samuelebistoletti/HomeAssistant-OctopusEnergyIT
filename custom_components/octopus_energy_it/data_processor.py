@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Iterable
 from datetime import UTC, datetime
 import logging
 from typing import Any
@@ -114,29 +115,99 @@ def device_model(device: dict[str, Any]) -> str | None:
     return label or None
 
 
-def _select_current_product(products_list: list[dict]) -> dict | None:
-    """Pick the most recent product that is currently valid."""
-    if not products_list:
-        return None
+def product_valid_at(
+    products: Iterable[dict[str, Any]] | None, moment: datetime
+) -> dict[str, Any] | None:
+    """Return the product whose validity covers *moment*, the latest one first.
 
-    now = utcnow()
-    valid_products = []
-    for p in products_list:
-        vf_str = p.get("validFrom")
-        if not vf_str:
+    ``validFrom`` is inclusive and ``validTo`` exclusive: at the instant a
+    product ends, the one that starts there is valid. A product without a
+    readable ``validFrom`` is never valid; without a readable ``validTo`` it
+    has no end.
+    """
+    current = None
+    current_from = None
+    for product in products or []:
+        valid_from = parse_utc(product.get("validFrom"))
+        if valid_from is None or valid_from > moment:
             continue
-        vf = parse_utc(vf_str)
-        if vf is None or vf > now:
+        valid_to = parse_utc(product.get("validTo"))
+        if valid_to is not None and valid_to <= moment:
             continue
-        vt = parse_utc(p.get("validTo"))
-        if vt is not None and now > vt:
-            continue
-        valid_products.append((vf, p))
+        if current_from is None or valid_from > current_from:
+            current, current_from = product, valid_from
+    return current
 
-    if not valid_products:
-        return None
 
-    return max(valid_products, key=lambda item: item[0])[1]
+def dispatch_plan(dispatches: list[dict[str, Any]], now: datetime) -> dict[str, Any]:
+    """Return what the planned *dispatches* mean at *now*, as account data keys.
+
+    - ``current_start``/``current_end``: the dispatch in progress, if any;
+    - ``next_start``/``next_end``: the first dispatch still to start;
+    - ``dispatch_window``: the dispatch in progress, else the next one, with
+      its ``start``, ``end``, ``energy_kwh`` and ``type`` (None without any);
+    - ``dispatch_slots``: every dispatch in time order with ``is_active``.
+
+    Dispatches are ordered as instants: ISO strings with different UTC
+    offsets do not sort. One whose times cannot be read is never active and
+    comes last.
+    """
+    timed = []
+    untimed = []
+    for dispatch in dispatches:
+        start = parse_utc(dispatch.get("start"))
+        end = parse_utc(dispatch.get("end"))
+        if start is None or end is None:
+            if dispatch.get("start") and dispatch.get("end"):
+                _LOGGER.warning(
+                    "Cannot read the times of a planned dispatch: %s - %s",
+                    dispatch.get("start"),
+                    dispatch.get("end"),
+                )
+            untimed.append(dispatch)
+        else:
+            timed.append((start, end, dispatch))
+    timed.sort(key=lambda item: item[:2])
+
+    current = None
+    upcoming = None
+    slots = []
+    for item in timed:
+        start, end, dispatch = item
+        active = start <= now <= end
+        if active:
+            current = item
+        elif now < start and upcoming is None:
+            upcoming = item
+        slots.append(_dispatch_slot(dispatch, is_active=active))
+    slots.extend(_dispatch_slot(dispatch, is_active=False) for dispatch in untimed)
+
+    window = current or upcoming
+    return {
+        "current_start": current[0] if current else None,
+        "current_end": current[1] if current else None,
+        "next_start": upcoming[0] if upcoming else None,
+        "next_end": upcoming[1] if upcoming else None,
+        "dispatch_window": {
+            "start": window[0],
+            "end": window[1],
+            "energy_kwh": window[2].get("deltaKwh"),
+            "type": window[2].get("type"),
+        }
+        if window
+        else None,
+        "dispatch_slots": slots,
+    }
+
+
+def _dispatch_slot(dispatch: dict[str, Any], *, is_active: bool) -> dict[str, Any]:
+    return {
+        "start": dispatch.get("start"),
+        "end": dispatch.get("end"),
+        "energy_kwh": dispatch.get("deltaKwh"),
+        "type": dispatch.get("type"),
+        "is_active": is_active,
+    }
 
 
 async def process_api_data(  # noqa: C901 - sequential extraction steps
@@ -168,6 +239,8 @@ async def process_api_data(  # noqa: C901 - sequential extraction steps
             "current_end": None,
             "next_start": None,
             "next_end": None,
+            "dispatch_window": None,
+            "dispatch_slots": [],
             "ledgers": [],
             "electricity_pod": None,
             "electricity_supply_point_id": None,
@@ -444,36 +517,8 @@ async def process_api_data(  # noqa: C901 - sequential extraction steps
     planned_dispatches = data.get("plannedDispatches") or []
     result_data[account_number]["planned_dispatches"] = planned_dispatches
 
-    # Calculate current and next dispatches
     now = utcnow()
-    current_start = None
-    current_end = None
-    next_start = None
-    next_end = None
-
-    windows = []
-    for dispatch in planned_dispatches:
-        start = parse_utc(dispatch.get("start"))
-        end = parse_utc(dispatch.get("end"))
-        if start is None or end is None:
-            if dispatch.get("start") and dispatch.get("end"):
-                _LOGGER.warning("Error parsing dispatch dates: %s", dispatch)
-            continue
-        windows.append((start, end))
-
-    # Sorted as instants: ISO strings with different UTC offsets do not sort.
-    for start, end in sorted(windows):
-        if start <= now <= end:
-            current_start = start
-            current_end = end
-        elif now < start and not next_start:
-            next_start = start
-            next_end = end
-
-    result_data[account_number]["current_start"] = current_start
-    result_data[account_number]["current_end"] = current_end
-    result_data[account_number]["next_start"] = next_start
-    result_data[account_number]["next_end"] = next_end
+    result_data[account_number].update(dispatch_plan(planned_dispatches, now))
 
     # When each kind of data was last read successfully, for diagnostics.
     result_data[account_number]["last_updated"] = {
@@ -502,7 +547,7 @@ async def process_api_data(  # noqa: C901 - sequential extraction steps
     result_data[account_number]["products_raw"] = products
     result_data[account_number]["has_electricity_tariff"] = bool(products)
 
-    current_electricity_product = _select_current_product(products)
+    current_electricity_product = product_valid_at(products, now)
     result_data[account_number]["current_electricity_product"] = (
         current_electricity_product
     )
@@ -561,7 +606,7 @@ async def process_api_data(  # noqa: C901 - sequential extraction steps
     gas_contract_end = None
     gas_contract_days_until_expiry = None
 
-    current_gas_product = _select_current_product(gas_products)
+    current_gas_product = product_valid_at(gas_products, now)
     result_data[account_number]["current_gas_product"] = current_gas_product
     if current_gas_product:
         pricing = current_gas_product.get("pricing") or {}

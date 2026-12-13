@@ -73,6 +73,21 @@ coordinator.data = {
         "current_end": datetime,
         "next_start": datetime,
         "next_end": datetime,
+        "dispatch_window": {
+            "start": datetime,
+            "end": datetime,
+            "energy_kwh": ...,
+            "type": ...,
+        },
+        "dispatch_slots": [
+            {
+                "start": "...",
+                "end": "...",
+                "energy_kwh": ...,
+                "type": ...,
+                "is_active": bool,
+            }
+        ],
         "bills": {"electricity": {...}, "gas": {...}},
         "last_updated": {
             "account": datetime,
@@ -129,6 +144,12 @@ The `TokenManager` class in `octopus_energy_it.py` handles the full token lifecy
 ### Offer comparison
 
 `tariff_comparison.py` (pure) re-prices usage with the public offers: electricity from `electricity_daily` (latest 365 days, per band), gas from the billed `monthly` series (latest 12 months, as Smc). Cost = Σ band kWh × band price (a missing F2/F3 price falls back to F1) + annual standing charge × days / 365. Offers with `productType` containing `VARIABLE` are skipped. `OctopusOfferComparisonSensor` is an account-coordinator entity that also reads `runtime.public_products_coordinator.data`; it does not listen to that coordinator, the 30 s account updates refresh it.
+
+### Dispatch plan and current product
+
+`data_processor.dispatch_plan(dispatches, now)` is the only place that decides which planned dispatch is in progress and which comes next. `process_api_data` stores its result at every coordinator update (every 30 s); the dispatching binary sensor (`current_start` set), the next-dispatch sensors (`dispatch_window`: the dispatch in progress, else the next one) and the planned-dispatches sensor (`dispatch_slots`) only read it. Entity states are written at the end of the same update, so a state follows the plan by the rest of that update (statistics import, other accounts). A state written between two updates (`async_set_updated_data` after a preference change) shows the plan of the last update: at most one poll old.
+
+`data_processor.product_valid_at(products, moment)` is the only "product valid at a time" rule (`validFrom` inclusive, `validTo` exclusive, latest start wins). The current tariff uses it with now, the cost statistics (`statistics.band_prices`) with each day's start.
 
 ### Dispatch history
 
@@ -256,7 +277,7 @@ sys.modules["custom_components.octopus_energy_it"] = _oeit
 Tests explicitly cover:
 
 1. **Switch unique_id correctness** — two devices of the same type produce distinct IDs
-2. **Dispatch window logic** — `_effective_dispatch_window()` with active vs future vs past slots
+2. **Dispatch window logic** — `dispatch_plan()` with active, future, past and unreadable dispatches
 3. **Meter reading rounding** — 3 decimal places for `electricity_last_daily_reading` and `electricity_last_reading`
 4. **Public tariff retry** — cache fallback, retry scheduling, cancellation on success
 5. **Token management** — JWT decode, fixed-interval fallback, expiry, validity

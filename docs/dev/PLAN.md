@@ -79,7 +79,7 @@ when the owner asks.
 - [x] Bug hunt fixes: #49, #50, #51 (2026-12-13)
 - [x] Step 1, #61 (2026-12-13)
 - [x] Step 2, #62 (2026-12-14)
-- [ ] Step 3, #60
+- [x] Step 3, #60 (2026-12-14)
 - [ ] Step 4, #59
 - [ ] Step 5, #57
 - [ ] Step 6, #58

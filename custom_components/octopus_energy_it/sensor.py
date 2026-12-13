@@ -16,15 +16,11 @@ from homeassistant.const import EntityCategory, UnitOfTime
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.util import dt as dt_util
-from homeassistant.util.dt import as_utc, parse_datetime as _parse_dt, utcnow
+from homeassistant.util.dt import parse_datetime as _parse_dt, utcnow
 
 from .bill_pdf import BILL_PDF_RENEW, signed_bill_pdf_path
 from .bills import LAST_12_MONTHS, YEAR_TO_DATE, period_comparison
-from .data_processor import (
-    _select_current_product,
-    device_battery_size_kwh,
-    device_model,
-)
+from .data_processor import device_battery_size_kwh, device_model
 from .entity import (
     OctopusCoordinatorEntity,
     OctopusPublicProductsEntity,
@@ -146,32 +142,9 @@ def _slugify_product_name(name: str | None, fallback: str) -> str:
     return slug or fallback
 
 
-def _find_next_dispatch(
-    planned_dispatches: list[dict], next_start: datetime | None
-) -> dict | None:
-    """Return the dispatch dict whose start matches *next_start*, or None."""
-    if not next_start or not planned_dispatches:
-        return None
-    for d in planned_dispatches:
-        try:
-            raw = d.get("start", "")
-            parsed = _parse_dt(raw)
-            if parsed and as_utc(parsed) == next_start:
-                return d
-        except (TypeError, ValueError, AttributeError):
-            pass
-    return None
-
-
-def _effective_dispatch_window(
-    account_data: dict,
-) -> tuple[datetime | None, datetime | None]:
-    """Return the most relevant dispatch window: active first, then next future."""
-    current_start = account_data.get("current_start")
-    current_end = account_data.get("current_end")
-    if current_start is not None:
-        return current_start, current_end
-    return account_data.get("next_start"), account_data.get("next_end")
+def _dispatch_window(account_data: dict) -> dict[str, Any]:
+    """Return the dispatch in progress, else the next one ({} without any)."""
+    return account_data.get("dispatch_window") or {}
 
 
 def _build_sensors_for_account(  # noqa: C901 - flat list of optional sensors
@@ -195,9 +168,7 @@ def _build_sensors_for_account(  # noqa: C901 - flat list of optional sensors
                 len(products),
             )
             sensors.append(OctopusElectricityPriceSensor(account_number, coordinator))
-            current_product = account_data.get(
-                "current_electricity_product"
-            ) or _select_current_product(products)
+            current_product = account_data.get("current_electricity_product")
             pricing = (current_product or {}).get("pricing") or {}
             if pricing.get("f2") is not None:
                 sensors.append(
@@ -477,9 +448,7 @@ class OctopusElectricityPriceSensor(OctopusCoordinatorEntity, SensorEntity):
         account_data = _get_account_data(self.coordinator, self._account_number)
         if not account_data:
             return {}
-        product = account_data.get(
-            "current_electricity_product"
-        ) or _select_current_product(account_data.get("products") or [])
+        product = account_data.get("current_electricity_product")
         if not product:
             return {}
         return product.get("pricing") or {}
@@ -1687,22 +1656,19 @@ class OctopusEvNextDispatchStartSensor(OctopusCoordinatorEntity, SensorEntity):
         account_data = _get_account_data(self.coordinator, self._account_number)
         if not account_data:
             return None
-        start, _ = _effective_dispatch_window(account_data)
-        return start
+        return _dispatch_window(account_data).get("start")
 
     @property
     def extra_state_attributes(self) -> dict[str, Any]:
         account_data = _get_account_data(self.coordinator, self._account_number)
         if not account_data:
             return {}
-        eff_start, eff_end = _effective_dispatch_window(account_data)
-        dispatch = _find_next_dispatch(
-            account_data.get("planned_dispatches") or [], eff_start
-        )
+        window = _dispatch_window(account_data)
+        end = window.get("end")
         return {
-            "end": eff_end.isoformat() if eff_end else None,
-            "energy_kwh": (dispatch or {}).get("deltaKwh"),
-            "type": (dispatch or {}).get("type"),
+            "end": end.isoformat() if end else None,
+            "energy_kwh": window.get("energy_kwh"),
+            "type": window.get("type"),
         }
 
     @property
@@ -1714,8 +1680,7 @@ class OctopusEvNextDispatchStartSensor(OctopusCoordinatorEntity, SensorEntity):
             or not account_data
         ):
             return False
-        start, _ = _effective_dispatch_window(account_data)
-        return start is not None
+        return _dispatch_window(account_data).get("start") is not None
 
 
 class OctopusEvNextDispatchEndSensor(OctopusCoordinatorEntity, SensorEntity):
@@ -1734,22 +1699,19 @@ class OctopusEvNextDispatchEndSensor(OctopusCoordinatorEntity, SensorEntity):
         account_data = _get_account_data(self.coordinator, self._account_number)
         if not account_data:
             return None
-        _, end = _effective_dispatch_window(account_data)
-        return end
+        return _dispatch_window(account_data).get("end")
 
     @property
     def extra_state_attributes(self) -> dict[str, Any]:
         account_data = _get_account_data(self.coordinator, self._account_number)
         if not account_data:
             return {}
-        eff_start, _eff_end = _effective_dispatch_window(account_data)
-        dispatch = _find_next_dispatch(
-            account_data.get("planned_dispatches") or [], eff_start
-        )
+        window = _dispatch_window(account_data)
+        start = window.get("start")
         return {
-            "start": eff_start.isoformat() if eff_start else None,
-            "energy_kwh": (dispatch or {}).get("deltaKwh"),
-            "type": (dispatch or {}).get("type"),
+            "start": start.isoformat() if start else None,
+            "energy_kwh": window.get("energy_kwh"),
+            "type": window.get("type"),
         }
 
     @property
@@ -1761,8 +1723,7 @@ class OctopusEvNextDispatchEndSensor(OctopusCoordinatorEntity, SensorEntity):
             or not account_data
         ):
             return False
-        _, end = _effective_dispatch_window(account_data)
-        return end is not None
+        return _dispatch_window(account_data).get("end") is not None
 
 
 class OctopusEvPlannedDispatchesSensor(OctopusCoordinatorEntity, SensorEntity):
@@ -1788,30 +1749,9 @@ class OctopusEvPlannedDispatchesSensor(OctopusCoordinatorEntity, SensorEntity):
         account_data = _get_account_data(self.coordinator, self._account_number)
         if not account_data:
             return {}
-        now = utcnow()
         current_start = account_data.get("current_start")
         current_end = account_data.get("current_end")
-        dispatches = account_data.get("planned_dispatches") or []
-
-        slots = []
-        for d in sorted(dispatches, key=lambda x: x.get("start", "")):
-            try:
-                raw_start = d.get("start", "")
-                raw_end = d.get("end", "")
-                ds = _parse_dt(raw_start) if raw_start else None
-                de = _parse_dt(raw_end) if raw_end else None
-                is_active = bool(ds and de and as_utc(ds) <= now <= as_utc(de))
-            except (TypeError, ValueError, AttributeError):
-                is_active = False
-            slots.append(
-                {
-                    "start": d.get("start"),
-                    "end": d.get("end"),
-                    "energy_kwh": d.get("deltaKwh"),
-                    "type": d.get("type"),
-                    "is_active": is_active,
-                }
-            )
+        slots = account_data.get("dispatch_slots") or []
 
         return {
             "dispatches": slots,

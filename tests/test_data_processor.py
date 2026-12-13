@@ -1,7 +1,7 @@
 """Tests for custom_components/octopus_energy_it/data_processor.py.
 
 Covers:
-  - _select_current_product
+  - product_valid_at, dispatch_plan
   - process_api_data (ledger extraction, supply-point parsing, dispatch windows,
     product selection, gas/electricity readings, fallback tariff)
 """
@@ -14,11 +14,12 @@ from unittest.mock import AsyncMock, MagicMock, patch
 import pytest
 
 from custom_components.octopus_energy_it.data_processor import (
-    _select_current_product,
     build_electricity_reading,
     device_battery_size_kwh,
     device_model,
+    dispatch_plan,
     process_api_data,
+    product_valid_at,
 )
 
 _UTC = UTC
@@ -32,18 +33,15 @@ _NOW = datetime(2026, 3, 18, 12, 0, 0, tzinfo=_UTC)
 
 
 # ---------------------------------------------------------------------------
-# _select_current_product
+# product_valid_at
 # ---------------------------------------------------------------------------
 
 
-class TestSelectCurrentProduct:
-    """Tests for _select_current_product."""
-
-    _PATCH = "custom_components.octopus_energy_it.data_processor.utcnow"
+class TestProductValidAt:
+    """Tests for product_valid_at."""
 
     def _call(self, products, now=_NOW):
-        with patch(self._PATCH, return_value=now):
-            return _select_current_product(products)
+        return product_valid_at(products, now)
 
     def test_empty_list_returns_none(self):
         assert self._call([]) is None
@@ -99,13 +97,109 @@ class TestSelectCurrentProduct:
         assert result is not None
         assert result["code"] == "NOW"
 
-    def test_product_expiring_exactly_now_is_still_current(self):
+    def test_product_ending_exactly_now_is_no_longer_valid(self):
+        """validTo is exclusive: the product that starts there takes over."""
         start = _iso(_NOW - timedelta(days=1))
-        products = [{"code": "EXPIRING", "validFrom": start, "validTo": _iso(_NOW)}]
-        # validTo == now → vt is not > now so the product passes the filter
-        result = self._call(products)
-        assert result is not None
-        assert result["code"] == "EXPIRING"
+        ended = {"code": "ENDED", "validFrom": start, "validTo": _iso(_NOW)}
+        assert self._call([ended]) is None
+        successor = {"code": "NEXT", "validFrom": _iso(_NOW)}
+        assert self._call([ended, successor])["code"] == "NEXT"
+
+    def test_unreadable_valid_to_means_no_end(self):
+        start = _iso(_NOW - timedelta(days=1))
+        product = {"code": "OPEN", "validFrom": start, "validTo": "not-a-date"}
+        assert self._call([product])["code"] == "OPEN"
+
+
+# ---------------------------------------------------------------------------
+# dispatch_plan
+# ---------------------------------------------------------------------------
+
+
+def _dispatch(start_h, end_h, **extra):
+    return {
+        "start": _iso(_NOW + timedelta(hours=start_h)),
+        "end": _iso(_NOW + timedelta(hours=end_h)),
+        **extra,
+    }
+
+
+class TestDispatchPlan:
+    def test_no_dispatches(self):
+        assert dispatch_plan([], _NOW) == {
+            "current_start": None,
+            "current_end": None,
+            "next_start": None,
+            "next_end": None,
+            "dispatch_window": None,
+            "dispatch_slots": [],
+        }
+
+    def test_active_dispatch_is_the_window_and_the_next_one_follows(self):
+        active = _dispatch(-1, 1, deltaKwh=3.5, type="SMART")
+        later = _dispatch(2, 3, deltaKwh=7.0, type="BOOST")
+        plan = dispatch_plan([later, active], _NOW)
+
+        assert plan["current_start"] == _NOW - timedelta(hours=1)
+        assert plan["current_end"] == _NOW + timedelta(hours=1)
+        assert plan["next_start"] == _NOW + timedelta(hours=2)
+        assert plan["next_end"] == _NOW + timedelta(hours=3)
+        assert plan["dispatch_window"] == {
+            "start": _NOW - timedelta(hours=1),
+            "end": _NOW + timedelta(hours=1),
+            "energy_kwh": 3.5,
+            "type": "SMART",
+        }
+        assert [slot["is_active"] for slot in plan["dispatch_slots"]] == [True, False]
+        assert plan["dispatch_slots"][1] == {
+            "start": later["start"],
+            "end": later["end"],
+            "energy_kwh": 7.0,
+            "type": "BOOST",
+            "is_active": False,
+        }
+
+    def test_without_an_active_dispatch_the_window_is_the_next_one(self):
+        plan = dispatch_plan(
+            [_dispatch(5, 6), _dispatch(2, 3, deltaKwh=1.0), _dispatch(-3, -2)], _NOW
+        )
+        assert plan["current_start"] is None
+        assert plan["dispatch_window"]["start"] == _NOW + timedelta(hours=2)
+        assert plan["dispatch_window"]["energy_kwh"] == 1.0
+        assert plan["next_start"] == _NOW + timedelta(hours=2)
+
+    def test_only_past_dispatches_leave_no_window(self):
+        plan = dispatch_plan([_dispatch(-3, -2)], _NOW)
+        assert plan["dispatch_window"] is None
+        assert len(plan["dispatch_slots"]) == 1
+
+    def test_start_and_end_instants_are_inclusive(self):
+        assert dispatch_plan([_dispatch(0, 1)], _NOW)["current_start"] == _NOW
+        assert dispatch_plan([_dispatch(-1, 0)], _NOW)["current_end"] == _NOW
+
+    def test_slots_are_ordered_as_instants_not_as_strings(self):
+        # 13:00+02:00 is 11:00 UTC, before 12:30+00:00, but sorts after it.
+        early = {
+            "start": "2026-03-18T13:00:00+02:00",
+            "end": "2026-03-18T13:30:00+02:00",
+        }
+        late = {
+            "start": "2026-03-18T12:30:00+00:00",
+            "end": "2026-03-18T13:00:00+00:00",
+        }
+        plan = dispatch_plan([late, early], _NOW - timedelta(hours=6))
+        assert [slot["start"] for slot in plan["dispatch_slots"]] == [
+            early["start"],
+            late["start"],
+        ]
+        assert plan["next_start"] == datetime(2026, 3, 18, 11, 0, tzinfo=_UTC)
+
+    def test_unreadable_dispatch_is_listed_last_and_never_active(self):
+        bad = {"start": "not-a-date", "end": "also-not-a-date", "type": "SMART"}
+        plan = dispatch_plan([bad, _dispatch(-1, 1)], _NOW)
+        assert [slot["is_active"] for slot in plan["dispatch_slots"]] == [True, False]
+        assert plan["dispatch_slots"][1]["start"] == "not-a-date"
+        assert plan["current_start"] == _NOW - timedelta(hours=1)
 
 
 # ---------------------------------------------------------------------------
@@ -419,6 +513,12 @@ class TestProcessApiDataDispatches:
             result = await process_api_data(data, ACCOUNT, api, {})
         assert result[ACCOUNT]["current_start"] is not None
         assert result[ACCOUNT]["current_end"] is not None
+        # The whole plan is stored for the entities to read.
+        expected = dispatch_plan(data["plannedDispatches"], _NOW)
+        for key, value in expected.items():
+            assert result[ACCOUNT][key] == value
+        assert result[ACCOUNT]["dispatch_window"]["start"] == _NOW - timedelta(hours=1)
+        assert result[ACCOUNT]["dispatch_slots"][0]["is_active"] is True
 
     @pytest.mark.asyncio
     async def test_future_dispatch_sets_next_start_end(self):
