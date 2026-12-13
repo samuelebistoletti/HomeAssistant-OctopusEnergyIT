@@ -440,3 +440,67 @@ class TestChargingStatistics:
             "A-1", account, smart_charging_discount=0.3
         )
         assert recorder.added == []
+
+
+class TestBilledStatistics:
+    MONTHS = [
+        {"month": "2026-09-01", "consumption": 0.0, "cost": 13.32},
+        {"month": "2026-10-01", "consumption": 2.0, "cost": 15.0},
+        {"month": "2026-11-01", "consumption": 9.0, "cost": 19.01},
+    ]
+
+    def test_monthly_rows_start_on_local_first_day(self):
+        rows = stats_mod.monthly_rows(self.MONTHS, "cost")
+        assert [row["start"] for row in rows] == [
+            _local_midnight(2026, 9, 1),
+            _local_midnight(2026, 10, 1),
+            _local_midnight(2026, 11, 1),
+        ]
+        assert [row["state"] for row in rows] == [13.32, 15.0, 19.01]
+        assert [row["sum"] for row in rows] == [13.32, 28.32, 47.33]
+
+    def test_monthly_rows_skip_missing_values(self):
+        months = [{"month": "2026-09-01", "cost": None}, {"month": None, "cost": 1}]
+        assert stats_mod.monthly_rows(months, "cost") == []
+
+    async def test_imports_billed_consumption_and_cost_once(self, recorder):
+        importer = StatisticsImporter(_hass())
+        account = {"bills": {"gas": {"monthly": self.MONTHS}}}
+        await importer.async_import_account("A-1", account)
+
+        (cons_meta, cons_rows), (cost_meta, cost_rows) = recorder.added
+        assert (
+            cons_meta["statistic_id"] == "octopus_energy_it:a_1_gas_billed_consumption"
+        )
+        assert cons_meta["unit_of_measurement"] == "m³"
+        assert cons_meta["unit_class"] == "volume"
+        assert cons_rows[-1]["sum"] == 11.0
+        assert cost_meta["statistic_id"] == "octopus_energy_it:a_1_gas_billed_cost"
+        assert cost_meta["unit_of_measurement"] == "EUR"
+        assert cost_rows[-1]["sum"] == 47.33
+
+        # Unchanged bills: nothing is written again.
+        await importer.async_import_account("A-1", account)
+        assert len(recorder.added) == 2
+
+        # A re-billed month rewrites the whole series.
+        rebilled = [dict(m) for m in self.MONTHS]
+        rebilled[1]["cost"] = 16.0
+        await importer.async_import_account(
+            "A-1", {"bills": {"gas": {"monthly": rebilled}}}
+        )
+        assert len(recorder.added) == 3
+        _meta, rows = recorder.added[-1]
+        assert [row["sum"] for row in rows] == [13.32, 29.32, 48.33]
+
+    async def test_electricity_billed_series_in_kwh(self, recorder):
+        months = [{"month": "2026-10-01", "consumption": 499.0, "cost": 119.63}]
+        await StatisticsImporter(_hass()).async_import_account(
+            "A-1", {"bills": {"electricity": {"monthly": months}}}
+        )
+        (cons_meta, _), (cost_meta, _) = recorder.added
+        assert cons_meta["unit_of_measurement"] == "kWh"
+        assert cons_meta["unit_class"] == "energy"
+        assert (
+            cost_meta["statistic_id"] == "octopus_energy_it:a_1_electricity_billed_cost"
+        )

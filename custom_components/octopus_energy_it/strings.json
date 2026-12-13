@@ -107,6 +107,15 @@
     },
     "gas_reading_failed": {
       "message": "The gas reading could not be sent to Octopus. Check the log for details."
+    },
+    "bill_not_found": {
+      "message": "No matching bill was found. With more than one Octopus account, also give the account number."
+    },
+    "bill_pdf_failed": {
+      "message": "The bill PDF could not be read from Octopus. Check the log for details."
+    },
+    "bill_pdf_missing": {
+      "message": "Octopus has no PDF for bill {bill}."
     }
   },
   "issues": {
@@ -265,6 +274,18 @@
       },
       "last_charging_session": {
         "name": "Last charging session"
+      },
+      "electricity_last_bill": {
+        "name": "Last electricity bill"
+      },
+      "gas_last_bill": {
+        "name": "Last gas bill"
+      },
+      "electricity_amount_to_pay": {
+        "name": "Electricity amount to pay"
+      },
+      "gas_amount_to_pay": {
+        "name": "Gas amount to pay"
       }
     },
     "binary_sensor": {
@@ -291,6 +312,18 @@
     "select": {
       "ev_ready_time_select": {
         "name": "EV charge end time"
+      }
+    },
+    "event": {
+      "new_bill": {
+        "name": "New bill",
+        "state_attributes": {
+          "event_type": {
+            "state": {
+              "new_bill": "New bill"
+            }
+          }
+        }
       }
     }
   },
@@ -347,6 +380,32 @@
           "name": "Account number",
           "description": "Only needed when more than one Octopus account has a gas supply."
         }
+      }
+    },
+    "get_bill_pdf": {
+      "name": "Get bill PDF",
+      "description": "Returns a temporary link (about an hour) to the PDF of a bill: the latest one, unless a bill number is given.",
+      "fields": {
+        "account_number": {
+          "name": "Account number",
+          "description": "Only needed when the login has more than one Octopus account."
+        },
+        "commodity": {
+          "name": "Supply",
+          "description": "Electricity or gas; any if omitted."
+        },
+        "bill_number": {
+          "name": "Bill number",
+          "description": "Number printed on the bill, e.g. KE-26-1B2C3D4E-011; the latest bill if omitted."
+        }
+      }
+    }
+  },
+  "selector": {
+    "commodity": {
+      "options": {
+        "electricity": "Electricity",
+        "gas": "Gas"
       }
     }
   }

@@ -19,6 +19,8 @@ TO_REDACT = {
     "account_number",
     "account_numbers",
     "number",
+    "bill_number",
+    "unpaid_bills",
     "pod",
     "pdr",
     "electricity_pod",

@@ -17,6 +17,7 @@ from homeassistant.helpers.aiohttp_client import (
 import homeassistant.helpers.config_validation as cv
 from homeassistant.helpers.typing import ConfigType
 
+from .bill_pdf import OctopusBillPdfView
 from .const import DOMAIN
 from .coordinator import (
     PUBLIC_DEVICE_IDENTIFIER,
@@ -37,6 +38,7 @@ _LOGGER = logging.getLogger(__name__)
 
 PLATFORMS: list[Platform] = [
     Platform.BINARY_SENSOR,
+    Platform.EVENT,
     Platform.SENSOR,
     Platform.SWITCH,
     Platform.NUMBER,
@@ -47,8 +49,9 @@ CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
 
 
 async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
-    """Register the service actions once, independently of config entries."""
+    """Register the service actions and the bill PDF view once."""
     async_setup_services(hass)
+    hass.http.register_view(OctopusBillPdfView())
     return True
 
 

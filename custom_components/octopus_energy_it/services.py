@@ -6,16 +6,24 @@ import logging
 from typing import TYPE_CHECKING
 
 from homeassistant.config_entries import ConfigEntryState
-from homeassistant.core import HomeAssistant, ServiceCall, callback
+from homeassistant.core import (
+    HomeAssistant,
+    ServiceCall,
+    ServiceResponse,
+    SupportsResponse,
+    callback,
+)
 from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
 import homeassistant.helpers.config_validation as cv
 from homeassistant.util import dt as dt_util
 import voluptuous as vol
 
+from .bills import find_bill
 from .const import DOMAIN
 from .entity import device_time_window
 from .octopus_energy_it import (
     OctopusEnergyITConnectionError,
+    OctopusEnergyITError,
     OctopusEnergyITRequestError,
 )
 
@@ -60,6 +68,18 @@ _GAS_READING_ERRORS = {
     "KT-IT-6410": "gas_reading_invalid",
     "KT-IT-6411": "gas_reading_not_needed",
 }
+
+SERVICE_GET_BILL_PDF = "get_bill_pdf"
+ATTR_COMMODITY = "commodity"
+ATTR_BILL_NUMBER = "bill_number"
+
+GET_BILL_PDF_SCHEMA = vol.Schema(
+    {
+        vol.Optional(ATTR_ACCOUNT_NUMBER): cv.string,
+        vol.Optional(ATTR_COMMODITY): vol.In(["electricity", "gas"]),
+        vol.Optional(ATTR_BILL_NUMBER): cv.string,
+    }
+)
 
 SET_DEVICE_PREFERENCES_SCHEMA = vol.Schema(
     {
@@ -229,6 +249,69 @@ async def _async_submit_gas_reading(call: ServiceCall) -> None:
     await runtime.coordinator.async_request_refresh()
 
 
+def _find_bill_owner(
+    hass: HomeAssistant,
+    account_number: str | None,
+    commodity: str | None,
+    bill_number: str | None,
+) -> tuple[OctopusEnergyITRuntimeData, str, dict] | None:
+    """Return the runtime data, account number and bill the call refers to.
+
+    Without a bill number the latest bill is used, which needs a single
+    account (or *account_number*).
+    """
+    matches = []
+    for entry in hass.config_entries.async_entries(DOMAIN):
+        if entry.state is not ConfigEntryState.LOADED:
+            continue
+        runtime = entry.runtime_data
+        for number, account in (runtime.coordinator.data or {}).items():
+            if account_number not in (None, number):
+                continue
+            bill = find_bill(account.get("bills") or {}, bill_number, commodity)
+            if bill is not None:
+                matches.append((runtime, number, bill))
+    return matches[0] if len(matches) == 1 else None
+
+
+async def _async_get_bill_pdf(call: ServiceCall) -> ServiceResponse:
+    """Return a temporary link to the PDF of a bill."""
+    found = _find_bill_owner(
+        call.hass,
+        call.data.get(ATTR_ACCOUNT_NUMBER),
+        call.data.get(ATTR_COMMODITY),
+        call.data.get(ATTR_BILL_NUMBER),
+    )
+    if found is None:
+        raise ServiceValidationError(
+            translation_domain=DOMAIN, translation_key="bill_not_found"
+        )
+    runtime, account_number, bill = found
+    try:
+        attachment = await runtime.api.fetch_bill_attachment(
+            account_number, bill["id"], bill.get("bill_type")
+        )
+    except OctopusEnergyITError as err:
+        raise HomeAssistantError(
+            translation_domain=DOMAIN, translation_key="bill_pdf_failed"
+        ) from err
+    if not attachment:
+        raise HomeAssistantError(
+            translation_domain=DOMAIN,
+            translation_key="bill_pdf_missing",
+            translation_placeholders={"bill": bill["number"]},
+        )
+    return {
+        "account_number": account_number,
+        "bill_number": bill["number"],
+        "commodity": bill["commodity"],
+        "issued_date": bill["issued_date"],
+        "filename": attachment["filename"],
+        "url": attachment["url"],
+        "expires_at": attachment["expires_at"],
+    }
+
+
 @callback
 def async_setup_services(hass: HomeAssistant) -> None:
     """Register the integration's service actions."""
@@ -249,4 +332,11 @@ def async_setup_services(hass: HomeAssistant) -> None:
         SERVICE_SUBMIT_GAS_READING,
         _async_submit_gas_reading,
         schema=SUBMIT_GAS_READING_SCHEMA,
+    )
+    hass.services.async_register(
+        DOMAIN,
+        SERVICE_GET_BILL_PDF,
+        _async_get_bill_pdf,
+        schema=GET_BILL_PDF_SCHEMA,
+        supports_response=SupportsResponse.ONLY,
     )

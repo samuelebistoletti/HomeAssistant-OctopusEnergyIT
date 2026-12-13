@@ -8,6 +8,8 @@ from typing import Any
 
 from homeassistant.util.dt import as_utc, parse_datetime, utcnow
 
+from .bills import process_bills
+
 _LOGGER = logging.getLogger(__name__)
 
 
@@ -267,6 +269,11 @@ async def process_api_data(  # noqa: C901 - sequential extraction steps
     result_data[account_number]["gas_balance"] = gas_balance_eur
     result_data[account_number]["heat_balance"] = heat_balance_eur
     result_data[account_number]["other_ledgers"] = other_ledgers
+
+    # Bills, per supply (cached for hours by the API client).
+    result_data[account_number]["bills"] = process_bills(
+        await api.fetch_bills(account_number)
+    )
 
     _LOGGER.debug(
         "Processed %d ledgers for account %s: elec=%.2f, gas=%.2f, heat=%.2f, other=%d",

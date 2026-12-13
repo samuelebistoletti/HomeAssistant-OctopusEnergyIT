@@ -17,6 +17,7 @@ from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.util.dt import as_utc, parse_datetime as _parse_dt, utcnow
 
+from .bill_pdf import BILL_PDF_RENEW, signed_bill_pdf_path
 from .data_processor import device_battery_size_kwh, device_model
 from .entity import OctopusCoordinatorEntity, OctopusPublicProductsEntity, boost_flags
 
@@ -303,6 +304,13 @@ def _build_sensors_for_account(  # noqa: C901 - flat list of optional sensors
         sensors.append(OctopusEvNextDispatchStartSensor(account_number, coordinator))
         sensors.append(OctopusEvNextDispatchEndSensor(account_number, coordinator))
         sensors.append(OctopusEvPlannedDispatchesSensor(account_number, coordinator))
+
+    for commodity, supply in (account_data.get("bills") or {}).items():
+        sensors.append(OctopusLastBillSensor(account_number, coordinator, commodity))
+        if supply.get("amount_to_pay") is not None:
+            sensors.append(
+                OctopusAmountToPaySensor(account_number, coordinator, commodity)
+            )
 
     if account_data.get("heat_balance", 0):
         sensors.append(OctopusHeatBalanceSensor(account_number, coordinator))
@@ -2040,4 +2048,128 @@ class OctopusLastChargingSessionSensor(OctopusCoordinatorEntity, SensorEntity):
             "session_type": session.get("type"),
             "state_of_charge_change": session.get("soc_change"),
             "state_of_charge_final": session.get("soc_final"),
+        }
+
+
+def _bill_supply(coordinator, account_number, commodity) -> dict[str, Any] | None:
+    account_data = _get_account_data(coordinator, account_number) or {}
+    return (account_data.get("bills") or {}).get(commodity)
+
+
+_BILL_ATTRIBUTES = (
+    "number",
+    "issued_date",
+    "period_start",
+    "period_end",
+    "due_date",
+    "amount_remaining",
+    "charges",
+    "credits",
+    "vat",
+    "consumption",
+    "unit",
+    "energy_cost",
+    "fixed_cost",
+    "unit_price",
+)
+_RECENT_BILL_ATTRIBUTES = (
+    "number",
+    "issued_date",
+    "period_start",
+    "period_end",
+    "amount",
+    "amount_remaining",
+    "due_date",
+    "consumption",
+    "unit",
+)
+
+
+class OctopusLastBillSensor(OctopusCoordinatorEntity, SensorEntity):
+    """Amount of the latest bill of a supply, with its details as attributes."""
+
+    _attr_device_class = SensorDeviceClass.MONETARY
+    _attr_native_unit_of_measurement = "€"
+    _attr_icon = "mdi:receipt-text"
+    _unrecorded_attributes = frozenset({"recent_bills", "pdf_url"})
+
+    def __init__(self, account_number, coordinator, commodity: str) -> None:
+        super().__init__(account_number, coordinator)
+        self._commodity = commodity
+        self._attr_translation_key = f"{commodity}_last_bill"
+        self._attr_unique_id = f"octopus_{account_number}_{commodity}_last_bill"
+        # (bill ID, signed at, signed path) of the PDF link
+        self._pdf_link: tuple[str, datetime, str] | None = None
+
+    def _latest(self) -> dict[str, Any] | None:
+        supply = _bill_supply(self.coordinator, self._account_number, self._commodity)
+        return (supply or {}).get("latest")
+
+    def _pdf_url(self, bill: dict[str, Any]) -> str | None:
+        """Return a signed link to the bill PDF, renewed well before it expires.
+
+        The state is written every 30 seconds: signing a new link each time
+        would change the attribute at every update.
+        """
+        if not bill.get("has_pdf") or self.hass is None:
+            return None
+        now = utcnow()
+        cached = self._pdf_link
+        if cached and cached[0] == bill["id"] and now - cached[1] < BILL_PDF_RENEW:
+            return cached[2]
+        path = signed_bill_pdf_path(
+            self.hass,
+            self.coordinator.config_entry.entry_id,
+            self._account_number,
+            bill["id"],
+        )
+        self._pdf_link = (bill["id"], now, path)
+        return path
+
+    @property
+    def native_value(self) -> float | None:
+        bill = self._latest()
+        return bill.get("amount") if bill else None
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        bill = self._latest() or {}
+        supply = (
+            _bill_supply(self.coordinator, self._account_number, self._commodity) or {}
+        )
+        attributes = {key: bill.get(key) for key in _BILL_ATTRIBUTES}
+        attributes["pdf_url"] = self._pdf_url(bill)
+        attributes["recent_bills"] = [
+            {key: item.get(key) for key in _RECENT_BILL_ATTRIBUTES}
+            for item in supply.get("recent") or []
+        ]
+        return attributes
+
+
+class OctopusAmountToPaySensor(OctopusCoordinatorEntity, SensorEntity):
+    """What is left to pay on the bills of a supply, with the next due date."""
+
+    _attr_device_class = SensorDeviceClass.MONETARY
+    _attr_native_unit_of_measurement = "€"
+    _attr_icon = "mdi:cash-clock"
+
+    def __init__(self, account_number, coordinator, commodity: str) -> None:
+        super().__init__(account_number, coordinator)
+        self._commodity = commodity
+        self._attr_translation_key = f"{commodity}_amount_to_pay"
+        self._attr_unique_id = f"octopus_{account_number}_{commodity}_amount_to_pay"
+
+    @property
+    def native_value(self) -> float | None:
+        supply = _bill_supply(self.coordinator, self._account_number, self._commodity)
+        return (supply or {}).get("amount_to_pay")
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        supply = (
+            _bill_supply(self.coordinator, self._account_number, self._commodity) or {}
+        )
+        return {
+            "due_date": supply.get("due_date"),
+            "unpaid_bills": supply.get("unpaid_bills") or [],
         }

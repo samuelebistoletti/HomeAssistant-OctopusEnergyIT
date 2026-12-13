@@ -208,6 +208,7 @@ def _install_stubs() -> None:
             SWITCH="switch",
             NUMBER="number",
             SELECT="select",
+            EVENT="event",
         )
 
     _core = _stub("homeassistant.core")
@@ -215,6 +216,11 @@ def _install_stubs() -> None:
         _core.HomeAssistant = type("HomeAssistant", (), {})
         _core.ServiceCall = type("ServiceCall", (), {})
         _core.callback = lambda f: f
+    if not hasattr(_core, "SupportsResponse"):
+        _core.SupportsResponse = types.SimpleNamespace(
+            NONE="none", OPTIONAL="optional", ONLY="only"
+        )
+        _core.ServiceResponse = dict
 
     _exc = _stub("homeassistant.exceptions")
     if not hasattr(_exc, "HomeAssistantError"):
@@ -472,6 +478,49 @@ def _install_stubs() -> None:
     if not hasattr(_sel, "SelectEntity"):
         _sel.SelectEntity = type("SelectEntity", (), {})
 
+    _event = _stub("homeassistant.components.event")
+    if not hasattr(_event, "EventEntity"):
+
+        class _EventEntity:
+            """Records the triggered events like Home Assistant's EventEntity."""
+
+            def _trigger_event(self, event_type, event_attributes=None):
+                self.__dict__.setdefault("triggered", []).append(
+                    (event_type, event_attributes)
+                )
+
+            async def async_get_last_state(self):
+                return None
+
+        _event.EventEntity = _EventEntity
+
+    _http = _stub("homeassistant.components.http")
+    if not hasattr(_http, "HomeAssistantView"):
+
+        class _HomeAssistantView:
+            @staticmethod
+            def json_message(message, status_code=200):
+                return {"message": message, "status": status_code}
+
+        _http.HomeAssistantView = _HomeAssistantView
+        _http.KEY_HASS = "hass"
+        _http_auth = _stub("homeassistant.components.http.auth")
+        _http_auth.async_sign_path = MagicMock(
+            side_effect=lambda _hass, path, _expires, **_kw: f"{path}?authSig=x"
+        )
+
+    _web = _stub("aiohttp.web")
+    if not hasattr(_web, "HTTPFound"):
+
+        class _HTTPFound(Exception):
+            def __init__(self, location):
+                super().__init__(location)
+                self.location = location
+
+        _web.HTTPFound = _HTTPFound
+        _web.Request = object
+        _web.StreamResponse = object
+
 
 _install_stubs()
 
@@ -534,6 +583,7 @@ def mock_api():
     api.get_vehicle_devices = AsyncMock(return_value=[])
     api.fetch_gas_meter_readings = AsyncMock(return_value=[])
     api.fetch_electricity_measurements = AsyncMock(return_value=[])
+    api.fetch_bills = AsyncMock(return_value=[])
     return api
 
 

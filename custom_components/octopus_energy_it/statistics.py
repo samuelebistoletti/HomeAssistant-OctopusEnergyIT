@@ -48,6 +48,13 @@ GAS = "gas_consumption"
 SMART_CHARGING = "smart_charging"
 BOOST_CHARGING = "boost_charging"
 SMART_CHARGING_SAVING = "smart_charging_saving"
+BILLED = {
+    "electricity": ("electricity_billed_consumption", "electricity_billed_cost"),
+    "gas": ("gas_billed_consumption", "gas_billed_cost"),
+}
+# Units of the billed consumption: Octopus bills gas in standard cubic metres
+# (Smc), which Home Assistant has no unit for; they are stored as m³.
+_BILLED_UNITS = {"electricity": ("kWh", "energy"), "gas": ("m³", "volume")}
 
 _NAMES = {
     ELECTRICITY: "Octopus {account} electricity consumption",
@@ -56,6 +63,10 @@ _NAMES = {
     SMART_CHARGING: "Octopus {account} smart charging",
     BOOST_CHARGING: "Octopus {account} boost charging",
     SMART_CHARGING_SAVING: "Octopus {account} estimated smart charging saving",
+    "electricity_billed_consumption": "Octopus {account} billed electricity consumption",
+    "electricity_billed_cost": "Octopus {account} billed electricity cost",
+    "gas_billed_consumption": "Octopus {account} billed gas consumption",
+    "gas_billed_cost": "Octopus {account} billed gas cost",
 }
 
 # Session types of SmartFlexChargingSession.type
@@ -182,6 +193,30 @@ def period_rows(
     return rows, Cursor(last_start, running)
 
 
+def monthly_rows(months: Iterable[dict[str, Any]], key: str) -> list[dict[str, Any]]:
+    """Return one statistic row per billed month, booked at its local first day.
+
+    The whole series is rebuilt from zero: Octopus can re-bill a past month,
+    which changes every later ``sum``.
+    """
+    rows: list[dict[str, Any]] = []
+    running = 0.0
+    for month in months:
+        day = dt_util.parse_date(month.get("month") or "")
+        value = month.get(key)
+        if day is None or value is None:
+            continue
+        running += float(value)
+        rows.append(
+            {
+                "start": dt_util.as_utc(dt_util.start_of_local_day(day)),
+                "state": round(float(value), 4),
+                "sum": round(running, 4),
+            }
+        )
+    return rows
+
+
 def readings_to_points(
     readings: Iterable[dict[str, Any]], *, date_key: str
 ) -> list[tuple[datetime, float]]:
@@ -209,6 +244,8 @@ class StatisticsImporter:
         """Start with no cached cursors; they are read from the recorder once."""
         self._hass = hass
         self._cursors: dict[str, Cursor] = {}
+        # statistic ID -> rows last written by async_import_bills
+        self._billed: dict[str, list[dict[str, Any]]] = {}
 
     async def _cursor(self, stat_id: str) -> Cursor:
         if (cursor := self._cursors.get(stat_id)) is not None:
@@ -370,6 +407,8 @@ class StatisticsImporter:
                 account_number, GAS, gas, unit="m³", unit_class="volume"
             )
 
+        self.async_import_bills(account_number, account.get("bills") or {})
+
         price = _flat_electricity_price(account)
         for device in account.get("devices") or []:
             if isinstance(device, dict) and device.get("id"):
@@ -379,6 +418,36 @@ class StatisticsImporter:
                     price=price,
                     discount=smart_charging_discount,
                 )
+
+    def async_import_bills(self, account_number: str, supplies: dict[str, Any]) -> None:
+        """Import the billed consumption and cost of each month, per supply.
+
+        A series is rewritten whole, and only when its rows changed (bills
+        are read again every few hours and rarely change).
+        """
+        for commodity, supply in supplies.items():
+            if commodity not in BILLED:
+                continue
+            months = supply.get("monthly") or []
+            consumption_kind, cost_kind = BILLED[commodity]
+            unit, unit_class = _BILLED_UNITS[commodity]
+            for kind, key, kind_unit, kind_class in (
+                (consumption_kind, "consumption", unit, unit_class),
+                (cost_kind, "cost", self._hass.config.currency, None),
+            ):
+                stat_id = statistic_id(account_number, kind)
+                rows = monthly_rows(months, key)
+                if not rows or self._billed.get(stat_id) == rows:
+                    continue
+                self._write(
+                    stat_id,
+                    _NAMES[kind].format(account=account_number),
+                    rows,
+                    Cursor(rows[-1]["start"], rows[-1]["sum"]),
+                    unit=kind_unit,
+                    unit_class=kind_class,
+                )
+                self._billed[stat_id] = rows
 
 
 def _flat_electricity_price(account: dict[str, Any]) -> float | None:

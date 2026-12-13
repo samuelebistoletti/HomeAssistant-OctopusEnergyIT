@@ -542,6 +542,95 @@ query RateLimitInfo {
 """
 
 
+# Bills of an account, newest first. Italian bills are PeriodBasedDocumentType
+# (one per supply and month); the other types are read for older accounts.
+# ``openingBalance``/``closingBalance`` are left out on purpose: on some
+# period-based documents they fail with KT-CT-7899, which nulls the whole bill.
+BILL_TRANSACTION_FIELDS = """
+__typename
+postedDate
+title
+reasonCode
+amounts { net tax gross }
+... on BillCharge {
+  consumption { startDate endDate quantity unit usageCost supplyCharge }
+}
+"""
+
+BILLS_QUERY = f"""
+query Bills($accountNumber: String!, $first: Int!, $after: String) {{
+  account(accountNumber: $accountNumber) {{
+    bills(
+      first: $first
+      after: $after
+      orderBy: ISSUED_DATE_DESC
+      includeBillsWithoutPDF: true
+      includeHistoricStatements: true
+      includeInvoices: true
+    ) {{
+      pageInfo {{ hasNextPage endCursor }}
+      edges {{
+        node {{
+          __typename
+          id
+          billType
+          fromDate
+          toDate
+          issuedDate
+          attachments {{ edges {{ node {{ filename }} }} }}
+          ... on PeriodBasedDocumentType {{
+            identifier
+            isAnnulled
+            totalCharges {{ grossTotal taxTotal }}
+            totalCredits {{ grossTotal }}
+            documentDebtPosition {{ dueDate expectedAmount remainingAmount }}
+            transactions(first: 50) {{
+              edges {{ node {{ {BILL_TRANSACTION_FIELDS} }} }}
+            }}
+          }}
+          ... on StatementType {{
+            paymentDueDate
+            totalCharges {{ grossTotal taxTotal }}
+            totalCredits {{ grossTotal }}
+          }}
+          ... on InvoiceType {{
+            invoiceIdentifier: identifier
+            isAnnulled
+            totalCharges {{ grossTotal taxTotal }}
+            totalCredits {{ grossTotal }}
+          }}
+        }}
+      }}
+    }}
+  }}
+}}
+"""
+
+BILL_ATTACHMENTS_QUERY = """
+query BillAttachments($accountNumber: String!, $billId: ID!, $billType: BillTypeEnum) {
+  account(accountNumber: $accountNumber) {
+    bill(id: $billId, billType: $billType) {
+      id
+      attachments {
+        edges {
+          node {
+            filename
+            temporaryUrl
+            temporaryUrlExpiresAt
+          }
+        }
+      }
+    }
+  }
+}
+"""
+
+# Bills are monthly: read them again at most this often.
+BILLS_REFRESH = 6 * 60 * 60  # seconds
+BILLS_PAGE = 20
+BILLS_MAX_PAGES = 10
+
+
 def round_up_to_half_hour(moment: datetime) -> datetime:
     """Round *moment* up to the next :00 or :30 (Kraken rejects other boost end times)."""
     aligned = moment.replace(second=0, microsecond=0)
@@ -789,6 +878,8 @@ class OctopusEnergyIT:
         self._charging_sessions: dict[str, tuple[float, list[dict]]] = {}
         # devices whose whole session history was read in this run
         self._sessions_backfilled: set[str] = set()
+        # account_number -> (fetched_at timestamp, raw bills, newest first)
+        self._bills: dict[str, tuple[float, list[dict]]] = {}
         # HTTP status of the last request that failed with a plain 4xx response
         self._last_http_error: int | None = None
         # time.monotonic() before which login() does not contact the API
@@ -2225,6 +2316,100 @@ class OctopusEnergyIT:
             "soc_change": cls.to_float_or_none(node.get("stateOfChargeChange")),
             "soc_final": cls.to_float_or_none(node.get("stateOfChargeFinal")),
         }
+
+    async def fetch_bills(self, account_number: str) -> list[dict] | None:
+        """Return every bill of an account, newest first (cached ``BILLS_REFRESH``).
+
+        The whole history is read in pages each time: it is a few requests
+        every few hours, and Octopus re-bills past months. On an error the
+        cached bills are returned (None if there are none) and the request is
+        retried after ``READINGS_REFRESH``.
+        """
+        now = datetime.now(UTC).timestamp()
+        cached = self._bills.get(account_number)
+        if cached and now - cached[0] < BILLS_REFRESH:
+            return cached[1]
+
+        bills: list[dict] = []
+        after = None
+        for _page in range(BILLS_MAX_PAGES):
+            response = await self._execute_graphql(
+                BILLS_QUERY,
+                variables={
+                    "accountNumber": account_number,
+                    "first": BILLS_PAGE,
+                    "after": after,
+                },
+            )
+            connection = (
+                ((response or {}).get("data") or {}).get("account") or {}
+            ).get("bills")
+            if not isinstance(connection, dict):
+                _LOGGER.warning(
+                    "Could not read the bills of account %s: %s",
+                    account_number,
+                    (response or {}).get("errors"),
+                )
+                retry_at = now - BILLS_REFRESH + READINGS_REFRESH
+                if cached:
+                    self._bills[account_number] = (retry_at, cached[1])
+                    return cached[1]
+                return None
+            if response.get("errors"):
+                # A single malformed bill comes back as null with an error;
+                # keep the others.
+                _LOGGER.debug(
+                    "Partial errors reading bills of %s: %s",
+                    account_number,
+                    response["errors"][:3],
+                )
+            bills.extend(
+                edge["node"]
+                for edge in connection.get("edges") or []
+                if edge and edge.get("node")
+            )
+            page = connection.get("pageInfo") or {}
+            if not page.get("hasNextPage") or not page.get("endCursor"):
+                break
+            after = page["endCursor"]
+
+        self._bills[account_number] = (now, bills)
+        return bills
+
+    async def fetch_bill_attachment(
+        self, account_number: str, bill_id: str, bill_type: str | None = None
+    ) -> dict | None:
+        """Return the PDF of a bill: ``filename``, ``url`` and ``expires_at``.
+
+        The URL is generated by Octopus at each request and stays valid for a
+        short time (about an hour). Returns None when the bill has no PDF.
+        """
+        response = await self._execute_graphql(
+            BILL_ATTACHMENTS_QUERY,
+            variables={
+                "accountNumber": account_number,
+                "billId": bill_id,
+                "billType": bill_type or None,
+            },
+        )
+        if not isinstance(response, dict):
+            raise OctopusEnergyITConnectionError("Bill could not be read")
+        bill = ((response.get("data") or {}).get("account") or {}).get("bill")
+        if not bill and response.get("errors"):
+            first = response["errors"][0] or {}
+            raise OctopusEnergyITRequestError(
+                (first.get("extensions") or {}).get("errorCode"),
+                first.get("message") or "Bill could not be read",
+            )
+        for edge in ((bill or {}).get("attachments") or {}).get("edges") or []:
+            node = (edge or {}).get("node") or {}
+            if node.get("temporaryUrl"):
+                return {
+                    "filename": node.get("filename"),
+                    "url": node["temporaryUrl"],
+                    "expires_at": node.get("temporaryUrlExpiresAt"),
+                }
+        return None
 
     async def submit_gas_self_reading(
         self, pdr: str, consumption_value: int, reading_date: date | None = None

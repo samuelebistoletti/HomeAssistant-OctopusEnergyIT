@@ -64,3 +64,24 @@ submit_gas_reading:
       example: "A-1234ABCD"
       selector:
         text:
+
+get_bill_pdf:
+  fields:
+    account_number:
+      required: false
+      example: "A-1B2C3D4E"
+      selector:
+        text:
+    commodity:
+      required: false
+      selector:
+        select:
+          translation_key: commodity
+          options:
+            - electricity
+            - gas
+    bill_number:
+      required: false
+      example: "KE-26-1B2C3D4E-011"
+      selector:
+        text:

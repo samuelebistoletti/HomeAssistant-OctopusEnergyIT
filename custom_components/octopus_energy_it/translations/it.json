@@ -107,6 +107,15 @@
     },
     "gas_reading_failed": {
       "message": "Non è stato possibile inviare la lettura gas a Octopus. Controlla i log per i dettagli."
+    },
+    "bill_not_found": {
+      "message": "Nessuna bolletta corrispondente. Con più account Octopus indica anche il numero di account."
+    },
+    "bill_pdf_failed": {
+      "message": "Non è stato possibile leggere il PDF della bolletta da Octopus. Controlla il log per i dettagli."
+    },
+    "bill_pdf_missing": {
+      "message": "Octopus non ha un PDF per la bolletta {bill}."
     }
   },
   "issues": {
@@ -265,6 +274,18 @@
       },
       "last_charging_session": {
         "name": "Ultima sessione di ricarica"
+      },
+      "electricity_last_bill": {
+        "name": "Ultima bolletta luce"
+      },
+      "gas_last_bill": {
+        "name": "Ultima bolletta gas"
+      },
+      "electricity_amount_to_pay": {
+        "name": "Luce da pagare"
+      },
+      "gas_amount_to_pay": {
+        "name": "Gas da pagare"
       }
     },
     "binary_sensor": {
@@ -291,6 +312,18 @@
     "select": {
       "ev_ready_time_select": {
         "name": "Orario fine ricarica EV"
+      }
+    },
+    "event": {
+      "new_bill": {
+        "name": "Nuova bolletta",
+        "state_attributes": {
+          "event_type": {
+            "state": {
+              "new_bill": "Nuova bolletta"
+            }
+          }
+        }
       }
     }
   },
@@ -347,6 +380,32 @@
           "name": "Numero account",
           "description": "Serve solo se più account Octopus hanno una fornitura gas."
         }
+      }
+    },
+    "get_bill_pdf": {
+      "name": "Ottieni PDF bolletta",
+      "description": "Restituisce un link temporaneo (circa un'ora) al PDF di una bolletta: l'ultima, se non indichi un numero.",
+      "fields": {
+        "account_number": {
+          "name": "Numero account",
+          "description": "Serve solo se il login ha più account Octopus."
+        },
+        "commodity": {
+          "name": "Fornitura",
+          "description": "Luce o gas; qualsiasi se non indicata."
+        },
+        "bill_number": {
+          "name": "Numero bolletta",
+          "description": "Numero riportato sulla bolletta, per esempio KE-26-1B2C3D4E-011; l'ultima se non indicato."
+        }
+      }
+    }
+  },
+  "selector": {
+    "commodity": {
+      "options": {
+        "electricity": "Luce",
+        "gas": "Gas"
       }
     }
   }
