@@ -41,3 +41,19 @@ def test_entity_class_sets_an_icon(cls):
 def test_last_updated_sensors_have_an_icon(kind):
     sensor = OctopusLastUpdatedSensor("A-1B2C3D4E", object(), kind)
     assert sensor._attr_icon.startswith("mdi:")
+
+
+def test_billed_period_sensors_have_an_icon_per_period():
+    from custom_components.octopus_energy_it.bills import LAST_12_MONTHS, YEAR_TO_DATE
+    from custom_components.octopus_energy_it.sensor import OctopusBilledPeriodSensor
+
+    icons = {
+        period: OctopusBilledPeriodSensor(
+            "A-1B2C3D4E", object(), "electricity", period
+        )._attr_icon
+        for period in (YEAR_TO_DATE, LAST_12_MONTHS)
+    }
+    assert icons == {
+        YEAR_TO_DATE: "mdi:calendar-start",
+        LAST_12_MONTHS: "mdi:calendar-range",
+    }

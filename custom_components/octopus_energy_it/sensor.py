@@ -2204,7 +2204,6 @@ class OctopusBilledPeriodSensor(OctopusCoordinatorEntity, SensorEntity):
 
     _attr_device_class = SensorDeviceClass.MONETARY
     _attr_native_unit_of_measurement = "EUR"
-    _attr_icon = "mdi:calendar-compare"
 
     def __init__(
         self, account_number, coordinator, commodity: str, period: str
@@ -2212,6 +2211,9 @@ class OctopusBilledPeriodSensor(OctopusCoordinatorEntity, SensorEntity):
         super().__init__(account_number, coordinator)
         self._commodity = commodity
         self._period = period
+        self._attr_icon = (
+            "mdi:calendar-start" if period == YEAR_TO_DATE else "mdi:calendar-range"
+        )
         self._attr_translation_key = f"{commodity}_cost_{period}"
         self._attr_unique_id = f"octopus_{account_number}_{commodity}_cost_{period}"
 
