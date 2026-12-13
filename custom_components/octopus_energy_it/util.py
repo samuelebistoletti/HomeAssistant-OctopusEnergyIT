@@ -1,0 +1,30 @@
+"""Small parsing helpers shared by the client, the processors and the entities."""
+
+from __future__ import annotations
+
+from datetime import datetime
+from typing import Any
+
+from homeassistant.util import dt as dt_util
+
+
+def to_float(value: Any) -> float | None:
+    """Return *value* as a float, None when it is missing or not a number.
+
+    Accepts the decimal strings of the API and the comma decimals of the
+    public tariff page.
+    """
+    if value is None or isinstance(value, bool):
+        return None
+    try:
+        return float(str(value).replace(",", "."))
+    except ValueError:
+        return None
+
+
+def parse_utc(value: Any) -> datetime | None:
+    """Return an API timestamp as a UTC datetime, None if missing or invalid."""
+    if not isinstance(value, str) or not value:
+        return None
+    parsed = dt_util.parse_datetime(value)
+    return dt_util.as_utc(parsed) if parsed is not None else None

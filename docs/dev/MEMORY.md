@@ -57,6 +57,8 @@ personal data, credentials, account numbers or machine paths. "Now" is rewritten
   After it come the security audit, the open bugs and the 1.4.0 release with everything under `[Unreleased]`.
   - Step 1 (#61): `tests/conftest.py` is the only stub seam and its `dt` stubs raise like Home Assistant. That
     exposed three paths that passed an unparseable timestamp to `as_utc` (fixed, `tests/test_regressions_datetimes.py`).
+  - Step 2 (#62): `util.py` holds the shared `to_float` and `parse_utc` (some inline parsing remains in
+    `statistics.py` and `services.py`); the target percentage is clamped only in the client.
 - Read-only API probe on a real IT account (2026-12-13):
   - `account.bills` returns every bill (`PeriodBasedDocumentType`, `billType: STATEMENT`, identifiers `KE-`/`KG-`).
     It includes `attachments` (PDF), totals in cents, transactions whose `BillCharge.consumption` carries

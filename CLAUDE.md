@@ -32,6 +32,7 @@ uv run --with aiohttp scripts/dev-bootstrap  # first start: dev user + ha-mcp to
   - `services.py`: service actions (registered once in `async_setup`)
   - `data_processor.py`: turns raw API data into coordinator data (pure, testable)
   - `tariff_scraper.py`: public tariff HTML scraping
+  - `util.py`: shared parsers (`to_float`, `parse_utc`); use them in new code instead of a local copy
   - `sensor.py`, `binary_sensor.py`, `switch.py`, `number.py`, `select.py`, `entity.py`: platforms
   - `strings.json`, `translations/en.json`, `translations/it.json`: user-facing text
 - `tests/`: pytest + pytest-asyncio; `conftest.py` stubs Home Assistant in `sys.modules`
@@ -47,7 +48,7 @@ uv run --with aiohttp scripts/dev-bootstrap  # first start: dev user + ha-mcp to
 - Tests: `tests/conftest.py` is the only place that stubs Home Assistant; test modules never touch `sys.modules`. Its `dt` stubs raise where Home Assistant raises (`as_utc(None)`, `parse_datetime(None)`). Build entities with their real constructor on `make_coordinator(...)`. Add or update tests for any logic change.
 - Changing an entity `unique_id` is a breaking change: document it in `CHANGELOG.md` with orphan-entity cleanup steps. No backwards-compatibility migrations.
 - Changing a sensor's `state_class` or unit (for example `total` to `measurement`, or a custom unit to one HA cannot convert) makes HA raise one statistics repair per change per entity (`units_changed`, `mean_type_changed`; the latter is fixed only by deleting the old statistics). List every such repair in `CHANGELOG.md` with the fix.
-- Debug flags in `const.py` (`DEBUG_ENABLED`, `LOG_API_RESPONSES`, `LOG_TOKEN_RESPONSES`) must be `False` in any commit.
+- Debug flags in `const.py` (`LOG_API_RESPONSES`, `LOG_TOKEN_RESPONSES`) must be `False` in any commit.
 
 ## Decisions (do not re-litigate without a new reason)
 

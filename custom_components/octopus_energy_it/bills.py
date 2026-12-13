@@ -21,6 +21,8 @@ from __future__ import annotations
 from datetime import date
 from typing import Any
 
+from .util import to_float
+
 ELECTRICITY = "electricity"
 GAS = "gas"
 
@@ -48,13 +50,6 @@ def _date(value: Any) -> date | None:
 
 def _iso(value: date | None) -> str | None:
     return value.isoformat() if value else None
-
-
-def _number(value: Any) -> float | None:
-    try:
-        return float(value)
-    except (TypeError, ValueError):
-        return None
 
 
 def _transactions(raw: dict[str, Any]) -> list[dict[str, Any]]:
@@ -103,7 +98,7 @@ def parse_bill(raw: dict[str, Any]) -> dict[str, Any]:
         ):
             continue
         quantity = round(
-            (quantity or 0.0) + (_number(consumption.get("quantity")) or 0), 3
+            (quantity or 0.0) + (to_float(consumption.get("quantity")) or 0), 3
         )
         unit = consumption.get("unit") or unit
         energy_cost += _euro(consumption.get("usageCost")) or 0.0
@@ -178,7 +173,7 @@ def _monthly(raw_bills: list[dict[str, Any]], commodity: str) -> list[dict[str, 
                 key,
                 {
                     "month": month.isoformat(),
-                    "consumption": _number(consumption.get("quantity")),
+                    "consumption": to_float(consumption.get("quantity")),
                     "unit": consumption.get("unit"),
                     "cost": gross,
                     "energy_cost": _euro(consumption.get("usageCost")),

@@ -160,7 +160,6 @@ def _minimal_account_data(
         "gas_products": [],
         "devices": [],
         "plannedDispatches": [],
-        "completedDispatches": [],
     }
 
 

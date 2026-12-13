@@ -27,13 +27,15 @@
 | `number.py` | SmartFlex charge target percentage (10–100%) |
 | `select.py` | SmartFlex ready-by time selector |
 | `const.py` | Domain, update intervals, token constants, debug flags |
+| `util.py` | Shared parsers: `to_float`, `parse_utc` |
 
 ### Data Flow
 
 ```
 ConfigEntry (email + password)
     → OctopusEnergyIT API client (octopus_energy_it.py)
-    → OctopusEnergyITDataUpdateCoordinator (__init__.py)
+    → OctopusEnergyITDataUpdateCoordinator (coordinator.py)
+    → process_api_data (data_processor.py), one dict per account
     → All platforms (sensor, switch, binary_sensor, number, select)
 ```
 
@@ -42,21 +44,50 @@ ConfigEntry (email + password)
 ```python
 coordinator.data = {
     "account_number": {
-        "devices": [...],
-        "products": [...],
+        # raw
+        "account": {...},
         "ledgers": [...],
         "properties": [...],
+        "property_ids": [...],
+        "devices": [...],
         "planned_dispatches": [...],
-        "completed_dispatches": [...],
-        "meter_readings": {
-            "electricity": [...],
-            "gas": [...],
+        "products": [...],
+        "gas_products": [...],
+        # derived
+        "electricity_balance": 0.0,
+        "gas_balance": 0.0,
+        "electricity_pod": "...",
+        "gas_pdr": "...",
+        "electricity_supply_point": {...},
+        "gas_supply_point": {...},
+        "current_electricity_product": {...},
+        "current_gas_product": {...},
+        "electricity_contract_start": "...",
+        "gas_contract_end": "...",
+        "electricity_last_reading": {...},
+        "electricity_readings": [...],
+        "gas_last_reading": {...},
+        "gas_readings": [...],
+        "electricity_daily": [...],
+        "current_start": datetime,
+        "current_end": datetime,
+        "next_start": datetime,
+        "next_end": datetime,
+        "bills": {"electricity": {...}, "gas": {...}},
+        "last_updated": {
+            "account": datetime,
+            "readings": ...,
+            "bills": ...,
+            "charging_sessions": ...,
         },
+        # … and one flat key per sensor value, see process_api_data
     }
 }
 ```
 
-All keys use **snake_case**. Do not use camelCase variants (`plannedDispatches`, `meterReadings`) — they no longer exist in the codebase.
+The full list of keys is whatever `process_api_data` (`data_processor.py`) sets; the diagnostics download shows them all for a real account.
+
+All keys use **snake_case**; the camelCase names (`plannedDispatches`) only exist in the raw client result that `process_api_data` consumes.
 
 ---
 
@@ -169,7 +200,6 @@ Set temporarily during debugging:
 ```python
 LOG_API_RESPONSES = True  # logs full GraphQL responses
 LOG_TOKEN_RESPONSES = True  # logs login and token refresh operations
-DEBUG_ENABLED = True  # general debug flag
 ```
 
 Debug logging via `configuration.yaml`:
@@ -190,15 +220,12 @@ logger:
 
 Tests live in `tests/` and do not require a real Home Assistant installation — all HA dependencies are stubbed in `tests/conftest.py`.
 
-```
-tests/
-├── conftest.py           # HA stubs + shared fixtures
-├── test_api_client.py    # GraphQL client (82 tests)
-├── test_sensor.py        # sensor logic (27 tests)
-├── test_switch.py        # switches: unique_id, availability (13 tests)
-├── test_binary_sensor.py # binary sensor dispatching (14 tests)
-└── test_coordinator.py   # coordinator and public tariffs (58 tests)
-```
+`conftest.py` holds the Home Assistant stubs and the shared `make_coordinator` builder. There is one test module per integration module (`test_api_client.py`, `test_coordinator.py`, `test_data_processor.py`, `test_sensor.py`, `test_switch.py`, `test_select.py`, `test_bills.py`, `test_statistics.py`, …), plus:
+
+- `test_regressions_*.py`: one test per defect found, each docstring describing the defect before the fix;
+- `test_graphql_schema.py`: every query and mutation validated against the saved Kraken schema;
+- `test_api_budget.py`: the polling cost and rate-limit budget;
+- `test_entity_icons.py`, `test_sensor_classes.py`: checks over every entity class.
 
 ### Running Tests
 
@@ -211,7 +238,7 @@ python -m pytest tests/test_sensor.py -v    # single file
 
 ### Stub Infrastructure
 
-`conftest.py` installs stubs into `sys.modules` before any integration module is imported. The critical pattern:
+`conftest.py` installs stubs into `sys.modules` before any integration module is imported; it is the only place that does, and test modules import from `homeassistant` and the integration directly. The `homeassistant.util.dt` stubs raise where Home Assistant raises (`parse_datetime(None)`, `as_utc(None)`) and read a naive datetime as local time (Europe/Rome). The critical pattern:
 
 ```python
 # custom_components must be registered as a package (with __path__)

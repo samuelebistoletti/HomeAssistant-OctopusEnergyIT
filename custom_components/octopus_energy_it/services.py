@@ -123,8 +123,7 @@ async def _async_set_device_preferences(call: ServiceCall) -> None:
     """Set the SmartFlex charge target and ready-by time of a device."""
     hass = call.hass
     device_id: str = call.data[ATTR_DEVICE_ID]
-    # Kraken accepts whole percentages between 10 and 100.
-    target_percentage = max(10, min(100, round(call.data[ATTR_TARGET_PERCENTAGE])))
+    target_percentage: float = call.data[ATTR_TARGET_PERCENTAGE]
     target_time: str = call.data[ATTR_TARGET_TIME]
 
     runtime, device = _find_device_owner(hass, device_id)
@@ -166,12 +165,7 @@ async def _async_set_device_preferences(call: ServiceCall) -> None:
             translation_domain=DOMAIN, translation_key="set_preferences_failed"
         )
 
-    _LOGGER.debug(
-        "Set preferences of %s: %s%% by %s",
-        device_id,
-        target_percentage,
-        formatted_time,
-    )
+    _LOGGER.debug("Set preferences of %s, ready by %s", device_id, formatted_time)
     await runtime.coordinator.async_request_refresh()
 
 

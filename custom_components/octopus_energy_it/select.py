@@ -1,4 +1,4 @@
-"""Select entities per Octopus Energy Italy."""
+"""Select entities for Octopus Energy Italy."""
 
 from __future__ import annotations
 
@@ -105,9 +105,8 @@ async def async_setup_entry(
 class OctopusDeviceTargetTimeSelect(
     OctopusDeviceScheduleMixin, OctopusCoordinatorEntity, SelectEntity
 ):
-    """Select per impostare l'orario di completamento SmartFlex."""
+    """Select that sets the SmartFlex ready-by time."""
 
-    _attr_entity_registry_enabled_default = True
     _attr_translation_key = "ev_ready_time_select"
     _attr_icon = "mdi:clock-outline"
 

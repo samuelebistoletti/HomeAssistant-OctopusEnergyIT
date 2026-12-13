@@ -7,7 +7,7 @@ from typing import TYPE_CHECKING, Any
 from homeassistant.helpers.device_registry import DeviceInfo
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
-from .const import DOMAIN
+from .const import DEFAULT_TIME_WINDOW, DOMAIN
 
 if TYPE_CHECKING:
     from homeassistant.config_entries import ConfigEntry
@@ -59,8 +59,6 @@ def device_schedule_setting(device: dict[str, Any]) -> dict[str, Any] | None:
 CAPABILITY_BOOST = "FlexTriggerBoostChargeCapability"
 CAPABILITY_SUSPEND = "FlexSuspendDeviceCapability"
 CAPABILITY_PREFERENCES = "FlexUpdatePreferencesCapability"
-
-DEFAULT_TIME_WINDOW = ("04:00", "17:00")
 
 # Device states in which Kraken accepts a boost charge (if not suspended). Each
 # one implies the device has completed onboarding.

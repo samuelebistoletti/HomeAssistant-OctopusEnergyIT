@@ -30,8 +30,10 @@ from .entity import (
     OctopusPublicProductsEntity,
     boost_flags,
     get_account_data as _get_account_data,
+    resolve_account_numbers,
 )
 from .tariff_comparison import compare_offers, electricity_usage, gas_usage
+from .util import to_float
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -415,13 +417,7 @@ async def async_setup_entry(
     entities = []
 
     # Get all account numbers from entry data or coordinator data
-    account_numbers = entry.data.get("account_numbers", [])
-    if not account_numbers and account_number:
-        account_numbers = [account_number]
-
-    # If still no account numbers, try to get them from coordinator data
-    if not account_numbers and coordinator.data:
-        account_numbers = list(coordinator.data.keys())
+    account_numbers = resolve_account_numbers(entry, coordinator, account_number)
 
     _LOGGER.debug("Creating sensors for accounts: %s", account_numbers)
 
@@ -488,18 +484,9 @@ class OctopusElectricityPriceSensor(OctopusCoordinatorEntity, SensorEntity):
             return {}
         return product.get("pricing") or {}
 
-    @staticmethod
-    def _to_float(value):
-        if value is None:
-            return None
-        try:
-            return float(str(value).replace(",", "."))
-        except (TypeError, ValueError):
-            return None
-
     @property
     def native_value(self) -> float | None:
-        return self._to_float(self._pricing().get("base"))
+        return to_float(self._pricing().get("base"))
 
     @property
     def available(self) -> bool:
@@ -517,7 +504,7 @@ class OctopusElectricityPriceF2Sensor(OctopusElectricityPriceSensor):
 
     @property
     def native_value(self) -> float | None:
-        return self._to_float(self._pricing().get("f2"))
+        return to_float(self._pricing().get("f2"))
 
 
 class OctopusElectricityPriceF3Sensor(OctopusElectricityPriceSensor):
@@ -531,7 +518,7 @@ class OctopusElectricityPriceF3Sensor(OctopusElectricityPriceSensor):
 
     @property
     def native_value(self) -> float | None:
-        return self._to_float(self._pricing().get("f3"))
+        return to_float(self._pricing().get("f3"))
 
 
 class OctopusElectricityBalanceSensor(OctopusCoordinatorEntity, SensorEntity):
@@ -604,27 +591,17 @@ class OctopusElectricityStandingChargeSensor(OctopusCoordinatorEntity, SensorEnt
     _attr_device_class = SensorDeviceClass.MONETARY
     _attr_state_class = SensorStateClass.TOTAL
     _attr_icon = "mdi:cash-clock"
-    _attr_entity_registry_enabled_default = True
 
     def __init__(self, account_number, coordinator) -> None:
         super().__init__(account_number, coordinator)
         self._attr_unique_id = f"octopus_{account_number}_electricity_standing_charge"
-
-    @staticmethod
-    def _to_float(value):
-        if value is None:
-            return None
-        try:
-            return float(str(value).replace(",", "."))
-        except (TypeError, ValueError):
-            return None
 
     @property
     def native_value(self) -> float | None:
         account_data = _get_account_data(self.coordinator, self._account_number)
         if not account_data:
             return None
-        return self._to_float(account_data.get("electricity_annual_standing_charge"))
+        return to_float(account_data.get("electricity_annual_standing_charge"))
 
     @property
     def native_unit_of_measurement(self) -> str | None:
@@ -1007,7 +984,6 @@ class OctopusElectricityContractStartSensor(OctopusCoordinatorEntity, SensorEnti
 
     _attr_translation_key = "electricity_contract_start"
     _attr_icon = "mdi:calendar-start"
-    _attr_entity_registry_enabled_default = True
 
     def __init__(self, account_number, coordinator) -> None:
         super().__init__(account_number, coordinator)
@@ -1040,7 +1016,6 @@ class OctopusElectricityContractEndSensor(OctopusCoordinatorEntity, SensorEntity
 
     _attr_translation_key = "electricity_contract_end"
     _attr_icon = "mdi:calendar-end"
-    _attr_entity_registry_enabled_default = True
 
     def __init__(self, account_number, coordinator) -> None:
         super().__init__(account_number, coordinator)
@@ -1111,7 +1086,6 @@ class OctopusElectricityProductInfoSensor(OctopusCoordinatorEntity, SensorEntity
     _unrecorded_attributes = frozenset({"terms_url"})
     _attr_translation_key = "electricity_product_info"
     _attr_icon = "mdi:tag-text-outline"
-    _attr_entity_registry_enabled_default = True
 
     def __init__(self, account_number, coordinator) -> None:
         super().__init__(account_number, coordinator)
@@ -1321,7 +1295,6 @@ class OctopusGasContractStartSensor(OctopusCoordinatorEntity, SensorEntity):
 
     _attr_translation_key = "gas_contract_start"
     _attr_icon = "mdi:calendar-start"
-    _attr_entity_registry_enabled_default = True
 
     def __init__(self, account_number, coordinator) -> None:
         """Initialize the gas contract start sensor."""
@@ -1358,7 +1331,6 @@ class OctopusGasContractEndSensor(OctopusCoordinatorEntity, SensorEntity):
 
     _attr_translation_key = "gas_contract_end"
     _attr_icon = "mdi:calendar-end"
-    _attr_entity_registry_enabled_default = True
 
     def __init__(self, account_number, coordinator) -> None:
         """Initialize the gas contract end sensor."""
@@ -1432,7 +1404,6 @@ class OctopusGasProductInfoSensor(OctopusCoordinatorEntity, SensorEntity):
     _unrecorded_attributes = frozenset({"terms_url"})
     _attr_translation_key = "gas_product_info"
     _attr_icon = "mdi:tag-text-outline"
-    _attr_entity_registry_enabled_default = True
 
     def __init__(self, account_number, coordinator) -> None:
         super().__init__(account_number, coordinator)
@@ -1494,27 +1465,17 @@ class OctopusGasStandingChargeSensor(OctopusCoordinatorEntity, SensorEntity):
     _attr_device_class = SensorDeviceClass.MONETARY
     _attr_state_class = SensorStateClass.TOTAL
     _attr_icon = "mdi:cash-clock"
-    _attr_entity_registry_enabled_default = True
 
     def __init__(self, account_number, coordinator) -> None:
         super().__init__(account_number, coordinator)
         self._attr_unique_id = f"octopus_{account_number}_gas_standing_charge"
-
-    @staticmethod
-    def _to_float(value):
-        if value is None:
-            return None
-        try:
-            return float(str(value).replace(",", "."))
-        except (TypeError, ValueError):
-            return None
 
     @property
     def native_value(self) -> float | None:
         account_data = _get_account_data(self.coordinator, self._account_number)
         if not account_data:
             return None
-        return self._to_float(account_data.get("gas_annual_standing_charge"))
+        return to_float(account_data.get("gas_annual_standing_charge"))
 
     @property
     def native_unit_of_measurement(self) -> str | None:
@@ -1666,7 +1627,6 @@ class OctopusVehicleBatterySizeSensor(OctopusCoordinatorEntity, SensorEntity):
     _attr_native_unit_of_measurement = "kWh"
     _attr_state_class = None
     _attr_icon = "mdi:car-battery"
-    _attr_entity_registry_enabled_default = True
 
     def __init__(self, account_number, coordinator) -> None:
         super().__init__(account_number, coordinator)
@@ -1717,7 +1677,6 @@ class OctopusEvNextDispatchStartSensor(OctopusCoordinatorEntity, SensorEntity):
     _attr_device_class = SensorDeviceClass.TIMESTAMP
     _attr_translation_key = "ev_next_dispatch_start"
     _attr_icon = "mdi:lightning-bolt-circle"
-    _attr_entity_registry_enabled_default = True
 
     def __init__(self, account_number, coordinator) -> None:
         super().__init__(account_number, coordinator)
@@ -1765,7 +1724,6 @@ class OctopusEvNextDispatchEndSensor(OctopusCoordinatorEntity, SensorEntity):
     _attr_device_class = SensorDeviceClass.TIMESTAMP
     _attr_translation_key = "ev_next_dispatch_end"
     _attr_icon = "mdi:lightning-bolt-outline"
-    _attr_entity_registry_enabled_default = True
 
     def __init__(self, account_number, coordinator) -> None:
         super().__init__(account_number, coordinator)
@@ -1813,7 +1771,6 @@ class OctopusEvPlannedDispatchesSensor(OctopusCoordinatorEntity, SensorEntity):
     _attr_translation_key = "ev_planned_dispatches"
     _attr_icon = "mdi:calendar-clock"
     _attr_state_class = SensorStateClass.MEASUREMENT
-    _attr_entity_registry_enabled_default = True
 
     def __init__(self, account_number, coordinator) -> None:
         super().__init__(account_number, coordinator)
@@ -1876,7 +1833,6 @@ class OctopusPublicTariffSensor(OctopusPublicProductsEntity, SensorEntity):
     """Sensor representing a single public tariff."""
 
     _unrecorded_attributes = frozenset({"terms_url"})
-    _attr_entity_registry_enabled_default = True
 
     def __init__(
         self,
@@ -2221,7 +2177,6 @@ class OctopusLastBillSensor(OctopusCoordinatorEntity, SensorEntity):
         self._commodity = commodity
         self._attr_translation_key = f"{commodity}_last_bill"
         self._attr_unique_id = f"octopus_{account_number}_{commodity}_last_bill"
-        # (bill ID, signed at, signed path) of the PDF link
         # bill ID -> (signed at, signed path) of its PDF link
         self._pdf_links: dict[str, tuple[datetime, str]] = {}
 

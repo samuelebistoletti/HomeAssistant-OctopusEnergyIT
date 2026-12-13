@@ -16,6 +16,8 @@ from typing import Any
 
 from homeassistant.util import dt as dt_util
 
+from .util import to_float
+
 BANDS = ("F1", "F2", "F3")
 # Days of daily consumption used for electricity, and billed months for gas.
 ELECTRICITY_WINDOW_DAYS = 365
@@ -31,15 +33,6 @@ def product_type(product: dict[str, Any]) -> str:
 def is_indexed(product: dict[str, Any]) -> bool:
     """Indexed (PUN/PSV-based) products carry only the spread as their price."""
     return "VARIABLE" in product_type(product)
-
-
-def _float(value: Any) -> float | None:
-    if value is None:
-        return None
-    try:
-        return float(str(value).replace(",", "."))
-    except ValueError:
-        return None
 
 
 def electricity_usage(days: Iterable[dict[str, Any]]) -> dict[str, Any] | None:
@@ -101,20 +94,20 @@ def gas_usage(months: Iterable[dict[str, Any]]) -> dict[str, Any] | None:
 def _own_prices(product: dict[str, Any]) -> dict[str, float | None]:
     pricing = product.get("pricing") or {}
     return {
-        "F1": _float(pricing.get("base")),
-        "F2": _float(pricing.get("f2")),
-        "F3": _float(pricing.get("f3")),
-        "standing": _float(pricing.get("annualStandingCharge")),
+        "F1": to_float(pricing.get("base")),
+        "F2": to_float(pricing.get("f2")),
+        "F3": to_float(pricing.get("f3")),
+        "standing": to_float(pricing.get("annualStandingCharge")),
     }
 
 
 def _offer_prices(product: dict[str, Any]) -> dict[str, float | None]:
     params = product.get("params") or {}
     return {
-        "F1": _float(params.get("consumptionCharge")),
-        "F2": _float(params.get("consumptionChargeF2")),
-        "F3": _float(params.get("consumptionChargeF3")),
-        "standing": _float(params.get("annualStandingCharge")),
+        "F1": to_float(params.get("consumptionCharge")),
+        "F2": to_float(params.get("consumptionChargeF2")),
+        "F3": to_float(params.get("consumptionChargeF3")),
+        "standing": to_float(params.get("annualStandingCharge")),
     }
 
 

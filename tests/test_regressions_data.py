@@ -241,7 +241,6 @@ class TestNextDispatch:
             "gas_products": [],
             "devices": [],
             "plannedDispatches": [late, early],
-            "completedDispatches": [],
         }
 
         with patch(

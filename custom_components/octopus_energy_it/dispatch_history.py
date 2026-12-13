@@ -15,9 +15,9 @@ from typing import Any
 
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.storage import Store
-from homeassistant.util import dt as dt_util
 
 from .const import DOMAIN
+from .util import parse_utc
 
 STORAGE_VERSION = 1
 RETENTION = timedelta(days=7)
@@ -25,16 +25,9 @@ RETENTION = timedelta(days=7)
 SAVE_DELAY = 60  # seconds
 
 
-def _parse(value: Any) -> datetime | None:
-    if not isinstance(value, str):
-        return None
-    parsed = dt_util.parse_datetime(value)
-    return dt_util.as_utc(parsed) if parsed else None
-
-
 def dispatch_duration(dispatch: dict[str, Any]) -> timedelta | None:
     """Return how long a planned dispatch lasts, None if its times are invalid."""
-    start, end = _parse(dispatch.get("start")), _parse(dispatch.get("end"))
+    start, end = parse_utc(dispatch.get("start")), parse_utc(dispatch.get("end"))
     if start is None or end is None:
         return None
     return end - start
@@ -93,7 +86,10 @@ class DispatchHistory:
         seen = now.isoformat()
         for dispatch in planned:
             device_id = (dispatch.get("meta") or {}).get("deviceId")
-            start, end = _parse(dispatch.get("start")), _parse(dispatch.get("end"))
+            start, end = (
+                parse_utc(dispatch.get("start")),
+                parse_utc(dispatch.get("end")),
+            )
             if not device_id or start is None or end is None:
                 continue
             key = f"{device_id}|{start.isoformat()}"
@@ -121,7 +117,7 @@ class DispatchHistory:
         for key in [
             key
             for key, item in self._dispatches.items()
-            if (_parse(item.get("end")) or now) < cutoff
+            if (parse_utc(item.get("end")) or now) < cutoff
         ]:
             del self._dispatches[key]
             changed = True
@@ -139,7 +135,7 @@ class DispatchHistory:
         for item in self._dispatches.values():
             if item["device_id"] != device_id:
                 continue
-            item_start, item_end = _parse(item["start"]), _parse(item["end"])
+            item_start, item_end = parse_utc(item["start"]), parse_utc(item["end"])
             if item_start is None or item_end is None:
                 continue
             if item_start <= end and item_end >= start:

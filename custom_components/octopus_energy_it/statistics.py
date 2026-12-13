@@ -41,6 +41,7 @@ from homeassistant.util import dt as dt_util
 from .bills import previous_year_months
 from .const import DOMAIN
 from .tariff_comparison import is_indexed as _is_indexed
+from .util import parse_utc
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -244,18 +245,13 @@ def monthly_rows(months: Iterable[dict[str, Any]], key: str) -> list[dict[str, A
     return rows
 
 
-def _day_start(day: dict[str, Any]) -> datetime | None:
-    parsed = dt_util.parse_datetime(day.get("start") or "")
-    return dt_util.as_utc(parsed) if parsed else None
-
-
 def daily_band_amounts(
     days: Iterable[dict[str, Any]], band: str
 ) -> dict[datetime, float]:
     """Return the kWh of one time band per day, keyed by the day's start."""
     amounts: dict[datetime, float] = {}
     for day in days:
-        start = _day_start(day)
+        start = parse_utc(day.get("start"))
         value = (day.get("bands") or {}).get(band)
         if start is not None and value is not None:
             amounts[start] = max(0.0, float(value))
@@ -305,7 +301,7 @@ def daily_costs(
     """
     costs: dict[datetime, float] = {}
     for day in days:
-        start = _day_start(day)
+        start = parse_utc(day.get("start"))
         bands = day.get("bands") or {}
         if start is None or not bands:
             continue

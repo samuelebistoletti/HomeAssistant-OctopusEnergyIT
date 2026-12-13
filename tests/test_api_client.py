@@ -1006,7 +1006,7 @@ class TestSetDevicePreferences:
 
 
 class TestFetchAllData:
-    def _minimal_graphql_response(self, devices=None, dispatches=None):
+    def _minimal_graphql_response(self, devices=None):
         """Build a realistic COMPREHENSIVE_QUERY response."""
         return {
             "data": {
@@ -1021,7 +1021,6 @@ class TestFetchAllData:
                     "properties": [],
                 },
                 "devices": devices if devices is not None else [],
-                "completedDispatches": dispatches if dispatches is not None else [],
             }
         }
 
@@ -1043,7 +1042,6 @@ class TestFetchAllData:
             "products",
             "devices",
             "plannedDispatches",
-            "completedDispatches",
         ):
             assert key in result, f"Missing key: {key}"
 
@@ -1124,7 +1122,6 @@ class TestFetchAllData:
                     "properties": [],
                 },
                 # no 'devices' key
-                "completedDispatches": [],
             }
         }
 
@@ -1162,7 +1159,6 @@ class TestFetchAllData:
                     "properties": [],
                 },
                 "devices": [],
-                "completedDispatches": [],
             },
             "errors": [
                 {
@@ -1236,28 +1232,6 @@ class TestFormatTimeToHhMm:
     def test_12h_pm_format(self):
         result = OctopusEnergyIT.format_time_to_hh_mm("01:00 PM")
         assert result == "13:00"
-
-
-# ---------------------------------------------------------------------------
-# to_float_or_none() static method tests
-# ---------------------------------------------------------------------------
-
-
-class TestToFloatOrNone:
-    def test_none_returns_none(self):
-        assert OctopusEnergyIT.to_float_or_none(None) is None
-
-    def test_int_converted_to_float(self):
-        assert OctopusEnergyIT.to_float_or_none(5) == 5.0
-
-    def test_float_returned_as_float(self):
-        assert OctopusEnergyIT.to_float_or_none(3.14) == 3.14
-
-    def test_numeric_string_converted(self):
-        assert OctopusEnergyIT.to_float_or_none("0.25") == 0.25
-
-    def test_non_numeric_string_returns_none(self):
-        assert OctopusEnergyIT.to_float_or_none("abc") is None
 
 
 # ---------------------------------------------------------------------------

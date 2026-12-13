@@ -12,10 +12,10 @@ import logging
 import time
 
 import aiohttp
-from homeassistant.util.dt import as_utc, parse_datetime
 import jwt
 
 from .const import (
+    DEFAULT_TIME_WINDOW,
     LOG_API_RESPONSES,
     LOG_TOKEN_RESPONSES,
     LOGIN_INITIAL_DELAY,
@@ -24,6 +24,7 @@ from .const import (
     TOKEN_AUTO_REFRESH_INTERVAL,
     TOKEN_REFRESH_MARGIN,
 )
+from .util import parse_utc, to_float
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -676,8 +677,7 @@ def mutation_result(response: dict, field: str) -> dict | None:
 
 def _parse_day(value: str) -> datetime:
     """Return a day's start as an instant; a start that cannot be read sorts first."""
-    parsed = parse_datetime(value) if value else None
-    return as_utc(parsed) if parsed else datetime.min.replace(tzinfo=UTC)
+    return parse_utc(value) or datetime.min.replace(tzinfo=UTC)
 
 
 class OctopusEnergyITError(Exception):
@@ -781,8 +781,8 @@ class TokenManager:
     @property
     def refresh_token(self) -> str | None:
         """Return the refresh token while it is still usable, else None."""
-        token = getattr(self, "_refresh_token", None)
-        expiry = getattr(self, "_refresh_expiry", None)
+        token = self._refresh_token
+        expiry = self._refresh_expiry
         if not token:
             return None
         if (
@@ -1302,7 +1302,6 @@ class OctopusEnergyIT:
             result = {
                 "account": {},
                 "products": [],  # This will stay empty as we removed the property field
-                "completedDispatches": [],
                 "devices": [],
                 "plannedDispatches": [],
                 "gas_products": [],
@@ -1360,7 +1359,6 @@ class OctopusEnergyIT:
                 else:
                     result["devices"] = data.get("devices") or []
                     self._last_devices[account_number] = result["devices"]
-                result["completedDispatches"] = data.get("completedDispatches") or []
 
                 # Fetch flex planned dispatches for all devices in parallel
                 result["plannedDispatches"] = []
@@ -1440,8 +1438,7 @@ class OctopusEnergyIT:
                         for error in response["errors"]
                         if (
                             error.get("path", [])
-                            and error.get("path")[0]
-                            in ["completedDispatches", "devices"]
+                            and error.get("path")[0] == "devices"
                             and error.get("extensions", {}).get("errorCode")
                             == "KT-CT-4301"
                         )
@@ -1543,18 +1540,6 @@ class OctopusEnergyIT:
                     supply_point["agreements"] = self.flatten_connection(agreements)
 
     @staticmethod
-    def to_float_or_none(value):
-        """Best-effort conversion of API decimal values to floats."""
-        if value is None:
-            return None
-        if isinstance(value, (int, float)):
-            return float(value)
-        try:
-            return float(str(value))
-        except (TypeError, ValueError):
-            return None
-
-    @staticmethod
     def format_cents_from_eur(amount):
         """Convert an amount in EUR/kWh to a string of cents for legacy consumers."""
         if amount is None:
@@ -1593,10 +1578,10 @@ class OctopusEnergyIT:
                 return params.get(key)
             return None
 
-        base_rate = self.to_float_or_none(pick_value("consumptionCharge"))
-        f2_rate = self.to_float_or_none(pick_value("consumptionChargeF2"))
-        f3_rate = self.to_float_or_none(pick_value("consumptionChargeF3"))
-        annual_charge = self.to_float_or_none(pick_value("annualStandingCharge"))
+        base_rate = to_float(pick_value("consumptionCharge"))
+        f2_rate = to_float(pick_value("consumptionChargeF2"))
+        f3_rate = to_float(pick_value("consumptionChargeF3"))
+        annual_charge = to_float(pick_value("annualStandingCharge"))
         units = pick_value("consumptionChargeUnits")
         annual_units = pick_value("annualStandingChargeUnits")
 
@@ -1678,8 +1663,8 @@ class OctopusEnergyIT:
                 return params.get(key)
             return None
 
-        base_rate = self.to_float_or_none(pick_value("consumptionCharge"))
-        annual_charge = self.to_float_or_none(pick_value("annualStandingCharge"))
+        base_rate = to_float(pick_value("consumptionCharge"))
+        annual_charge = to_float(pick_value("annualStandingCharge"))
 
         entry = {
             "code": product.get("code"),
@@ -1835,7 +1820,7 @@ class OctopusEnergyIT:
         device_id: str,
         target_percentage: float,
         target_time: str,
-        time_window: tuple[str, str] = ("04:00", "17:00"),
+        time_window: tuple[str, str] = DEFAULT_TIME_WINDOW,
     ) -> bool:
         """Set device charging preferences using the SmartFlex API."""
         if not await self.ensure_token():
@@ -2234,7 +2219,7 @@ class OctopusEnergyIT:
                     "readingDate": node.get("readingDate"),
                     "readingType": node.get("readingType"),
                     "readingSource": node.get("readingSource"),
-                    "value": self.to_float_or_none(node.get("consumptionValue")),
+                    "value": to_float(node.get("consumptionValue")),
                     "unit": "m3",
                     "raw": node,
                 }
@@ -2346,7 +2331,7 @@ class OctopusEnergyIT:
             measurements.append(
                 {
                     "readAt": node.get("readAt"),
-                    "value": self.to_float_or_none(node.get("value")),
+                    "value": to_float(node.get("value")),
                     "unit": unit,
                     "source": node.get("source"),
                     "registerId": filters.get("registerId"),
@@ -2447,12 +2432,12 @@ class OctopusEnergyIT:
         return {
             "start": node.get("start"),
             "end": node.get("end"),
-            "energy_kwh": cls.to_float_or_none(energy.get("value")),
+            "energy_kwh": to_float(energy.get("value")),
             "cost": int(minor_units) / 100 if minor_units is not None else None,
             "currency": (cost.get("currencyDetails") or {}).get("iso4217CurrencyCode"),
             "type": node.get("type"),
-            "soc_change": cls.to_float_or_none(node.get("stateOfChargeChange")),
-            "soc_final": cls.to_float_or_none(node.get("stateOfChargeFinal")),
+            "soc_change": to_float(node.get("stateOfChargeChange")),
+            "soc_final": to_float(node.get("stateOfChargeFinal")),
         }
 
     async def fetch_bills(self, account_number: str) -> list[dict] | None:

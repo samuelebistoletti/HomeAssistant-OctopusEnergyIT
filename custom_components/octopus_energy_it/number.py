@@ -1,8 +1,6 @@
-"""Number entities per Octopus Energy Italy."""
+"""Number entities for Octopus Energy Italy."""
 
 from __future__ import annotations
-
-from typing import Any
 
 from homeassistant.components.number import NumberEntity, NumberMode
 from homeassistant.config_entries import ConfigEntry
@@ -28,6 +26,7 @@ from .entity import (
     get_account_data,
     resolve_account_numbers,
 )
+from .util import to_float
 
 
 async def async_setup_entry(
@@ -93,11 +92,10 @@ async def async_setup_entry(
 class OctopusDeviceChargeTargetNumber(
     OctopusDeviceScheduleMixin, OctopusCoordinatorEntity, NumberEntity
 ):
-    """Numero per modificare la percentuale di carica SmartFlex."""
+    """Number that sets the SmartFlex charge target percentage."""
 
     _attr_native_unit_of_measurement = "%"
     _attr_mode = NumberMode.SLIDER
-    _attr_entity_registry_enabled_default = True
     _attr_translation_key = "ev_charge_target_number"
     _attr_icon = "mdi:target"
 
@@ -107,14 +105,6 @@ class OctopusDeviceChargeTargetNumber(
         self._api = api
 
         self._attr_unique_id = f"octopus_{account_number}_{device_id}_charge_target"
-
-    def _parse_float(self, value: Any, default: float) -> float:
-        try:
-            if value is None:
-                return default
-            return float(str(value))
-        except (TypeError, ValueError):
-            return default
 
     @property
     def translation_placeholders(self) -> dict[str, str]:
@@ -132,22 +122,24 @@ class OctopusDeviceChargeTargetNumber(
     def native_min_value(self) -> float:
         setting = self._schedule_setting()
         if setting:
-            return self._parse_float(setting.get("min"), 10)
+            value = to_float(setting.get("min"))
+            return 10 if value is None else value
         return 10
 
     @property
     def native_max_value(self) -> float:
         setting = self._schedule_setting()
         if setting:
-            return self._parse_float(setting.get("max"), 100)
+            value = to_float(setting.get("max"))
+            return 100 if value is None else value
         return 100
 
     @property
     def native_step(self) -> float:
         setting = self._schedule_setting()
         if setting:
-            step = self._parse_float(setting.get("step"), 1)
-            return step if step > 0 else 1
+            step = to_float(setting.get("step"))
+            return step if step and step > 0 else 1
         return 1
 
     async def async_set_native_value(self, value: float) -> None:

@@ -6,9 +6,10 @@ from datetime import UTC, datetime
 import logging
 from typing import Any
 
-from homeassistant.util.dt import as_utc, parse_datetime, utcnow
+from homeassistant.util.dt import utcnow
 
 from .bills import process_bills
+from .util import parse_utc
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -20,14 +21,8 @@ ELECTRICITY_READINGS_WINDOW = 10
 GAS_READINGS_WINDOW = 5
 
 
-def _parse_utc(value: Any) -> datetime | None:
-    """Return an API timestamp as a UTC datetime, None if missing or invalid."""
-    parsed = parse_datetime(value) if isinstance(value, str) and value else None
-    return as_utc(parsed) if parsed is not None else None
-
-
 def _read_at(measurement: dict[str, Any]) -> datetime | None:
-    return _parse_utc(measurement.get("readAt"))
+    return parse_utc(measurement.get("readAt"))
 
 
 def electricity_register_series(
@@ -130,10 +125,10 @@ def _select_current_product(products_list: list[dict]) -> dict | None:
         vf_str = p.get("validFrom")
         if not vf_str:
             continue
-        vf = _parse_utc(vf_str)
+        vf = parse_utc(vf_str)
         if vf is None or vf > now:
             continue
-        vt = _parse_utc(p.get("validTo"))
+        vt = parse_utc(p.get("validTo"))
         if vt is not None and now > vt:
             continue
         valid_products.append((vf, p))
@@ -160,7 +155,6 @@ async def process_api_data(  # noqa: C901 - sequential extraction steps
             "account": {},
             "electricity_balance": 0,
             "planned_dispatches": [],
-            "completed_dispatches": [],
             "property_ids": [],
             "properties": [],
             "devices": [],
@@ -450,9 +444,6 @@ async def process_api_data(  # noqa: C901 - sequential extraction steps
     planned_dispatches = data.get("plannedDispatches") or []
     result_data[account_number]["planned_dispatches"] = planned_dispatches
 
-    completed_dispatches = data.get("completedDispatches") or []
-    result_data[account_number]["completed_dispatches"] = completed_dispatches
-
     # Calculate current and next dispatches
     now = utcnow()
     current_start = None
@@ -462,8 +453,8 @@ async def process_api_data(  # noqa: C901 - sequential extraction steps
 
     windows = []
     for dispatch in planned_dispatches:
-        start = _parse_utc(dispatch.get("start"))
-        end = _parse_utc(dispatch.get("end"))
+        start = parse_utc(dispatch.get("start"))
+        end = parse_utc(dispatch.get("end"))
         if start is None or end is None:
             if dispatch.get("start") and dispatch.get("end"):
                 _LOGGER.warning("Error parsing dispatch dates: %s", dispatch)
@@ -547,7 +538,7 @@ async def process_api_data(  # noqa: C901 - sequential extraction steps
 
         valid_to = current_electricity_product.get("validTo")
         if valid_to:
-            end_date = _parse_utc(valid_to)
+            end_date = parse_utc(valid_to)
             if end_date is not None:
                 days_diff = (end_date - utcnow()).days
                 result_data[account_number][
@@ -601,7 +592,7 @@ async def process_api_data(  # noqa: C901 - sequential extraction steps
         gas_contract_end = current_gas_product.get("validTo")
 
         if gas_contract_end:
-            end_date = _parse_utc(gas_contract_end)
+            end_date = parse_utc(gas_contract_end)
             if end_date is not None:
                 gas_contract_days_until_expiry = max(0, (end_date - utcnow()).days)
 

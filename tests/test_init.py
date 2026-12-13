@@ -359,7 +359,8 @@ class TestSetDevicePreferencesService:
         )
         runtime.coordinator.async_request_refresh.assert_awaited_once()
 
-    async def test_percentage_is_clamped(self):
+    async def test_percentage_is_left_to_the_client_to_clamp(self):
+        """The client is the one place that clamps the target to 10-100."""
         api = _api()
         hass, _ = _service_hass(api)
 
@@ -367,7 +368,7 @@ class TestSetDevicePreferencesService:
             _call(hass, target_percentage=150)
         )
 
-        assert api.set_device_preferences.await_args.args[1] == 100
+        assert api.set_device_preferences.await_args.args[1] == 150
 
     async def test_unknown_device_raises_validation_error(self):
         hass, _ = _service_hass(_api())
