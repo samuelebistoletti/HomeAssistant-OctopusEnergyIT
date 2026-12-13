@@ -443,6 +443,9 @@ class TestBillSensors:
             "KG-26-1B2C3D4E-011",
             "KG-26-1B2C3D4E-010",
         ]
+        assert attributes["recent_bills"][2]["pdf_url"] == (
+            f"/api/octopus_energy_it/bill_pdf/entry-1/{ACCOUNT}/101?authSig=x"
+        )
         assert "recent_bills" in sensor._unrecorded_attributes
 
     def test_pdf_link_is_signed_again_only_when_needed(self):
@@ -452,12 +455,15 @@ class TestBillSensors:
         with (
             patch.object(sensor_mod, "utcnow", return_value=now),
             patch.object(
-                sensor_mod, "signed_bill_pdf_path", side_effect=["link-1", "link-2"]
+                sensor_mod,
+                "signed_bill_pdf_path",
+                side_effect=lambda _h, _e, _a, bill_id: f"link-{bill_id}",
             ) as sign,
         ):
-            assert sensor.extra_state_attributes["pdf_url"] == "link-1"
-            assert sensor.extra_state_attributes["pdf_url"] == "link-1"
-            assert sign.call_count == 1
+            assert sensor.extra_state_attributes["pdf_url"] == "link-103"
+            assert sensor.extra_state_attributes["pdf_url"] == "link-103"
+            # One signature per listed bill, none on the second read.
+            assert sign.call_count == 3
         later = now + bill_pdf_mod.BILL_PDF_RENEW
         with (
             patch.object(sensor_mod, "utcnow", return_value=later),

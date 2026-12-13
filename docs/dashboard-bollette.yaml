@@ -1,0 +1,135 @@
+# Example "Bills" dashboard for the Octopus Energy Italy integration.
+#
+# Only standard Home Assistant cards. To use it:
+#   1. Settings -> Dashboards -> Add dashboard -> New dashboard from scratch.
+#   2. Open it, pencil (edit) -> menu ⋮ -> Raw configuration editor, and paste
+#      this file in place of the content.
+#   3. Replace every "a_1b2c3d4e" with the prefix of your entities and
+#      statistics: your account number in lower case, with "_" instead of "-"
+#      (account A-1B2C3D4E -> a_1b2c3d4e). The entity IDs below are the ones
+#      created with Home Assistant in Italian; in English they are, e.g.,
+#      sensor.a_1b2c3d4e_last_electricity_bill and
+#      sensor.a_1b2c3d4e_electricity_amount_to_pay.
+#   4. Without a gas supply, delete the "Gas" section.
+#
+# The PDF links are HTML links with target="_blank" on purpose: Home Assistant
+# opens a plain Markdown link to its own address inside the dashboard, where
+# it shows nothing, instead of downloading the PDF.
+title: Bollette
+views:
+  - title: Bollette
+    path: bollette
+    icon: mdi:receipt-text
+    type: sections
+    max_columns: 2
+    sections:
+      - type: grid
+        cards:
+          - type: heading
+            heading: Luce
+            icon: mdi:flash
+          - type: tile
+            entity: sensor.a_1b2c3d4e_ultima_bolletta_luce
+            name: Ultima bolletta
+          - type: tile
+            entity: sensor.a_1b2c3d4e_luce_da_pagare
+            name: Da pagare
+          - type: markdown
+            content: >-
+              {% set s = 'sensor.a_1b2c3d4e_ultima_bolletta_luce' %}
+              {% set p = 'sensor.a_1b2c3d4e_luce_da_pagare' %}
+              **Bolletta {{ state_attr(s, 'number') }}**, emessa il
+              {{ state_attr(s, 'issued_date') }}
+
+              Periodo {{ state_attr(s, 'period_start') }} → {{ state_attr(s, 'period_end') }}
+              · consumo **{{ state_attr(s, 'consumption') }} {{ state_attr(s, 'unit') }}**
+              · prezzo medio {{ state_attr(s, 'unit_price') }} €/{{ state_attr(s, 'unit') }}
+
+              Importo **{{ states(s) }} €** · da pagare **{{ states(p) }} €**
+              {%- if state_attr(p, 'due_date') %} entro il {{ state_attr(p, 'due_date') }}{% endif %}
+
+              {% if state_attr(s, 'pdf_url') %}<a href="{{ state_attr(s, 'pdf_url') }}" target="_blank">📄 Apri il PDF</a>{% endif %}
+          - type: markdown
+            title: Ultime bollette
+            content: >-
+              {% set s = 'sensor.a_1b2c3d4e_ultima_bolletta_luce' %}
+              | Mese | Importo | Consumo | Residuo | PDF |
+
+              |---|---:|---:|---:|---|
+
+              {% for b in state_attr(s, 'recent_bills') or [] -%}
+              | {{ b.period_start[:7] }} | {{ b.amount }} € | {{ b.consumption }} {{ b.unit }}
+              | {{ b.amount_remaining }} € | {% if b.pdf_url %}<a href="{{ b.pdf_url }}" target="_blank">📄</a>{% endif %} |
+
+              {% endfor %}
+          - type: statistics-graph
+            title: Costo fatturato per mese
+            chart_type: bar
+            period: month
+            days_to_show: 730
+            stat_types: [change]
+            entities:
+              - octopus_energy_it:a_1b2c3d4e_electricity_billed_cost
+          - type: statistics-graph
+            title: Consumo fatturato per mese
+            chart_type: bar
+            period: month
+            days_to_show: 730
+            stat_types: [change]
+            entities:
+              - octopus_energy_it:a_1b2c3d4e_electricity_billed_consumption
+      - type: grid
+        cards:
+          - type: heading
+            heading: Gas
+            icon: mdi:fire
+          - type: tile
+            entity: sensor.a_1b2c3d4e_ultima_bolletta_gas
+            name: Ultima bolletta
+          - type: tile
+            entity: sensor.a_1b2c3d4e_gas_da_pagare
+            name: Da pagare
+          - type: markdown
+            content: >-
+              {% set s = 'sensor.a_1b2c3d4e_ultima_bolletta_gas' %}
+              {% set p = 'sensor.a_1b2c3d4e_gas_da_pagare' %}
+              **Bolletta {{ state_attr(s, 'number') }}**, emessa il
+              {{ state_attr(s, 'issued_date') }}
+
+              Periodo {{ state_attr(s, 'period_start') }} → {{ state_attr(s, 'period_end') }}
+              · consumo **{{ state_attr(s, 'consumption') }} {{ state_attr(s, 'unit') }}**
+              · prezzo medio {{ state_attr(s, 'unit_price') }} €/{{ state_attr(s, 'unit') }}
+
+              Importo **{{ states(s) }} €** · da pagare **{{ states(p) }} €**
+              {%- if state_attr(p, 'due_date') %} entro il {{ state_attr(p, 'due_date') }}{% endif %}
+
+              {% if state_attr(s, 'pdf_url') %}<a href="{{ state_attr(s, 'pdf_url') }}" target="_blank">📄 Apri il PDF</a>{% endif %}
+          - type: markdown
+            title: Ultime bollette
+            content: >-
+              {% set s = 'sensor.a_1b2c3d4e_ultima_bolletta_gas' %}
+              | Mese | Importo | Consumo | Residuo | PDF |
+
+              |---|---:|---:|---:|---|
+
+              {% for b in state_attr(s, 'recent_bills') or [] -%}
+              | {{ b.period_start[:7] }} | {{ b.amount }} € | {{ b.consumption }} {{ b.unit }}
+              | {{ b.amount_remaining }} € | {% if b.pdf_url %}<a href="{{ b.pdf_url }}" target="_blank">📄</a>{% endif %} |
+
+              {% endfor %}
+          - type: statistics-graph
+            title: Costo fatturato per mese
+            chart_type: bar
+            period: month
+            days_to_show: 730
+            stat_types: [change]
+            entities:
+              - octopus_energy_it:a_1b2c3d4e_gas_billed_cost
+          - type: statistics-graph
+            title: Consumo fatturato per mese
+            chart_type: bar
+            period: month
+            days_to_show: 730
+            stat_types: [change]
+            entities:
+              - octopus_energy_it:a_1b2c3d4e_gas_billed_consumption

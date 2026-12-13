@@ -2099,7 +2099,8 @@ class OctopusLastBillSensor(OctopusCoordinatorEntity, SensorEntity):
         self._attr_translation_key = f"{commodity}_last_bill"
         self._attr_unique_id = f"octopus_{account_number}_{commodity}_last_bill"
         # (bill ID, signed at, signed path) of the PDF link
-        self._pdf_link: tuple[str, datetime, str] | None = None
+        # bill ID -> (signed at, signed path) of its PDF link
+        self._pdf_links: dict[str, tuple[datetime, str]] = {}
 
     def _latest(self) -> dict[str, Any] | None:
         supply = _bill_supply(self.coordinator, self._account_number, self._commodity)
@@ -2114,16 +2115,16 @@ class OctopusLastBillSensor(OctopusCoordinatorEntity, SensorEntity):
         if not bill.get("has_pdf") or self.hass is None:
             return None
         now = utcnow()
-        cached = self._pdf_link
-        if cached and cached[0] == bill["id"] and now - cached[1] < BILL_PDF_RENEW:
-            return cached[2]
+        cached = self._pdf_links.get(bill["id"])
+        if cached and now - cached[0] < BILL_PDF_RENEW:
+            return cached[1]
         path = signed_bill_pdf_path(
             self.hass,
             self.coordinator.config_entry.entry_id,
             self._account_number,
             bill["id"],
         )
-        self._pdf_link = (bill["id"], now, path)
+        self._pdf_links[bill["id"]] = (now, path)
         return path
 
     @property
@@ -2139,10 +2140,18 @@ class OctopusLastBillSensor(OctopusCoordinatorEntity, SensorEntity):
         )
         attributes = {key: bill.get(key) for key in _BILL_ATTRIBUTES}
         attributes["pdf_url"] = self._pdf_url(bill)
+        recent = supply.get("recent") or []
         attributes["recent_bills"] = [
-            {key: item.get(key) for key in _RECENT_BILL_ATTRIBUTES}
-            for item in supply.get("recent") or []
+            {
+                **{key: item.get(key) for key in _RECENT_BILL_ATTRIBUTES},
+                "pdf_url": self._pdf_url(item),
+            }
+            for item in recent
         ]
+        # Forget the links of bills no longer listed.
+        listed = {item["id"] for item in recent} | {bill.get("id")}
+        for bill_id in set(self._pdf_links) - listed:
+            del self._pdf_links[bill_id]
         return attributes
 
 
