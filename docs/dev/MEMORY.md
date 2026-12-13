@@ -63,6 +63,10 @@ personal data, credentials, account numbers or machine paths. "Now" is rewritten
     dispatch entities read `current_start`, `dispatch_window` and `dispatch_slots` from the account data.
   - Step 4 (#59): `entity.find_device` is the one device lookup and `OctopusPendingStateMixin` the one
     optimistic-state machine of the two switches.
+  - Step 5 (#57): the client's `fetch_account_bundle` gathers the raw data of an account and the pure,
+    synchronous `process_api_data(bundle, account_number, now)` shapes it. `tests/test_account_pipeline.py` pins
+    the whole account data against a snapshot (regenerate with `UPDATE_SNAPSHOT=1`). A gas product without a
+    price still gives `gas_price` 0, as before: decide whether it should be unknown.
 - Read-only API probe on a real IT account (2026-12-13):
   - `account.bills` returns every bill (`PeriodBasedDocumentType`, `billType: STATEMENT`, identifiers `KE-`/`KG-`).
     It includes `attachments` (PDF), totals in cents, transactions whose `BillCharge.consumption` carries

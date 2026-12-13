@@ -81,7 +81,7 @@ when the owner asks.
 - [x] Step 2, #62 (2026-12-14)
 - [x] Step 3, #60 (2026-12-14)
 - [x] Step 4, #59 (2026-12-14)
-- [ ] Step 5, #57
+- [x] Step 5, #57 (2026-12-14)
 - [ ] Step 6, #58
 - [ ] Step 7, #56
 - [ ] Security audit, #63

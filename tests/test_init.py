@@ -39,7 +39,7 @@ def _api(**overrides):
     api = MagicMock()
     api.auth_failed = False
     api.authenticate = AsyncMock()
-    api.fetch_all_data = AsyncMock(return_value={"account": {"id": "1"}})
+    api.fetch_account_bundle = AsyncMock(return_value={"account": {"id": "1"}})
     api.fetch_accounts_with_initial_data = AsyncMock(return_value=[{"number": ACCOUNT}])
     api.set_device_preferences = AsyncMock(return_value=True)
     api.format_time_to_hh_mm = MagicMock(side_effect=lambda value: value[:5])
@@ -59,8 +59,8 @@ def _coordinator(api, accounts=(ACCOUNT,)):
 
 
 def _processed(account, has_tariff=True):
-    async def _process(_data, account_number, _api, _products):
-        return {account_number: {"has_electricity_tariff": has_tariff}}
+    def _process(_bundle, _account_number, _now, **_options):
+        return {"has_electricity_tariff": has_tariff}
 
     return _process
 
@@ -81,7 +81,9 @@ class TestAccountCoordinator:
 
     async def test_failing_account_is_skipped(self):
         api = _api()
-        api.fetch_all_data = AsyncMock(side_effect=[RuntimeError("boom"), {"x": 1}])
+        api.fetch_account_bundle = AsyncMock(
+            side_effect=[RuntimeError("boom"), {"x": 1}]
+        )
         coordinator = _coordinator(api, accounts=("A-1", "A-2"))
         with patch.object(coord_mod, "process_api_data", new=_processed(None)):
             data = await coordinator._async_update_data()
@@ -89,12 +91,12 @@ class TestAccountCoordinator:
         assert set(data) == {"A-2"}
 
     async def test_no_data_for_any_account_raises_update_failed(self):
-        api = _api(fetch_all_data=AsyncMock(return_value=None))
+        api = _api(fetch_account_bundle=AsyncMock(return_value=None))
         with pytest.raises(UpdateFailed):
             await _coordinator(api)._async_update_data()
 
     async def test_rejected_credentials_raise_auth_failed(self):
-        api = _api(fetch_all_data=AsyncMock(return_value=None))
+        api = _api(fetch_account_bundle=AsyncMock(return_value=None))
         api.auth_failed = True
         with pytest.raises(ConfigEntryAuthFailed):
             await _coordinator(api)._async_update_data()
@@ -112,22 +114,22 @@ class TestAccountCoordinator:
 
         issue.assert_called_once_with(coordinator.hass, ACCOUNT, False)
 
-    async def test_short_dispatches_reach_history_but_not_sensors(self):
+    async def test_every_dispatch_reaches_the_history_and_the_minimum_the_processor(
+        self,
+    ):
         start = datetime(2026, 12, 13, 2, 0, tzinfo=UTC)
 
-        def _dispatch(minutes):
+        def _dispatch(first_minute, minutes):
             return {
-                "start": start.isoformat(),
-                "end": (start + timedelta(minutes=minutes)).isoformat(),
-                "meta": {"deviceId": DEVICE_ID},
+                "start": (start + timedelta(minutes=first_minute)).isoformat(),
+                "end": (start + timedelta(minutes=first_minute + minutes)).isoformat(),
             }
 
-        short, long_ = _dispatch(5), _dispatch(60)
-        long_["start"] = (start + timedelta(hours=1)).isoformat()
-        long_["end"] = (start + timedelta(hours=2)).isoformat()
-        api = _api(
-            fetch_all_data=AsyncMock(return_value={"plannedDispatches": [short, long_]})
-        )
+        bundle = {
+            "account": {"id": "1"},
+            "dispatches": {DEVICE_ID: [_dispatch(0, 5), _dispatch(60, 60)]},
+        }
+        api = _api(fetch_account_bundle=AsyncMock(return_value=bundle))
         entry = MagicMock()
         entry.options = {"min_dispatch_minutes": 15}
         coordinator = OctopusEnergyITDataUpdateCoordinator(
@@ -135,16 +137,31 @@ class TestAccountCoordinator:
         )
         seen = {}
 
-        async def _process(data, account_number, _api, _products):
-            seen["planned"] = data["plannedDispatches"]
-            return {account_number: {"has_electricity_tariff": True}}
+        def _process(processed_bundle, account_number, now, *, min_dispatch_duration):
+            seen.update(bundle=processed_bundle, minimum=min_dispatch_duration)
+            return {"has_electricity_tariff": True}
 
         with patch.object(coord_mod, "process_api_data", new=_process):
             await coordinator._async_update_data()
 
-        assert seen["planned"] == [long_]
+        # The history keeps the short dispatch too; the processor leaves out
+        # those under the minimum (see the data processor tests).
         assert len(coordinator.dispatch_history._dispatches) == 2
-        assert coordinator.min_dispatch_duration == timedelta(minutes=15)
+        assert seen == {"bundle": bundle, "minimum": timedelta(minutes=15)}
+
+    async def test_account_data_is_what_the_real_processor_returns(self):
+        bundle = {
+            "account": {"id": "1", "ledgers": [], "properties": []},
+            "devices": [],
+            "dispatches": {},
+        }
+        api = _api(fetch_account_bundle=AsyncMock(return_value=bundle))
+        coordinator = _coordinator(api)
+        coordinator.statistics = MagicMock(async_import_account=AsyncMock())
+        data = await coordinator._async_update_data()
+        assert data[ACCOUNT]["account_number"] == ACCOUNT
+        assert data[ACCOUNT]["account"] == bundle["account"]
+        assert data[ACCOUNT]["has_electricity_tariff"] is False
 
     async def test_statistics_failure_does_not_fail_the_update(self):
         api = _api()

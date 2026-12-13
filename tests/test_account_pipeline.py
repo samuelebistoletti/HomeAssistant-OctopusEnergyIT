@@ -336,14 +336,9 @@ async def _account_data() -> dict:
     with (
         patch.object(api, "_execute_graphql", new=AsyncMock(side_effect=_respond)),
         patch.object(client_mod, "datetime", _Clock),
-        patch(
-            "custom_components.octopus_energy_it.data_processor.utcnow",
-            return_value=NOW,
-        ),
     ):
-        data = await api.fetch_all_data(ACCOUNT)
-        processed = await process_api_data(data, ACCOUNT, api, {})
-    return processed[ACCOUNT]
+        bundle = await api.fetch_account_bundle(ACCOUNT)
+    return process_api_data(bundle, ACCOUNT, NOW)
 
 
 async def test_account_data_matches_the_snapshot():

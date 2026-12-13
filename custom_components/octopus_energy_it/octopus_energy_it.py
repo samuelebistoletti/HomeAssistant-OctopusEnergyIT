@@ -24,6 +24,7 @@ from .const import (
     TOKEN_AUTO_REFRESH_INTERVAL,
     TOKEN_REFRESH_MARGIN,
 )
+from .data_processor import ELECTRICITY, GAS, first_supply_point, supply_point_id
 from .util import parse_utc, to_float
 
 _LOGGER = logging.getLogger(__name__)
@@ -521,6 +522,11 @@ query ChargingSessions(
 
 # Meter readings change about once a day: refresh them at most this often.
 READINGS_REFRESH = 30 * 60  # seconds
+# How many recent POINT_IN_TIME readings to fetch: enough to find two readings
+# of the same register when the API returns several registers per day.
+ELECTRICITY_READINGS_WINDOW = 10
+# Gas readings are sparse (often monthly); a few are enough to bridge gaps.
+GAS_READINGS_WINDOW = 5
 
 # Charging sessions change rarely: refresh them at most this often.
 CHARGING_SESSION_REFRESH = 15 * 60  # seconds
@@ -915,7 +921,7 @@ class OctopusEnergyIT:
         self._last_devices: dict[str, list[dict]] = {}
         # device_id -> when its planned dispatches were last requested
         self._dispatches_requested_at: dict[str, float] = {}
-        # account_number -> (fetched_at, {"account", "products", "gas_products"})
+        # account_number -> (fetched_at, account payload of the last full query)
         self._account_cache: dict[str, tuple[float, dict]] = {}
         # device_id -> (fetched_at timestamp, charging sessions, oldest first)
         self._charging_sessions: dict[str, tuple[float, list[dict]]] = {}
@@ -1261,12 +1267,49 @@ class OctopusEnergyIT:
             _LOGGER.error("No accounts found")
         return accounts
 
-    # Comprehensive data fetch in a single query
-    async def fetch_all_data(self, account_number: str):
-        """Fetch all data for an account including devices, dispatches and account details.
+    async def fetch_account_bundle(self, account_number: str) -> dict | None:
+        """Return the raw data ``process_api_data`` turns into account data.
 
-        This comprehensive query consolidates multiple separate queries into one
-        to minimize API calls and improve performance.
+        ``fetch_all_data`` plus the bills and the readings of the account's
+        supply points, each from its own cache, and when each kind of data
+        was last read. None when the account query failed.
+        """
+        bundle = await self.fetch_all_data(account_number)
+        if not bundle:
+            return None
+        account = bundle["account"]
+        property_id, electricity = first_supply_point(account, ELECTRICITY)
+        pod = supply_point_id(electricity, ELECTRICITY)
+        pdr = supply_point_id(first_supply_point(account, GAS)[1], GAS)
+        if account:
+            bundle["bills"] = await self.fetch_bills(account_number)
+            if property_id and pod:
+                measurements = await self.fetch_electricity_measurements(
+                    property_id, pod, last=ELECTRICITY_READINGS_WINDOW
+                )
+                bundle["electricity_measurements"] = measurements
+                bundle["electricity_daily"] = await self.fetch_electricity_daily(
+                    property_id, pod
+                )
+            if pdr:
+                bundle["gas_readings"] = await self.fetch_gas_meter_readings(
+                    account_number, pdr, first=GAS_READINGS_WINDOW
+                )
+        bundle["fetched_at"] = {
+            "account": self.last_fetched("account", account_number),
+            "readings": self.last_fetched("readings", pod, pdr),
+            "bills": self.last_fetched("bills", account_number),
+            "charging_sessions": self.last_fetched("charging_sessions", account_number),
+        }
+        return bundle
+
+    async def fetch_all_data(self, account_number: str) -> dict | None:
+        """Return the account, its devices and their planned dispatches.
+
+        ``{"account": ..., "devices": [...], "dispatches": {device id: [...]}}``,
+        None when the query failed. The account comes from the full query
+        every ``ACCOUNT_REFRESH`` and from its cache in between, when only
+        the devices are queried.
         """
         variables = {"accountNumber": account_number}
         now = datetime.now(UTC).timestamp()
@@ -1297,15 +1340,7 @@ class OctopusEnergyIT:
                     "API request completed. Set LOG_API_RESPONSES=True for details"
                 )
 
-            # Initialize the result structure - note that 'products' is an empty list
-            # since we removed that field from the query
-            result = {
-                "account": {},
-                "products": [],  # This will stay empty as we removed the property field
-                "devices": [],
-                "plannedDispatches": [],
-                "gas_products": [],
-            }
+            result = {"account": {}, "devices": [], "dispatches": {}}
 
             # Process the GraphQL response, tolerate partial data when possible
             if "data" in response:
@@ -1313,37 +1348,13 @@ class OctopusEnergyIT:
 
                 account_payload = None if devices_only else data.get("account")
                 if devices_only or (not account_payload and cached_account):
-                    # Reuse the account part of the last full query.
-                    result.update(cached_account[1])
+                    # Reuse the account of the last full query.
+                    result["account"] = cached_account[1]
                 elif account_payload:
                     self.normalise_account_properties(account_payload)
                     result["account"] = account_payload
-
-                    electricity_products = self.extract_electricity_products(
-                        account_payload
-                    )
-                    if electricity_products:
-                        result["products"] = electricity_products
-                        _LOGGER.debug(
-                            "Extracted %d electricity products from account data",
-                            len(electricity_products),
-                        )
-                    gas_products = self.extract_gas_products(account_payload)
-                    if gas_products:
-                        result["gas_products"] = gas_products
-                        _LOGGER.debug(
-                            "Extracted %d gas products from account data",
-                            len(gas_products),
-                        )
                     self._mark_fetched("account", account_number)
-                    self._account_cache[account_number] = (
-                        now,
-                        {
-                            "account": result["account"],
-                            "products": result["products"],
-                            "gas_products": result["gas_products"],
-                        },
-                    )
+                    self._account_cache[account_number] = (now, account_payload)
                 else:
                     _LOGGER.debug("No account payload returned in response")
 
@@ -1360,18 +1371,9 @@ class OctopusEnergyIT:
                     result["devices"] = data.get("devices") or []
                     self._last_devices[account_number] = result["devices"]
 
-                # Fetch flex planned dispatches for all devices in parallel
-                result["plannedDispatches"] = []
-                if result["devices"]:
-                    device_entries = [
-                        (d.get("id"), d.get("name", "Unknown"))
-                        for d in result["devices"]
-                        if d.get("id")
-                    ]
-                    _LOGGER.debug(
-                        "Fetching flex planned dispatches for %d devices",
-                        len(device_entries),
-                    )
+                # Planned dispatches of every device, in parallel.
+                device_ids = [d["id"] for d in result["devices"] if d.get("id")]
+                if device_ids:
                     # Kraken's limit is per user: the budget is shared by the
                     # devices of every account of this login.
                     min_interval = (
@@ -1382,51 +1384,23 @@ class OctopusEnergyIT:
                     dispatch_results = await asyncio.gather(
                         *[
                             self.fetch_flex_planned_dispatches(
-                                did, min_interval=min_interval
+                                device_id, min_interval=min_interval
                             )
-                            for did, _ in device_entries
+                            for device_id in device_ids
                         ],
                         return_exceptions=True,
                     )
-                    for (device_id, device_name), flex_dispatches in zip(
-                        device_entries, dispatch_results, strict=True
+                    for device_id, dispatches in zip(
+                        device_ids, dispatch_results, strict=True
                     ):
-                        if isinstance(flex_dispatches, Exception):
+                        if isinstance(dispatches, Exception):
                             _LOGGER.warning(
                                 "Failed to fetch flex dispatches for device %s: %s",
                                 device_id,
-                                flex_dispatches,
+                                dispatches,
                             )
-                            continue
-                        if not flex_dispatches:
-                            continue
-                        for dispatch in flex_dispatches:
-                            result["plannedDispatches"].append(
-                                {
-                                    "start": dispatch.get("start"),
-                                    "startDt": dispatch.get("start"),
-                                    "end": dispatch.get("end"),
-                                    "endDt": dispatch.get("end"),
-                                    "deltaKwh": dispatch.get("energyAddedKwh"),
-                                    "delta": dispatch.get("energyAddedKwh"),
-                                    "type": dispatch.get("type", "UNKNOWN"),
-                                    "meta": {
-                                        "source": "flex_api",
-                                        "type": dispatch.get("type", "UNKNOWN"),
-                                        "deviceId": device_id,
-                                    },
-                                }
-                            )
-                        _LOGGER.debug(
-                            "Added %d flex dispatches from device %s (%s)",
-                            len(flex_dispatches),
-                            device_id,
-                            device_name,
-                        )
-                else:
-                    _LOGGER.debug(
-                        "No devices found, skipping flex planned dispatches fetch"
-                    )
+                        elif dispatches:
+                            result["dispatches"][device_id] = dispatches
 
                 await self._attach_charging_sessions(account_number, result["devices"])
 
@@ -1538,245 +1512,6 @@ class OctopusEnergyIT:
                 for supply_point in supply_points:
                     agreements = supply_point.get("agreements")
                     supply_point["agreements"] = self.flatten_connection(agreements)
-
-    @staticmethod
-    def format_cents_from_eur(amount):
-        """Convert an amount in EUR/kWh to a string of cents for legacy consumers."""
-        if amount is None:
-            return "0"
-        try:
-            cents = float(amount) * 100.0
-        except (TypeError, ValueError):
-            return "0"
-        return f"{cents:.6f}".rstrip("0").rstrip(".") or "0"
-
-    def build_electricity_product_entry(self, supply_point, agreement):
-        """Create a simplified product descriptor for electricity tariffs."""
-        product = {}
-        valid_from = None
-        valid_to = None
-        agreement_id = None
-
-        if agreement:
-            product = agreement.get("product") or {}
-            valid_from = agreement.get("validFrom")
-            valid_to = agreement.get("validTo")
-            agreement_id = agreement.get("id")
-        else:
-            product = supply_point.get("product") or {}
-
-        if not product:
-            return None
-
-        params = product.get("params") or {}
-        prices = product.get("prices") or {}
-
-        def pick_value(key):
-            if prices.get(key) is not None:
-                return prices.get(key)
-            if params.get(key) is not None:
-                return params.get(key)
-            return None
-
-        base_rate = to_float(pick_value("consumptionCharge"))
-        f2_rate = to_float(pick_value("consumptionChargeF2"))
-        f3_rate = to_float(pick_value("consumptionChargeF3"))
-        annual_charge = to_float(pick_value("annualStandingCharge"))
-        units = pick_value("consumptionChargeUnits")
-        annual_units = pick_value("annualStandingChargeUnits")
-
-        product_type = params.get("productType") or prices.get("productType") or ""
-        normalised_type = product_type.lower() if isinstance(product_type, str) else ""
-        is_time_of_use = any(
-            rate is not None for rate in (f2_rate, f3_rate)
-        ) or normalised_type in {
-            "time_of_use",
-            "timeofuse",
-            "tou",
-        }
-
-        entry = {
-            "code": product.get("code"),
-            "description": product.get("description"),
-            "name": product.get("fullName") or product.get("displayName"),
-            "displayName": product.get("displayName"),
-            "validFrom": valid_from,
-            "validTo": valid_to,
-            "agreementId": agreement_id,
-            "productType": product_type,
-            "isTimeOfUse": is_time_of_use,
-            "type": "TimeOfUse" if is_time_of_use else "Simple",
-            "timeslots": [],
-            "termsAndConditionsUrl": product.get("termsAndConditionsUrl"),
-            "pricing": {
-                "base": base_rate,
-                "f2": f2_rate,
-                "f3": f3_rate,
-                "units": units,
-                "annualStandingCharge": annual_charge,
-                "annualStandingChargeUnits": annual_units,
-            },
-            "params": params,
-            "rawPrices": prices,
-            "supplyPoint": {
-                "id": supply_point.get("id"),
-                "pod": supply_point.get("pod"),
-                "status": supply_point.get("status"),
-                "enrolmentStatus": supply_point.get("enrolmentStatus"),
-                "enrolmentStartDate": supply_point.get("enrolmentStartDate"),
-                "supplyStartDate": supply_point.get("supplyStartDate"),
-                "isSmartMeter": supply_point.get("isSmartMeter"),
-                "cancellationReason": supply_point.get("cancellationReason"),
-            },
-            "unitRateForecast": [],
-        }
-
-        entry["grossRate"] = self.format_cents_from_eur(base_rate)
-
-        return entry
-
-    def build_gas_product_entry(self, supply_point, agreement):
-        """Create a simplified product descriptor for gas tariffs."""
-        product = {}
-        valid_from = None
-        valid_to = None
-        agreement_id = None
-
-        if agreement:
-            product = agreement.get("product") or {}
-            valid_from = agreement.get("validFrom")
-            valid_to = agreement.get("validTo")
-            agreement_id = agreement.get("id")
-        else:
-            product = supply_point.get("product") or {}
-
-        if not product:
-            return None
-
-        params = product.get("params") or {}
-        prices = product.get("prices") or {}
-
-        def pick_value(key):
-            if prices.get(key) is not None:
-                return prices.get(key)
-            if params.get(key) is not None:
-                return params.get(key)
-            return None
-
-        base_rate = to_float(pick_value("consumptionCharge"))
-        annual_charge = to_float(pick_value("annualStandingCharge"))
-
-        entry = {
-            "code": product.get("code"),
-            "description": product.get("description"),
-            "name": product.get("fullName") or product.get("displayName"),
-            "displayName": product.get("displayName"),
-            "validFrom": valid_from,
-            "validTo": valid_to,
-            "agreementId": agreement_id,
-            "termsAndConditionsUrl": product.get("termsAndConditionsUrl"),
-            "pricing": {
-                "base": base_rate,
-                "units": params.get("consumptionChargeUnits"),
-                "annualStandingCharge": annual_charge,
-            },
-            "params": params,
-            "rawPrices": prices,
-            "supplyPoint": {
-                "id": supply_point.get("id"),
-                "pdr": supply_point.get("pdr"),
-                "status": supply_point.get("status"),
-                "enrolmentStatus": supply_point.get("enrolmentStatus"),
-                "enrolmentStartDate": supply_point.get("enrolmentStartDate"),
-                "supplyStartDate": supply_point.get("supplyStartDate"),
-                "isSmartMeter": supply_point.get("isSmartMeter"),
-                "cancellationReason": supply_point.get("cancellationReason"),
-            },
-        }
-
-        entry["grossRate"] = self.format_cents_from_eur(base_rate)
-
-        return entry
-
-    def extract_gas_products(self, account_data):
-        """Collect gas products from the account payload."""
-        products = []
-        seen_keys = set()
-
-        for property_data in account_data.get("properties") or []:
-            for supply_point in property_data.get("gasSupplyPoints") or []:
-                agreements = supply_point.get("agreements") or []
-
-                if agreements:
-                    for agreement in agreements:
-                        entry = self.build_gas_product_entry(supply_point, agreement)
-                        if entry:
-                            key = (
-                                entry.get("code"),
-                                entry.get("validFrom"),
-                                entry.get("validTo"),
-                                entry.get("agreementId"),
-                                entry.get("supplyPoint", {}).get("id"),
-                            )
-                            if key not in seen_keys:
-                                seen_keys.add(key)
-                                products.append(entry)
-                else:
-                    entry = self.build_gas_product_entry(supply_point, None)
-                    if entry:
-                        key = (
-                            entry.get("code"),
-                            entry.get("validFrom"),
-                            entry.get("validTo"),
-                            entry.get("agreementId"),
-                            entry.get("supplyPoint", {}).get("id"),
-                        )
-                        if key not in seen_keys:
-                            seen_keys.add(key)
-                            products.append(entry)
-
-        return products
-
-    def extract_electricity_products(self, account_data):
-        """Collect electricity products from the account payload."""
-        products = []
-        seen_keys = set()
-
-        for property_data in account_data.get("properties") or []:
-            for supply_point in property_data.get("electricitySupplyPoints") or []:
-                agreements = supply_point.get("agreements") or []
-
-                if agreements:
-                    for agreement in agreements:
-                        entry = self.build_electricity_product_entry(
-                            supply_point, agreement
-                        )
-                        if entry:
-                            key = (
-                                entry.get("code"),
-                                entry.get("validFrom"),
-                                entry.get("validTo"),
-                                entry.get("agreementId"),
-                                entry.get("supplyPoint", {}).get("id"),
-                            )
-                            if key not in seen_keys:
-                                seen_keys.add(key)
-                                products.append(entry)
-                else:
-                    entry = self.build_electricity_product_entry(supply_point, None)
-                    if entry:
-                        key = (
-                            entry.get("code"),
-                            entry.get("validFrom"),
-                            entry.get("validTo"),
-                            entry.get("agreementId"),
-                            entry.get("supplyPoint", {}).get("id"),
-                        )
-                        if key not in seen_keys:
-                            seen_keys.add(key)
-                            products.append(entry)
-
-        return products
 
     async def change_device_suspension(self, device_id: str, action: str):
         """Change device suspension state."""

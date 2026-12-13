@@ -1,25 +1,34 @@
 """Tests for custom_components/octopus_energy_it/data_processor.py.
 
+Everything here is pure: plain dicts in, plain dicts out.
+
 Covers:
-  - product_valid_at, dispatch_plan
-  - process_api_data (ledger extraction, supply-point parsing, dispatch windows,
-    product selection, gas/electricity readings, fallback tariff)
+  - product_valid_at, dispatch_plan, planned_dispatches, product_entries,
+    first_supply_point
+  - process_api_data (ledgers, supply points, dispatches, current product,
+    contract expiry, devices, gas and electricity readings, fetch times)
 """
 
 from __future__ import annotations
 
+import copy
 from datetime import UTC, datetime, timedelta
-from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
 from custom_components.octopus_energy_it.data_processor import (
+    ELECTRICITY,
+    GAS,
     build_electricity_reading,
     device_battery_size_kwh,
     device_model,
     dispatch_plan,
+    first_supply_point,
+    planned_dispatches,
     process_api_data,
+    product_entries,
     product_valid_at,
+    supply_point_id,
 )
 
 _UTC = UTC
@@ -209,32 +218,15 @@ class TestDispatchPlan:
 ACCOUNT = "A-TEST1234"
 
 
-def _make_api(
-    electricity_measurements=None,
-    gas_readings=None,
-    flatten_connection=None,
-):
-    """Return a mock OctopusEnergyIT API with sensible defaults."""
-    api = MagicMock()
-    api.fetch_electricity_measurements = AsyncMock(
-        return_value=electricity_measurements or []
-    )
-    api.fetch_gas_meter_readings = AsyncMock(return_value=gas_readings or [])
-    api.fetch_bills = AsyncMock(return_value=[])
-    api.last_fetched = MagicMock(return_value=None)
-    api.fetch_electricity_daily = AsyncMock(return_value=[])
-    api.flatten_connection = flatten_connection or (lambda x: x or [])
-    return api
-
-
 def _minimal_account_data(
     *,
     electricity_supply_points=None,
     gas_supply_points=None,
     ledgers=None,
     properties_extra=None,
+    **bundle,
 ):
-    """Build a minimal fetch_all_data response."""
+    """Build a minimal raw bundle, as ``fetch_account_bundle`` returns it."""
     props = [
         {
             "id": "prop-001",
@@ -250,10 +242,46 @@ def _minimal_account_data(
             "ledgers": ledgers or [],
             "properties": props,
         },
-        "products": [],
-        "gas_products": [],
         "devices": [],
-        "plannedDispatches": [],
+        "dispatches": {},
+        **bundle,
+    }
+
+
+def _agreement(code, valid_from, valid_to=None, agreement_id="agr-1", **prices):
+    """Build an agreement as Kraken returns it, prices as strings."""
+    return {
+        "id": agreement_id,
+        "validFrom": valid_from if valid_from is None else _iso(valid_from),
+        "validTo": valid_to if valid_to is None else _iso(valid_to),
+        "isActive": True,
+        "product": {
+            "code": code,
+            "displayName": code.title(),
+            "fullName": f"Octopus {code.title()}",
+            "description": f"{code} description",
+            "termsAndConditionsUrl": f"https://example.com/{code}.pdf",
+            "params": {"productType": "FIXED_SINGLE_RATE"},
+            "prices": prices or {"consumptionCharge": "0.25"},
+        },
+    }
+
+
+def _electricity_point(*agreements, **extra):
+    return {
+        "id": "esp-001",
+        "pod": "IT001E12345678901",
+        "agreements": list(agreements),
+        **extra,
+    }
+
+
+def _gas_point(*agreements, **extra):
+    return {
+        "id": "gsp-001",
+        "pdr": "00881234567890",
+        "agreements": list(agreements),
+        **extra,
     }
 
 
@@ -265,34 +293,49 @@ def _minimal_account_data(
 class TestProcessApiDataStructure:
     """Tests that process_api_data returns the expected top-level shape."""
 
-    @pytest.mark.asyncio
-    async def test_empty_input_returns_empty(self):
-        api = _make_api()
-        result = await process_api_data({}, ACCOUNT, api, {})
-        assert result == {}
+    def test_bundle_without_account_gives_the_empty_account(self):
+        for bundle in ({}, {"devices": []}, {"account": None}, {"account": "x"}):
+            result = process_api_data(bundle, ACCOUNT, _NOW)
+            assert result["account_number"] == ACCOUNT
+            assert result["account"] == {}
+            assert result["devices"] == []
+            assert result["current_electricity_product"] is None
+            assert result["electricity_agreements"] == []
+            assert result["gas_agreements"] == []
 
-    @pytest.mark.asyncio
-    async def test_missing_account_key_returns_scaffold(self):
-        """Data without 'account' key returns scaffold and logs warning."""
-        api = _make_api()
-        data = {"products": [], "devices": []}
-        result = await process_api_data(data, ACCOUNT, api, {})
-        # Should return the default scaffold (early return after warning)
-        assert ACCOUNT in result
+    def test_account_number_field_populated(self):
+        result = process_api_data(_minimal_account_data(), ACCOUNT, _NOW)
+        assert result["account_number"] == ACCOUNT
+        assert result["account"]["id"] == "acc-001"
 
-    @pytest.mark.asyncio
-    async def test_result_keyed_by_account_number(self):
-        api = _make_api()
-        data = _minimal_account_data()
-        result = await process_api_data(data, ACCOUNT, api, {})
-        assert ACCOUNT in result
+    def test_the_bundle_is_not_changed(self):
+        """The same cached account is processed again at every poll."""
+        bundle = _minimal_account_data(
+            electricity_supply_points=[
+                _electricity_point(_agreement("FLEX", _NOW - timedelta(days=5)))
+            ],
+            gas_supply_points=[_gas_point(_agreement("GAS", _NOW - timedelta(days=5)))],
+            ledgers=[{"ledgerType": "X", "balanceDetails": {"amountAsMinorUnits": 1}}],
+            devices=[{"id": "dev-1", "vehicleBatterySize": "64"}],
+            dispatches={"dev-1": [{"start": "bad", "end": "worse"}]},
+            gas_readings=[{"value": 2}, {"value": 1}],
+        )
+        before = copy.deepcopy(bundle)
+        first = process_api_data(bundle, ACCOUNT, _NOW)
+        assert bundle == before
+        assert process_api_data(bundle, ACCOUNT, _NOW) == first
 
-    @pytest.mark.asyncio
-    async def test_account_number_field_populated(self):
-        api = _make_api()
-        data = _minimal_account_data()
-        result = await process_api_data(data, ACCOUNT, api, {})
-        assert result[ACCOUNT]["account_number"] == ACCOUNT
+    def test_keys_nothing_reads_are_gone(self):
+        result = process_api_data(_minimal_account_data(), ACCOUNT, _NOW)
+        for key in (
+            "available_products",
+            "devices_raw",
+            "products_raw",
+            "property_ids",
+            "properties",
+            "ledgers",
+        ):
+            assert key not in result
 
 
 # ---------------------------------------------------------------------------
@@ -301,9 +344,7 @@ class TestProcessApiDataStructure:
 
 
 class TestProcessApiDataLedgers:
-    @pytest.mark.asyncio
-    async def test_electricity_balance_extracted(self):
-        api = _make_api()
+    def test_electricity_balance_extracted(self):
         data = _minimal_account_data(
             ledgers=[
                 {
@@ -312,12 +353,10 @@ class TestProcessApiDataLedgers:
                 }
             ]
         )
-        result = await process_api_data(data, ACCOUNT, api, {})
-        assert result[ACCOUNT]["electricity_balance"] == pytest.approx(42.50)
+        result = process_api_data(data, ACCOUNT, _NOW)
+        assert result["electricity_balance"] == pytest.approx(42.50)
 
-    @pytest.mark.asyncio
-    async def test_gas_balance_extracted(self):
-        api = _make_api()
+    def test_gas_balance_extracted(self):
         data = _minimal_account_data(
             ledgers=[
                 {
@@ -326,12 +365,10 @@ class TestProcessApiDataLedgers:
                 }
             ]
         )
-        result = await process_api_data(data, ACCOUNT, api, {})
-        assert result[ACCOUNT]["gas_balance"] == pytest.approx(9.00)
+        result = process_api_data(data, ACCOUNT, _NOW)
+        assert result["gas_balance"] == pytest.approx(9.00)
 
-    @pytest.mark.asyncio
-    async def test_heat_balance_extracted(self):
-        api = _make_api()
+    def test_heat_balance_extracted(self):
         data = _minimal_account_data(
             ledgers=[
                 {
@@ -340,12 +377,10 @@ class TestProcessApiDataLedgers:
                 }
             ]
         )
-        result = await process_api_data(data, ACCOUNT, api, {})
-        assert result[ACCOUNT]["heat_balance"] == pytest.approx(6.00)
+        result = process_api_data(data, ACCOUNT, _NOW)
+        assert result["heat_balance"] == pytest.approx(6.00)
 
-    @pytest.mark.asyncio
-    async def test_multiple_ledgers_parsed(self):
-        api = _make_api()
+    def test_multiple_ledgers_parsed(self):
         data = _minimal_account_data(
             ledgers=[
                 {
@@ -358,14 +393,12 @@ class TestProcessApiDataLedgers:
                 },
             ]
         )
-        result = await process_api_data(data, ACCOUNT, api, {})
-        assert result[ACCOUNT]["electricity_balance"] == pytest.approx(42.50)
-        assert result[ACCOUNT]["gas_balance"] == pytest.approx(9.00)
+        result = process_api_data(data, ACCOUNT, _NOW)
+        assert result["electricity_balance"] == pytest.approx(42.50)
+        assert result["gas_balance"] == pytest.approx(9.00)
 
-    @pytest.mark.asyncio
-    async def test_balance_minor_units_as_string_or_missing(self):
+    def test_balance_minor_units_as_string_or_missing(self):
         """BigInt amounts may arrive as strings; a missing amount counts as zero."""
-        api = _make_api()
         data = _minimal_account_data(
             ledgers=[
                 {
@@ -375,13 +408,11 @@ class TestProcessApiDataLedgers:
                 {"balanceDetails": None, "ledgerType": "GAS_LEDGER"},
             ]
         )
-        result = await process_api_data(data, ACCOUNT, api, {})
-        assert result[ACCOUNT]["electricity_balance"] == pytest.approx(-12.34)
-        assert result[ACCOUNT]["gas_balance"] == pytest.approx(0.0)
+        result = process_api_data(data, ACCOUNT, _NOW)
+        assert result["electricity_balance"] == pytest.approx(-12.34)
+        assert result["gas_balance"] == pytest.approx(0.0)
 
-    @pytest.mark.asyncio
-    async def test_other_ledger_goes_to_other_ledgers(self):
-        api = _make_api()
+    def test_other_ledger_goes_to_other_ledgers(self):
         data = _minimal_account_data(
             ledgers=[
                 {
@@ -390,17 +421,15 @@ class TestProcessApiDataLedgers:
                 }
             ]
         )
-        result = await process_api_data(data, ACCOUNT, api, {})
-        assert "REWARDS_LEDGER" in result[ACCOUNT]["other_ledgers"]
-        assert result[ACCOUNT]["other_ledgers"]["REWARDS_LEDGER"] == pytest.approx(1.00)
+        result = process_api_data(data, ACCOUNT, _NOW)
+        assert "REWARDS_LEDGER" in result["other_ledgers"]
+        assert result["other_ledgers"]["REWARDS_LEDGER"] == pytest.approx(1.00)
 
-    @pytest.mark.asyncio
-    async def test_no_ledgers_gives_zero_balances(self):
-        api = _make_api()
+    def test_no_ledgers_gives_zero_balances(self):
         data = _minimal_account_data(ledgers=[])
-        result = await process_api_data(data, ACCOUNT, api, {})
-        assert result[ACCOUNT]["electricity_balance"] == 0
-        assert result[ACCOUNT]["gas_balance"] == 0
+        result = process_api_data(data, ACCOUNT, _NOW)
+        assert result["electricity_balance"] == 0
+        assert result["gas_balance"] == 0
 
 
 # ---------------------------------------------------------------------------
@@ -421,74 +450,54 @@ class TestProcessApiDataElectricitySupplyPoint:
         "agreements": [],
     }
 
-    @pytest.mark.asyncio
-    async def test_pod_extracted(self):
-        api = _make_api()
+    def test_pod_extracted(self):
         data = _minimal_account_data(electricity_supply_points=[self._SUPPLY_POINT])
-        result = await process_api_data(data, ACCOUNT, api, {})
-        assert result[ACCOUNT]["electricity_pod"] == "IT001E12345678901"
+        result = process_api_data(data, ACCOUNT, _NOW)
+        assert result["electricity_pod"] == "IT001E12345678901"
 
-    @pytest.mark.asyncio
-    async def test_supply_point_id_extracted(self):
-        api = _make_api()
+    def test_supply_point_id_extracted(self):
         data = _minimal_account_data(electricity_supply_points=[self._SUPPLY_POINT])
-        result = await process_api_data(data, ACCOUNT, api, {})
-        assert result[ACCOUNT]["electricity_supply_point_id"] == "esp-001"
+        result = process_api_data(data, ACCOUNT, _NOW)
+        assert result["electricity_supply_point_id"] == "esp-001"
 
-    @pytest.mark.asyncio
-    async def test_enrolment_status_extracted(self):
-        api = _make_api()
+    def test_enrolment_status_extracted(self):
         data = _minimal_account_data(electricity_supply_points=[self._SUPPLY_POINT])
-        result = await process_api_data(data, ACCOUNT, api, {})
-        assert result[ACCOUNT]["electricity_enrolment_status"] == "ENROLLED"
+        result = process_api_data(data, ACCOUNT, _NOW)
+        assert result["electricity_enrolment_status"] == "ENROLLED"
 
-    @pytest.mark.asyncio
-    async def test_smart_meter_flag_extracted(self):
-        api = _make_api()
+    def test_smart_meter_flag_extracted(self):
         data = _minimal_account_data(electricity_supply_points=[self._SUPPLY_POINT])
-        result = await process_api_data(data, ACCOUNT, api, {})
-        assert result[ACCOUNT]["electricity_is_smart_meter"] is True
+        result = process_api_data(data, ACCOUNT, _NOW)
+        assert result["electricity_is_smart_meter"] is True
 
-    @pytest.mark.asyncio
-    async def test_no_supply_points_gives_none_pod(self):
-        api = _make_api()
+    def test_no_supply_points_gives_none_pod(self):
         data = _minimal_account_data(electricity_supply_points=[])
-        result = await process_api_data(data, ACCOUNT, api, {})
-        assert result[ACCOUNT]["electricity_pod"] is None
+        result = process_api_data(data, ACCOUNT, _NOW)
+        assert result["electricity_pod"] is None
 
 
 # ---------------------------------------------------------------------------
-# process_api_data — fallback tariff
+# process_api_data — account without an electricity tariff
 # ---------------------------------------------------------------------------
 
 
-class TestProcessApiDataFallbackTariff:
-    @pytest.mark.asyncio
-    async def test_no_products_leaves_products_empty(self):
-        api = _make_api()
-        data = _minimal_account_data()
-        data["products"] = []
-        result = await process_api_data(data, ACCOUNT, api, {})
-        assert result[ACCOUNT]["products"] == []
-        assert result[ACCOUNT]["current_electricity_product"] is None
-        assert result[ACCOUNT]["has_electricity_tariff"] is False
+class TestProcessApiDataElectricityTariff:
+    def test_no_products_leaves_products_empty(self):
+        result = process_api_data(_minimal_account_data(), ACCOUNT, _NOW)
+        assert result["products"] == []
+        assert result["current_electricity_product"] is None
+        assert result["has_electricity_tariff"] is False
 
-    @pytest.mark.asyncio
-    async def test_with_products_sets_has_electricity_tariff(self):
-        api = _make_api()
-        data = _minimal_account_data()
-        data["products"] = [
-            {
-                "code": "FLEX",
-                "validFrom": _iso(_NOW - timedelta(days=5)),
-                "validTo": None,
-                "pricing": {"base": 0.25, "f2": None, "f3": None, "units": "EUR/kWh"},
-            }
-        ]
-        result = await process_api_data(data, ACCOUNT, api, {})
-        codes = [p["code"] for p in result[ACCOUNT]["products"]]
-        assert "FLEX" in codes
-        assert result[ACCOUNT]["has_electricity_tariff"] is True
+    def test_with_products_sets_has_electricity_tariff(self):
+        data = _minimal_account_data(
+            electricity_supply_points=[
+                _electricity_point(_agreement("FLEX", _NOW - timedelta(days=5)))
+            ]
+        )
+        result = process_api_data(data, ACCOUNT, _NOW)
+        assert [p["code"] for p in result["products"]] == ["FLEX"]
+        assert result["has_electricity_tariff"] is True
+        assert result["current_electricity_product"] is result["products"][0]
 
 
 # ---------------------------------------------------------------------------
@@ -497,53 +506,79 @@ class TestProcessApiDataFallbackTariff:
 
 
 class TestProcessApiDataDispatches:
-    _PATCH = "custom_components.octopus_energy_it.data_processor.utcnow"
+    @staticmethod
+    def _raw(start_hours, end_hours, **extra):
+        return {
+            "start": _iso(_NOW + timedelta(hours=start_hours)),
+            "end": _iso(_NOW + timedelta(hours=end_hours)),
+            **extra,
+        }
 
-    @pytest.mark.asyncio
-    async def test_active_dispatch_sets_current_start_end(self):
-        api = _make_api()
-        data = _minimal_account_data()
-        data["plannedDispatches"] = [
-            {
-                "start": _iso(_NOW - timedelta(hours=1)),
-                "end": _iso(_NOW + timedelta(hours=1)),
-            }
-        ]
-        with patch(self._PATCH, return_value=_NOW):
-            result = await process_api_data(data, ACCOUNT, api, {})
-        assert result[ACCOUNT]["current_start"] is not None
-        assert result[ACCOUNT]["current_end"] is not None
+    def test_active_dispatch_sets_current_start_end(self):
+        data = _minimal_account_data(dispatches={"dev-1": [self._raw(-1, 1)]})
+        result = process_api_data(data, ACCOUNT, _NOW)
+        assert result["current_start"] is not None
+        assert result["current_end"] is not None
         # The whole plan is stored for the entities to read.
-        expected = dispatch_plan(data["plannedDispatches"], _NOW)
+        expected = dispatch_plan(result["planned_dispatches"], _NOW)
         for key, value in expected.items():
-            assert result[ACCOUNT][key] == value
-        assert result[ACCOUNT]["dispatch_window"]["start"] == _NOW - timedelta(hours=1)
-        assert result[ACCOUNT]["dispatch_slots"][0]["is_active"] is True
+            assert result[key] == value
+        assert result["dispatch_window"]["start"] == _NOW - timedelta(hours=1)
+        assert result["dispatch_slots"][0]["is_active"] is True
 
-    @pytest.mark.asyncio
-    async def test_future_dispatch_sets_next_start_end(self):
-        api = _make_api()
-        data = _minimal_account_data()
-        data["plannedDispatches"] = [
+    def test_future_dispatch_sets_next_start_end(self):
+        data = _minimal_account_data(dispatches={"dev-1": [self._raw(2, 3)]})
+        result = process_api_data(data, ACCOUNT, _NOW)
+        assert result["current_start"] is None
+        assert result["next_start"] is not None
+
+    def test_no_dispatches_gives_none_windows(self):
+        for dispatches in ({}, None, {"dev-1": []}, {"dev-1": None}):
+            data = _minimal_account_data(dispatches=dispatches)
+            result = process_api_data(data, ACCOUNT, _NOW)
+            assert result["planned_dispatches"] == []
+            assert result["current_start"] is None
+            assert result["next_start"] is None
+
+    def test_dispatches_of_every_device_are_shaped_into_one_list(self):
+        first = self._raw(2, 3, energyAddedKwh="7.5", type="SMART")
+        second = self._raw(4, 5)
+        data = _minimal_account_data(dispatches={"dev-1": [first], "dev-2": [second]})
+        result = process_api_data(data, ACCOUNT, _NOW)
+        assert result["planned_dispatches"] == [
             {
-                "start": _iso(_NOW + timedelta(hours=2)),
-                "end": _iso(_NOW + timedelta(hours=3)),
-            }
+                "start": first["start"],
+                "end": first["end"],
+                "deltaKwh": "7.5",
+                "type": "SMART",
+                "meta": {"deviceId": "dev-1"},
+            },
+            {
+                "start": second["start"],
+                "end": second["end"],
+                "deltaKwh": None,
+                "type": "UNKNOWN",
+                "meta": {"deviceId": "dev-2"},
+            },
         ]
-        with patch(self._PATCH, return_value=_NOW):
-            result = await process_api_data(data, ACCOUNT, api, {})
-        assert result[ACCOUNT]["current_start"] is None
-        assert result[ACCOUNT]["next_start"] is not None
+        assert planned_dispatches(data["dispatches"]) == result["planned_dispatches"]
+        assert result["dispatch_window"]["energy_kwh"] == "7.5"
 
-    @pytest.mark.asyncio
-    async def test_no_dispatches_gives_none_windows(self):
-        api = _make_api()
-        data = _minimal_account_data()
-        data["plannedDispatches"] = []
-        with patch(self._PATCH, return_value=_NOW):
-            result = await process_api_data(data, ACCOUNT, api, {})
-        assert result[ACCOUNT]["current_start"] is None
-        assert result[ACCOUNT]["next_start"] is None
+    def test_dispatches_shorter_than_the_minimum_are_left_out(self):
+        short = self._raw(1, 1.1)
+        long_ = self._raw(2, 3)
+        unreadable = {"start": "bad", "end": "worse"}
+        data = _minimal_account_data(dispatches={"dev-1": [short, long_, unreadable]})
+        result = process_api_data(
+            data, ACCOUNT, _NOW, min_dispatch_duration=timedelta(minutes=15)
+        )
+        assert [d["start"] for d in result["planned_dispatches"]] == [
+            long_["start"],
+            "bad",
+        ]
+        assert result["next_start"] == _NOW + timedelta(hours=2)
+        everything = process_api_data(data, ACCOUNT, _NOW)
+        assert len(everything["planned_dispatches"]) == 3
 
 
 # ---------------------------------------------------------------------------
@@ -552,58 +587,39 @@ class TestProcessApiDataDispatches:
 
 
 class TestProcessApiDataContractExpiry:
-    _PATCH = "custom_components.octopus_energy_it.data_processor.utcnow"
+    @staticmethod
+    def _result(valid_from, valid_to):
+        data = _minimal_account_data(
+            electricity_supply_points=[
+                _electricity_point(_agreement("FIX", valid_from, valid_to))
+            ],
+            gas_supply_points=[_gas_point(_agreement("GAS", valid_from, valid_to))],
+        )
+        return process_api_data(data, ACCOUNT, _NOW)
 
-    @pytest.mark.asyncio
-    async def test_contract_days_until_expiry_calculated(self):
-        api = _make_api()
-        data = _minimal_account_data()
-        expiry = _NOW + timedelta(days=10)
-        data["products"] = [
-            {
-                "code": "EXPIRING",
-                "validFrom": _iso(_NOW - timedelta(days=5)),
-                "validTo": _iso(expiry),
-                "pricing": {"base": 0.25, "units": "EUR/kWh"},
-            }
-        ]
-        with patch(self._PATCH, return_value=_NOW):
-            result = await process_api_data(data, ACCOUNT, api, {})
-        days = result[ACCOUNT]["electricity_contract_days_until_expiry"]
-        assert days == 10
+    def test_contract_days_until_expiry_calculated(self):
+        result = self._result(_NOW - timedelta(days=5), _NOW + timedelta(days=10))
+        assert result["electricity_contract_days_until_expiry"] == 10
+        assert result["gas_contract_days_until_expiry"] == 10
+        assert result["electricity_contract_start"] == _iso(_NOW - timedelta(days=5))
+        assert result["gas_contract_end"] == _iso(_NOW + timedelta(days=10))
 
-    @pytest.mark.asyncio
-    async def test_expired_contract_gives_zero_days(self):
-        api = _make_api()
-        data = _minimal_account_data()
-        data["products"] = [
-            {
-                "code": "EXPIRED",
-                "validFrom": _iso(_NOW - timedelta(days=30)),
-                "validTo": _iso(_NOW - timedelta(days=1)),
-                "pricing": {"base": 0.25, "units": "EUR/kWh"},
-            }
-        ]
-        with patch(self._PATCH, return_value=_NOW):
-            result = await process_api_data(data, ACCOUNT, api, {})
-        # No current product (expired), so days_until_expiry stays None
-        assert result[ACCOUNT]["electricity_contract_days_until_expiry"] is None
+    def test_expired_contract_has_no_current_product(self):
+        result = self._result(_NOW - timedelta(days=30), _NOW - timedelta(days=1))
+        assert result["current_electricity_product"] is None
+        assert result["electricity_contract_days_until_expiry"] is None
+        assert result["electricity_contract_end"] is None
+        assert result["current_gas_product"] is None
+        assert result["gas_contract_days_until_expiry"] is None
+        assert result["gas_price"] is None
+        # The agreements are still listed.
+        assert [p["code"] for p in result["products"]] == ["FIX"]
 
-    @pytest.mark.asyncio
-    async def test_no_validto_gives_none_expiry(self):
-        api = _make_api()
-        data = _minimal_account_data()
-        data["products"] = [
-            {
-                "code": "OPEN",
-                "validFrom": _iso(_NOW - timedelta(days=5)),
-                "validTo": None,
-                "pricing": {"base": 0.25, "units": "EUR/kWh"},
-            }
-        ]
-        with patch(self._PATCH, return_value=_NOW):
-            result = await process_api_data(data, ACCOUNT, api, {})
-        assert result[ACCOUNT]["electricity_contract_days_until_expiry"] is None
+    def test_no_validto_gives_none_expiry(self):
+        result = self._result(_NOW - timedelta(days=5), None)
+        assert result["current_electricity_product"]["code"] == "FIX"
+        assert result["electricity_contract_days_until_expiry"] is None
+        assert result["gas_contract_days_until_expiry"] is None
 
 
 # ---------------------------------------------------------------------------
@@ -612,59 +628,47 @@ class TestProcessApiDataContractExpiry:
 
 
 class TestProcessApiDataDevices:
-    @pytest.mark.asyncio
-    async def test_devices_populated(self):
-        api = _make_api()
+    def test_devices_populated(self):
         data = _minimal_account_data()
         data["devices"] = [{"id": "dev-001", "name": "My EV"}]
-        result = await process_api_data(data, ACCOUNT, api, {})
-        assert len(result[ACCOUNT]["devices"]) == 1
-        assert result[ACCOUNT]["devices"][0]["id"] == "dev-001"
+        result = process_api_data(data, ACCOUNT, _NOW)
+        assert len(result["devices"]) == 1
+        assert result["devices"][0]["id"] == "dev-001"
 
-    @pytest.mark.asyncio
-    async def test_vehicle_battery_size_extracted(self):
-        api = _make_api()
+    def test_vehicle_battery_size_extracted(self):
         data = _minimal_account_data()
         data["devices"] = [{"id": "dev-001", "vehicleBatterySize": "64.5"}]
-        result = await process_api_data(data, ACCOUNT, api, {})
-        assert result[ACCOUNT]["vehicle_battery_size_in_kwh"] == pytest.approx(64.5)
+        result = process_api_data(data, ACCOUNT, _NOW)
+        assert result["vehicle_battery_size_in_kwh"] == pytest.approx(64.5)
 
-    @pytest.mark.asyncio
-    async def test_vehicle_battery_size_legacy_variant_shape(self):
-        api = _make_api()
+    def test_vehicle_battery_size_legacy_variant_shape(self):
         data = _minimal_account_data()
         data["devices"] = [{"id": "dev-001", "vehicleVariant": {"batterySize": 75.0}}]
-        result = await process_api_data(data, ACCOUNT, api, {})
-        assert result[ACCOUNT]["vehicle_battery_size_in_kwh"] == pytest.approx(75.0)
+        result = process_api_data(data, ACCOUNT, _NOW)
+        assert result["vehicle_battery_size_in_kwh"] == pytest.approx(75.0)
 
-    @pytest.mark.asyncio
-    async def test_battery_size_skips_devices_without_one(self):
-        api = _make_api()
+    def test_battery_size_skips_devices_without_one(self):
         data = _minimal_account_data()
         data["devices"] = [
             {"id": "charger", "deviceType": "CHARGE_POINTS"},
             {"id": "ev", "vehicleBatterySize": 77},
         ]
-        result = await process_api_data(data, ACCOUNT, api, {})
-        assert result[ACCOUNT]["vehicle_battery_size_in_kwh"] == pytest.approx(77.0)
+        result = process_api_data(data, ACCOUNT, _NOW)
+        assert result["vehicle_battery_size_in_kwh"] == pytest.approx(77.0)
 
-    @pytest.mark.asyncio
-    async def test_no_vehicle_gives_none_battery(self):
-        api = _make_api()
+    def test_no_vehicle_gives_none_battery(self):
         data = _minimal_account_data()
         data["devices"] = [{"id": "dev-001"}]
-        result = await process_api_data(data, ACCOUNT, api, {})
-        assert result[ACCOUNT]["vehicle_battery_size_in_kwh"] is None
+        result = process_api_data(data, ACCOUNT, _NOW)
+        assert result["vehicle_battery_size_in_kwh"] is None
 
-    @pytest.mark.asyncio
-    async def test_invalid_battery_size_handled(self):
-        api = _make_api()
+    def test_invalid_battery_size_handled(self):
         data = _minimal_account_data()
         data["devices"] = [
             {"id": "dev-001", "vehicleVariant": {"batterySize": "not-a-number"}}
         ]
-        result = await process_api_data(data, ACCOUNT, api, {})
-        assert result[ACCOUNT]["vehicle_battery_size_in_kwh"] is None
+        result = process_api_data(data, ACCOUNT, _NOW)
+        assert result["vehicle_battery_size_in_kwh"] is None
 
 
 # ---------------------------------------------------------------------------
@@ -685,69 +689,286 @@ class TestProcessApiDataElectricityReading:
         "agreements": [],
     }
 
-    @pytest.mark.asyncio
-    async def test_positive_delta_stored(self):
+    def test_positive_delta_stored(self):
         t1 = _iso(_NOW - timedelta(hours=2))
         t2 = _iso(_NOW - timedelta(hours=1))
         measurements = [
             {"readAt": t1, "value": 100.0, "unit": "kWh", "source": "SMART"},
             {"readAt": t2, "value": 101.5, "unit": "kWh", "source": "SMART"},
         ]
-        api = _make_api(electricity_measurements=measurements)
-        data = _minimal_account_data(electricity_supply_points=[self._SUPPLY_POINT])
-        result = await process_api_data(data, ACCOUNT, api, {})
-        reading = result[ACCOUNT]["electricity_last_reading"]
+        data = _minimal_account_data(
+            electricity_supply_points=[self._SUPPLY_POINT],
+            electricity_measurements=measurements,
+        )
+        result = process_api_data(data, ACCOUNT, _NOW)
+        reading = result["electricity_last_reading"]
         assert reading is not None
         assert reading["value"] == pytest.approx(1.5)
 
-    @pytest.mark.asyncio
-    async def test_negative_delta_discarded(self):
+    def test_negative_delta_discarded(self):
         t1 = _iso(_NOW - timedelta(hours=2))
         t2 = _iso(_NOW - timedelta(hours=1))
         measurements = [
             {"readAt": t1, "value": 200.0, "unit": "kWh", "source": "SMART"},
             {"readAt": t2, "value": 190.0, "unit": "kWh", "source": "SMART"},
         ]
-        api = _make_api(electricity_measurements=measurements)
-        data = _minimal_account_data(electricity_supply_points=[self._SUPPLY_POINT])
-        result = await process_api_data(data, ACCOUNT, api, {})
-        reading = result[ACCOUNT]["electricity_last_reading"]
+        data = _minimal_account_data(
+            electricity_supply_points=[self._SUPPLY_POINT],
+            electricity_measurements=measurements,
+        )
+        result = process_api_data(data, ACCOUNT, _NOW)
+        reading = result["electricity_last_reading"]
         # Negative delta → value should be None (discarded)
         assert reading["value"] is None
 
-    @pytest.mark.asyncio
-    async def test_no_measurements_gives_none_reading(self):
-        api = _make_api(electricity_measurements=[])
-        data = _minimal_account_data(electricity_supply_points=[self._SUPPLY_POINT])
-        result = await process_api_data(data, ACCOUNT, api, {})
-        assert result[ACCOUNT]["electricity_last_reading"] is None
+    def test_no_measurements_gives_none_reading(self):
+        data = _minimal_account_data(
+            electricity_supply_points=[self._SUPPLY_POINT],
+            electricity_measurements=[],
+        )
+        result = process_api_data(data, ACCOUNT, _NOW)
+        assert result["electricity_last_reading"] is None
 
 
 # ---------------------------------------------------------------------------
-# process_api_data — available_products passed through
+# Supply points and product entries
 # ---------------------------------------------------------------------------
 
 
-class TestProcessApiDataAvailableProducts:
-    @pytest.mark.asyncio
-    async def test_available_products_stored(self):
-        api = _make_api()
-        data = _minimal_account_data()
-        available = {"electricity": [{"code": "FLEX_LUCE"}], "gas": []}
-        result = await process_api_data(data, ACCOUNT, api, available)
-        assert result[ACCOUNT]["available_products"] == available
+class TestFirstSupplyPoint:
+    def test_first_supply_point_of_the_first_property_that_has_one(self):
+        account = {
+            "properties": [
+                {"id": "p1", "electricitySupplyPoints": [], "gasSupplyPoints": None},
+                {
+                    "id": "p2",
+                    "electricitySupplyPoints": [{"pod": "POD-1"}, {"pod": "POD-2"}],
+                    "gasSupplyPoints": [{"pdr": "PDR-1"}],
+                },
+            ]
+        }
+        property_id, point = first_supply_point(account, ELECTRICITY)
+        assert (property_id, supply_point_id(point, ELECTRICITY)) == ("p2", "POD-1")
+        property_id, point = first_supply_point(account, GAS)
+        assert (property_id, supply_point_id(point, GAS)) == ("p2", "PDR-1")
 
-    @pytest.mark.asyncio
-    async def test_none_available_products_defaults_to_empty_dict(self):
-        api = _make_api()
-        data = _minimal_account_data()
-        result = await process_api_data(data, ACCOUNT, api, None)
-        assert result[ACCOUNT]["available_products"] == {}
+    @pytest.mark.parametrize("account", [None, {}, {"properties": None}])
+    def test_account_without_supply_points(self, account):
+        assert first_supply_point(account, ELECTRICITY) == (None, None)
+        assert supply_point_id(None, GAS) is None
 
 
-# ---------------------------------------------------------------------------
-# SmartFlex vehicle helpers (vehicleVariant is deprecated by the API)
-# ---------------------------------------------------------------------------
+class TestGasSupplyPoint:
+    _POINT = _gas_point(
+        _agreement(
+            "GAS",
+            _NOW - timedelta(days=5),
+            consumptionCharge="0.25",
+            annualStandingCharge="84",
+        ),
+        status="ON_SUPPLY",
+        enrolmentStatus="COMPLETED",
+        enrolmentStartDate="2024-11-20",
+        supplyStartDate="2024-12-01",
+        isSmartMeter=False,
+        cancellationReason=None,
+    )
+
+    def test_gas_supply_point_keys(self):
+        data = _minimal_account_data(gas_supply_points=[self._POINT])
+        result = process_api_data(data, ACCOUNT, _NOW)
+        assert result["gas_pdr"] == "00881234567890"
+        assert result["gas_property_id"] == "prop-001"
+        assert result["gas_supply_point"] is self._POINT
+        assert result["gas_supply_status"] == "ON_SUPPLY"
+        assert result["gas_enrolment_status"] == "COMPLETED"
+        assert result["gas_enrolment_start"] == "2024-11-20"
+        assert result["gas_supply_start"] == "2024-12-01"
+        assert result["gas_is_smart_meter"] is False
+        assert result["gas_agreements"] == [
+            {
+                "id": "agr-1",
+                "valid_from": _iso(_NOW - timedelta(days=5)),
+                "valid_to": None,
+                "is_active": True,
+                "product_code": "GAS",
+                "product_name": "Gas",
+            }
+        ]
+        # Electricity has no supply point here.
+        assert result["electricity_pod"] is None
+        assert result["electricity_supply_point"] is None
+        assert "electricity_daily" not in result
+
+    def test_gas_product_keys(self):
+        data = _minimal_account_data(gas_supply_points=[self._POINT])
+        result = process_api_data(data, ACCOUNT, _NOW)
+        assert result["gas_price"] == pytest.approx(0.25)
+        assert result["gas_annual_standing_charge"] == pytest.approx(84.0)
+        assert result["gas_terms_url"] == "https://example.com/GAS.pdf"
+        assert result["gas_contract_start"] == _iso(_NOW - timedelta(days=5))
+        assert result["current_gas_product"] is result["gas_products"][0]
+
+    def test_gas_product_without_a_price_keeps_giving_zero(self):
+        point = _gas_point(
+            _agreement("GAS", _NOW - timedelta(days=5), annualStandingCharge="84")
+        )
+        result = process_api_data(
+            _minimal_account_data(gas_supply_points=[point]), ACCOUNT, _NOW
+        )
+        assert result["gas_price"] == 0.0
+
+    def test_gas_readings_newest_first_become_oldest_first(self):
+        readings = [{"readingDate": "2026-03-01"}, {"readingDate": "2026-02-01"}]
+        data = _minimal_account_data(
+            gas_supply_points=[self._POINT], gas_readings=readings
+        )
+        result = process_api_data(data, ACCOUNT, _NOW)
+        assert result["gas_last_reading"] is readings[0]
+        assert result["gas_readings"] == readings[::-1]
+
+    def test_gas_readings_without_a_pdr_are_ignored(self):
+        data = _minimal_account_data(gas_readings=[{"readingDate": "2026-03-01"}])
+        result = process_api_data(data, ACCOUNT, _NOW)
+        assert result["gas_last_reading"] is None
+        assert result["gas_readings"] == []
+
+
+class TestProductEntries:
+    def test_electricity_entry(self):
+        agreement = _agreement(
+            "TOU",
+            _NOW - timedelta(days=5),
+            _NOW + timedelta(days=360),
+            consumptionCharge="0.1450",
+            consumptionChargeF2="0.1350",
+            consumptionChargeF3=None,
+            consumptionChargeUnits="EUR/kWh",
+            annualStandingCharge="108.00",
+            annualStandingChargeUnits="EUR/year",
+        )
+        agreement["product"]["params"] = {
+            "productType": "FIXED_TIME_OF_USE",
+            "consumptionChargeF3": "0.1150",
+        }
+        account = {
+            "properties": [{"electricitySupplyPoints": [_electricity_point(agreement)]}]
+        }
+        assert product_entries(account, ELECTRICITY) == [
+            {
+                "code": "TOU",
+                "description": "TOU description",
+                "name": "Octopus Tou",
+                "displayName": "Tou",
+                "validFrom": _iso(_NOW - timedelta(days=5)),
+                "validTo": _iso(_NOW + timedelta(days=360)),
+                "agreementId": "agr-1",
+                "termsAndConditionsUrl": "https://example.com/TOU.pdf",
+                "params": agreement["product"]["params"],
+                "productType": "FIXED_TIME_OF_USE",
+                "isTimeOfUse": True,
+                "pricing": {
+                    "base": 0.145,
+                    "f2": 0.135,
+                    # A price missing from ``prices`` is read from ``params``.
+                    "f3": 0.115,
+                    "units": "EUR/kWh",
+                    "annualStandingCharge": 108.0,
+                    "annualStandingChargeUnits": "EUR/year",
+                },
+            }
+        ]
+
+    def test_gas_entry(self):
+        agreement = _agreement(
+            "GAS",
+            _NOW - timedelta(days=5),
+            consumptionCharge="0.45",
+            annualStandingCharge="84.00",
+            consumptionChargeUnits="ignored",
+        )
+        agreement["product"]["params"] = {"consumptionChargeUnits": "EUR/Smc"}
+        account = {"properties": [{"gasSupplyPoints": [_gas_point(agreement)]}]}
+        assert product_entries(account, GAS) == [
+            {
+                "code": "GAS",
+                "description": "GAS description",
+                "name": "Octopus Gas",
+                "displayName": "Gas",
+                "validFrom": _iso(_NOW - timedelta(days=5)),
+                "validTo": None,
+                "agreementId": "agr-1",
+                "termsAndConditionsUrl": "https://example.com/GAS.pdf",
+                "params": {"consumptionChargeUnits": "EUR/Smc"},
+                # The gas unit comes from ``params`` only.
+                "pricing": {
+                    "base": 0.45,
+                    "units": "EUR/Smc",
+                    "annualStandingCharge": 84.0,
+                },
+            }
+        ]
+
+    @pytest.mark.parametrize(
+        ("product_type", "prices", "expected"),
+        [
+            ("FIXED_SINGLE_RATE", {"consumptionCharge": "0.2"}, False),
+            ("Time_Of_Use", {"consumptionCharge": "0.2"}, True),
+            ("TOU", {"consumptionCharge": "0.2"}, True),
+            ("FIXED", {"consumptionCharge": "0.2", "consumptionChargeF3": "0.1"}, True),
+            (None, {"consumptionCharge": "0.2"}, False),
+        ],
+    )
+    def test_time_of_use(self, product_type, prices, expected):
+        agreement = _agreement("X", _NOW, **prices)
+        agreement["product"]["params"] = {"productType": product_type}
+        account = {
+            "properties": [{"electricitySupplyPoints": [_electricity_point(agreement)]}]
+        }
+        (entry,) = product_entries(account, ELECTRICITY)
+        assert entry["isTimeOfUse"] is expected
+        assert entry["productType"] == (product_type or "")
+
+    def test_supply_point_without_agreements_gives_its_own_product(self):
+        product = _agreement("OWN", None)["product"]
+        account = {
+            "properties": [
+                {"electricitySupplyPoints": [_electricity_point(product=product)]}
+            ]
+        }
+        (entry,) = product_entries(account, ELECTRICITY)
+        assert (entry["code"], entry["validFrom"], entry["agreementId"]) == (
+            "OWN",
+            None,
+            None,
+        )
+
+    def test_agreement_without_product_gives_no_entry(self):
+        agreement = _agreement("X", _NOW)
+        agreement["product"] = None
+        point = _electricity_point(
+            agreement, product=_agreement("OWN", None)["product"]
+        )
+        assert (
+            product_entries(
+                {"properties": [{"electricitySupplyPoints": [point]}]}, ELECTRICITY
+            )
+            == []
+        )
+
+    def test_every_supply_point_counts_and_duplicates_are_dropped(self):
+        agreement = _agreement("A", _NOW)
+        first = _electricity_point(agreement, dict(agreement))
+        second = {**_electricity_point(agreement), "id": "esp-002"}
+        account = {
+            "properties": [
+                {"electricitySupplyPoints": [first]},
+                {"electricitySupplyPoints": [second], "gasSupplyPoints": None},
+            ]
+        }
+        assert len(product_entries(account, ELECTRICITY)) == 2
+        assert product_entries(account, GAS) == []
+        assert product_entries({}, GAS) == []
 
 
 class TestVehicleHelpers:
@@ -876,21 +1097,17 @@ class TestBuildElectricityReading:
 
 
 class TestLastUpdated:
-    @pytest.mark.asyncio
-    async def test_last_updated_per_kind(self):
-        api = _make_api()
+    def test_last_updated_is_what_the_client_reports(self):
         stamp = datetime(2026, 12, 13, 9, 0, tzinfo=UTC)
-        api.last_fetched = MagicMock(
-            side_effect=lambda kind, *keys: stamp if kind == "bills" else None
-        )
-        data = _minimal_account_data(
-            electricity_supply_points=[{"id": "sp-1", "pod": "IT001E00000000"}]
-        )
-        result = await process_api_data(data, ACCOUNT, api, {})
-        assert result[ACCOUNT]["last_updated"] == {
+        fetched_at = {
             "account": None,
             "readings": None,
             "bills": stamp,
             "charging_sessions": None,
         }
-        api.last_fetched.assert_any_call("readings", "IT001E00000000", None)
+        data = _minimal_account_data(fetched_at=fetched_at)
+        assert process_api_data(data, ACCOUNT, _NOW)["last_updated"] == fetched_at
+
+    def test_last_updated_without_fetch_times(self):
+        result = process_api_data(_minimal_account_data(), ACCOUNT, _NOW)
+        assert result["last_updated"] == {}

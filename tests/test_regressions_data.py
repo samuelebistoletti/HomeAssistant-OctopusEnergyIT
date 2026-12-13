@@ -216,7 +216,7 @@ class TestChargingSessionInTheCursorHour:
 
 
 class TestNextDispatch:
-    async def test_next_dispatch_is_the_earliest_whatever_the_utc_offset(self):
+    def test_next_dispatch_is_the_earliest_whatever_the_utc_offset(self):
         """Dispatches are sorted by their ISO strings, not by their instants.
 
         With two notations of the offset (two devices, or the night summer
@@ -232,22 +232,13 @@ class TestNextDispatch:
             "start": "2026-11-06T00:00:00+00:00",
             "end": "2026-11-06T01:00:00+00:00",
         }
-        api = MagicMock()
-        api.fetch_bills = AsyncMock(return_value=[])
-        api.last_fetched = MagicMock(return_value=None)
-        data = {
+        bundle = {
             "account": {"id": "acc-001", "ledgers": [], "properties": []},
-            "products": [],
-            "gas_products": [],
             "devices": [],
-            "plannedDispatches": [late, early],
+            "dispatches": {"dev-1": [late], "dev-2": [early]},
         }
 
-        with patch(
-            "custom_components.octopus_energy_it.data_processor.utcnow",
-            return_value=now,
-        ):
-            result = await process_api_data(data, "A-1", api, {})
+        result = process_api_data(bundle, "A-1", now)
 
         # 00:30+01:00 is 23:30 UTC, half an hour before the other dispatch.
-        assert result["A-1"]["next_start"] == datetime(2026, 11, 5, 23, 30, tzinfo=UTC)
+        assert result["next_start"] == datetime(2026, 11, 5, 23, 30, tzinfo=UTC)

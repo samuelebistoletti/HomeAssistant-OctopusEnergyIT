@@ -1,4 +1,7 @@
-"""Dispatch history, its service and the minimum dispatch duration (issue #43)."""
+"""Dispatch history, its service and the minimum dispatch duration (issue #43).
+
+The filter itself is ``data_processor.filter_short_dispatches``.
+"""
 
 from __future__ import annotations
 
@@ -11,10 +14,10 @@ from homeassistant.exceptions import ServiceValidationError
 import pytest
 
 from custom_components.octopus_energy_it import services as services_mod
+from custom_components.octopus_energy_it.data_processor import filter_short_dispatches
 from custom_components.octopus_energy_it.dispatch_history import (
     RETENTION,
     DispatchHistory,
-    filter_short_dispatches,
 )
 from custom_components.octopus_energy_it.number import OctopusMinDispatchDurationNumber
 
@@ -29,7 +32,7 @@ def _dispatch(start, minutes, device=DEVICE, kwh=2.5, kind="SMART"):
         "end": end.isoformat(),
         "deltaKwh": kwh,
         "type": kind,
-        "meta": {"deviceId": device, "type": kind},
+        "meta": {"deviceId": device},
     }
 
 

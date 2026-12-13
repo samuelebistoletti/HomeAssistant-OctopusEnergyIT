@@ -1037,13 +1037,11 @@ class TestFetchAllData:
             result = await api.fetch_all_data(ACCOUNT_NUMBER)
 
         assert isinstance(result, dict)
-        for key in (
-            "account",
-            "products",
-            "devices",
-            "plannedDispatches",
-        ):
-            assert key in result, f"Missing key: {key}"
+        assert result == {
+            "account": raw["data"]["account"],
+            "devices": [],
+            "dispatches": {},
+        }
 
     async def test_devices_populated_from_response(self):
         api = _make_api()
@@ -1089,7 +1087,8 @@ class TestFetchAllData:
             result = await api.fetch_all_data(ACCOUNT_NUMBER)
 
         flex_mock.assert_called_once_with(DEVICE_ID, min_interval=15.0)
-        assert len(result["plannedDispatches"]) == 1
+        # The dispatches are handed over as Kraken returned them, per device.
+        assert result["dispatches"] == {DEVICE_ID: flex_mock.return_value}
 
     async def test_returns_none_on_network_error(self):
         api = _make_api()
@@ -1192,7 +1191,148 @@ class TestFetchAllData:
             result = await api.fetch_all_data(ACCOUNT_NUMBER)
 
         assert result is not None
-        assert result["plannedDispatches"] == []
+        assert result["dispatches"] == {}
+
+
+class TestFetchAccountBundle:
+    """The raw bundle the data processor turns into account data."""
+
+    _ACCOUNT = {
+        "id": "acc-001",
+        "properties": [
+            {
+                "id": "prop-1",
+                "electricitySupplyPoints": [{"id": "esp-1", "pod": "POD-1"}],
+                "gasSupplyPoints": [{"id": "gsp-1", "pdr": "PDR-1"}],
+            }
+        ],
+    }
+
+    @staticmethod
+    def _api_with(base, **returns):
+        api = _make_api()
+        api.fetch_all_data = AsyncMock(return_value=base)
+        for name in (
+            "fetch_bills",
+            "fetch_electricity_measurements",
+            "fetch_electricity_daily",
+            "fetch_gas_meter_readings",
+        ):
+            setattr(api, name, AsyncMock(return_value=returns.get(name, [name])))
+        return api
+
+    async def test_gathers_bills_and_the_readings_of_both_supply_points(self):
+        base = {"account": self._ACCOUNT, "devices": [], "dispatches": {}}
+        api = self._api_with(base)
+        stamp = datetime(2026, 12, 13, 9, 0, tzinfo=UTC)
+        api.last_fetched = MagicMock(
+            side_effect=lambda kind, *keys: stamp if kind == "readings" else None
+        )
+
+        bundle = await api.fetch_account_bundle(ACCOUNT_NUMBER)
+
+        assert bundle == {
+            **base,
+            "bills": ["fetch_bills"],
+            "electricity_measurements": ["fetch_electricity_measurements"],
+            "electricity_daily": ["fetch_electricity_daily"],
+            "gas_readings": ["fetch_gas_meter_readings"],
+            "fetched_at": {
+                "account": None,
+                "readings": stamp,
+                "bills": None,
+                "charging_sessions": None,
+            },
+        }
+        api.fetch_bills.assert_awaited_once_with(ACCOUNT_NUMBER)
+        api.fetch_electricity_measurements.assert_awaited_once_with(
+            "prop-1", "POD-1", last=_mod.ELECTRICITY_READINGS_WINDOW
+        )
+        api.fetch_electricity_daily.assert_awaited_once_with("prop-1", "POD-1")
+        api.fetch_gas_meter_readings.assert_awaited_once_with(
+            ACCOUNT_NUMBER, "PDR-1", first=_mod.GAS_READINGS_WINDOW
+        )
+        api.last_fetched.assert_any_call("readings", "POD-1", "PDR-1")
+
+    async def test_requests_keep_their_order(self):
+        base = {"account": self._ACCOUNT, "devices": [], "dispatches": {}}
+        api = self._api_with(base)
+        calls = MagicMock()
+        for name in (
+            "fetch_bills",
+            "fetch_electricity_measurements",
+            "fetch_electricity_daily",
+            "fetch_gas_meter_readings",
+        ):
+            calls.attach_mock(getattr(api, name), name)
+        await api.fetch_account_bundle(ACCOUNT_NUMBER)
+        assert [call[0] for call in calls.mock_calls] == [
+            "fetch_bills",
+            "fetch_electricity_measurements",
+            "fetch_electricity_daily",
+            "fetch_gas_meter_readings",
+        ]
+
+    async def test_no_readings_are_requested_without_supply_points(self):
+        base = {
+            "account": {"id": "acc-001", "properties": []},
+            "devices": [],
+            "dispatches": {},
+        }
+        api = self._api_with(base)
+        bundle = await api.fetch_account_bundle(ACCOUNT_NUMBER)
+        assert bundle["bills"] == ["fetch_bills"]
+        for key in ("electricity_measurements", "electricity_daily", "gas_readings"):
+            assert key not in bundle
+        api.fetch_electricity_measurements.assert_not_awaited()
+        api.fetch_electricity_daily.assert_not_awaited()
+        api.fetch_gas_meter_readings.assert_not_awaited()
+
+    async def test_electricity_needs_both_the_property_and_the_pod(self):
+        account = {
+            "properties": [{"electricitySupplyPoints": [{"id": "esp-1", "pod": "P"}]}]
+        }
+        api = self._api_with({"account": account, "devices": [], "dispatches": {}})
+        await api.fetch_account_bundle(ACCOUNT_NUMBER)
+        api.fetch_electricity_measurements.assert_not_awaited()
+        api.fetch_electricity_daily.assert_not_awaited()
+
+    async def test_nothing_else_is_requested_without_an_account(self):
+        api = self._api_with({"account": {}, "devices": [], "dispatches": {}})
+        bundle = await api.fetch_account_bundle(ACCOUNT_NUMBER)
+        assert "bills" not in bundle
+        api.fetch_bills.assert_not_awaited()
+
+    async def test_failed_account_query_gives_none(self):
+        api = self._api_with(None)
+        assert await api.fetch_account_bundle(ACCOUNT_NUMBER) is None
+        api.fetch_bills.assert_not_awaited()
+
+    async def test_agreements_reach_the_bundle_as_plain_lists(self):
+        api = _make_api()
+        agreement = {"id": "agr-1", "product": {"code": "X"}}
+        raw = {
+            "data": {
+                "account": {
+                    "id": "acc-001",
+                    "properties": [
+                        {
+                            "id": "prop-1",
+                            "electricitySupplyPoints": [
+                                {"agreements": {"edges": [{"node": agreement}, None]}}
+                            ],
+                            "gasSupplyPoints": None,
+                        }
+                    ],
+                },
+                "devices": [],
+            }
+        }
+        with patch.object(api, "_execute_graphql", new=AsyncMock(return_value=raw)):
+            result = await api.fetch_all_data(ACCOUNT_NUMBER)
+        (property_data,) = result["account"]["properties"]
+        assert property_data["electricitySupplyPoints"][0]["agreements"] == [agreement]
+        assert property_data["gasSupplyPoints"] == []
 
 
 # ---------------------------------------------------------------------------
@@ -1232,30 +1372,6 @@ class TestFormatTimeToHhMm:
     def test_12h_pm_format(self):
         result = OctopusEnergyIT.format_time_to_hh_mm("01:00 PM")
         assert result == "13:00"
-
-
-# ---------------------------------------------------------------------------
-# format_cents_from_eur() static method tests
-# ---------------------------------------------------------------------------
-
-
-class TestFormatCentsFromEur:
-    def test_none_returns_zero_string(self):
-        assert OctopusEnergyIT.format_cents_from_eur(None) == "0"
-
-    def test_zero_returns_zero_string(self):
-        assert OctopusEnergyIT.format_cents_from_eur(0) == "0"
-
-    def test_converts_eur_to_cents(self):
-        assert OctopusEnergyIT.format_cents_from_eur(0.25) == "25"
-
-    def test_strips_trailing_zeros(self):
-        # 0.1 EUR/kWh = 10 cents — should not have trailing zeros
-        result = OctopusEnergyIT.format_cents_from_eur(0.1)
-        assert result == "10"
-
-    def test_non_numeric_returns_zero_string(self):
-        assert OctopusEnergyIT.format_cents_from_eur("bad") == "0"
 
 
 # ---------------------------------------------------------------------------

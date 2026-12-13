@@ -13,11 +13,21 @@ from unittest.mock import AsyncMock, patch
 from homeassistant.util import dt as dt_util
 import pytest
 
-from custom_components.octopus_energy_it.data_processor import process_api_data
+from custom_components.octopus_energy_it.data_processor import (
+    ELECTRICITY,
+    GAS,
+    process_api_data,
+)
 from custom_components.octopus_energy_it.octopus_energy_it import _parse_day
 
 from .test_daily_consumption import POD, _api, _node, _page
-from .test_data_processor import ACCOUNT, _make_api, _minimal_account_data
+from .test_data_processor import (
+    ACCOUNT,
+    _agreement,
+    _electricity_point,
+    _gas_point,
+    _minimal_account_data,
+)
 
 _NOW = datetime(2026, 3, 18, 12, 0, tzinfo=UTC)
 
@@ -35,31 +45,25 @@ def test_dt_stubs_behave_like_home_assistant():
     )
 
 
-async def _process(data):
-    with patch(
-        "custom_components.octopus_energy_it.data_processor.utcnow",
-        return_value=_NOW,
-    ):
-        return await process_api_data(data, ACCOUNT, _make_api(), {})
-
-
-@pytest.mark.parametrize("key", ["products", "gas_products"])
-async def test_unparseable_contract_end_does_not_break_the_account(key):
+@pytest.mark.parametrize(
+    ("commodity", "key"), [(ELECTRICITY, "products"), (GAS, "gas_products")]
+)
+def test_unparseable_contract_end_does_not_break_the_account(commodity, key):
     """Bug: a product whose validTo is not a timestamp raised AttributeError.
 
     The error left ``process_api_data`` and the whole account had no data.
     """
-    data = _minimal_account_data()
-    data[key] = [
-        {
-            "code": "FLEX",
-            "validFrom": (_NOW - timedelta(days=5)).isoformat(),
-            "validTo": "not-a-date",
-            "pricing": {"base": 0.25, "units": "EUR/kWh"},
-        }
-    ]
-    result = await _process(data)
-    assert result[ACCOUNT]["account_number"] == ACCOUNT
+    agreement = _agreement("FLEX", _NOW - timedelta(days=5))
+    agreement["validTo"] = "not-a-date"
+    points = {
+        ELECTRICITY: {"electricity_supply_points": [_electricity_point(agreement)]},
+        GAS: {"gas_supply_points": [_gas_point(agreement)]},
+    }
+    result = process_api_data(_minimal_account_data(**points[commodity]), ACCOUNT, _NOW)
+    assert result["account_number"] == ACCOUNT
+    assert [product["validTo"] for product in result[key]] == ["not-a-date"]
+    assert result[f"current_{commodity}_product"]["code"] == "FLEX"
+    assert result[f"{commodity}_contract_days_until_expiry"] is None
 
 
 def test_unparseable_day_sorts_first():

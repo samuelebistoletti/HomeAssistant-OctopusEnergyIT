@@ -253,7 +253,7 @@ I test coprono:
 | `tests/test_switch.py` | Switch: available, is_on (pending/timeout), turn_on/off, coordinator update, boost charge |
 | `tests/test_binary_sensor.py` | Binary sensor: finestre attive/future/passate, proprietà available (tutti i rami) |
 | `tests/test_coordinator.py` | Coordinator: fetch dati, retry tariffe pubbliche, gestione errori |
-| `tests/test_data_processor.py` | Elaborazione dati API: ledger, punti di prelievo, dispatch, gestione assenza tariffa attiva, scadenze contratto, dispositivi, letture elettricità, prodotti disponibili |
+| `tests/test_data_processor.py` | Elaborazione pura dei dati account (dict in ingresso, nessun client): ledger, punti di prelievo, prodotti dei contratti, dispatch, assenza di tariffa attiva, scadenze contratto, dispositivi, letture |
 
 ### Lint e formattazione
 

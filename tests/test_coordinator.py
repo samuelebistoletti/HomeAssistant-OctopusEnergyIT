@@ -634,25 +634,15 @@ class unittest_any_callable:
 # ---------------------------------------------------------------------------
 
 from datetime import UTC, datetime, timedelta
-from unittest.mock import patch
 
 
-async def _process_dispatches(planned_dispatches_raw, now):
-    """Run the real process_api_data on dispatches only, at a fixed *now*."""
-    api = MagicMock()
-    api.flatten_connection = lambda connection: connection or []
-    api.fetch_bills = AsyncMock(return_value=[])
-    api.last_fetched = MagicMock(return_value=None)
-    api.fetch_electricity_daily = AsyncMock(return_value=[])
-    data = {
+def _process_dispatches(raw_dispatches, now):
+    """Run the real process_api_data on the dispatches of one device."""
+    bundle = {
         "account": {"ledgers": [], "properties": []},
-        "plannedDispatches": planned_dispatches_raw,
+        "dispatches": {"dev-1": raw_dispatches},
     }
-    with patch(
-        "custom_components.octopus_energy_it.data_processor.utcnow", return_value=now
-    ):
-        result = await process_api_data(data, "A-TEST", api, {})
-    return result["A-TEST"]
+    return process_api_data(bundle, "A-TEST", now)
 
 
 class TestProcessDispatchData:
@@ -663,23 +653,23 @@ class TestProcessDispatchData:
         t = self._now() + timedelta(hours=hours_from_now)
         return t.isoformat()
 
-    async def test_active_dispatch_identified(self):
+    def test_active_dispatch_identified(self):
         dispatches = [
             {"start": self._dt(-1), "end": self._dt(+1)},  # active
             {"start": self._dt(+2), "end": self._dt(+3)},  # next
         ]
-        result = await _process_dispatches(dispatches, self._now())
+        result = _process_dispatches(dispatches, self._now())
 
         assert result["current_start"] is not None
         assert result["current_end"] is not None
         assert result["next_start"] is not None
 
-    async def test_future_dispatch_becomes_next(self):
+    def test_future_dispatch_becomes_next(self):
         dispatches = [
             {"start": self._dt(+2), "end": self._dt(+3)},
             {"start": self._dt(+5), "end": self._dt(+6)},
         ]
-        result = await _process_dispatches(dispatches, self._now())
+        result = _process_dispatches(dispatches, self._now())
 
         assert result["current_start"] is None
         assert result["next_start"] is not None
@@ -687,49 +677,49 @@ class TestProcessDispatchData:
         expected_start = datetime(2026, 3, 9, 12, 0, 0, tzinfo=UTC) + timedelta(hours=2)
         assert result["next_start"] == expected_start
 
-    async def test_past_dispatch_ignored(self):
+    def test_past_dispatch_ignored(self):
         dispatches = [
             {"start": self._dt(-5), "end": self._dt(-3)},  # past
         ]
-        result = await _process_dispatches(dispatches, self._now())
+        result = _process_dispatches(dispatches, self._now())
 
         assert result["current_start"] is None
         assert result["next_start"] is None
 
-    async def test_empty_dispatches(self):
-        result = await _process_dispatches([], self._now())
+    def test_empty_dispatches(self):
+        result = _process_dispatches([], self._now())
 
         assert result["planned_dispatches"] == []
         assert result["current_start"] is None
         assert result["next_start"] is None
 
-    async def test_none_dispatches_treated_as_empty(self):
-        result = await _process_dispatches(None, self._now())
+    def test_none_dispatches_treated_as_empty(self):
+        result = _process_dispatches(None, self._now())
 
         assert result["planned_dispatches"] == []
         assert result["current_start"] is None
         assert result["next_start"] is None
 
-    async def test_dispatch_with_missing_start_or_end_skipped(self):
+    def test_dispatch_with_missing_start_or_end_skipped(self):
         dispatches = [
             {"start": self._dt(+1)},  # missing end
             {"end": self._dt(+2)},  # missing start
             {"start": self._dt(+3), "end": self._dt(+4)},  # valid
         ]
-        result = await _process_dispatches(dispatches, self._now())
+        result = _process_dispatches(dispatches, self._now())
 
         assert result["next_start"] is not None
         # Only the valid one should be picked up
         expected = datetime(2026, 3, 9, 12, 0, 0, tzinfo=UTC) + timedelta(hours=3)
         assert result["next_start"] == expected
 
-    async def test_multiple_future_dispatches_only_first_next_captured(self):
+    def test_multiple_future_dispatches_only_first_next_captured(self):
         dispatches = [
             {"start": self._dt(+2), "end": self._dt(+3)},
             {"start": self._dt(+4), "end": self._dt(+5)},
             {"start": self._dt(+6), "end": self._dt(+7)},
         ]
-        result = await _process_dispatches(dispatches, self._now())
+        result = _process_dispatches(dispatches, self._now())
 
         assert result["current_start"] is None
         # Only the nearest future slot is captured as next
@@ -739,12 +729,14 @@ class TestProcessDispatchData:
         expected_end = datetime(2026, 3, 9, 12, 0, 0, tzinfo=UTC) + timedelta(hours=3)
         assert result["next_end"] == expected_end
 
-    async def test_dispatch_raw_list_preserved(self):
+    def test_planned_dispatches_keep_the_times_as_received(self):
         dispatches = [
             {"start": self._dt(+1), "end": self._dt(+2)},
         ]
-        result = await _process_dispatches(dispatches, self._now())
-        assert result["planned_dispatches"] == dispatches
+        result = _process_dispatches(dispatches, self._now())
+        assert [(d["start"], d["end"]) for d in result["planned_dispatches"]] == [
+            (dispatches[0]["start"], dispatches[0]["end"])
+        ]
 
 
 # ---------------------------------------------------------------------------

@@ -23,8 +23,8 @@ from .const import (
     DOMAIN,
     UPDATE_INTERVAL,
 )
-from .data_processor import process_api_data
-from .dispatch_history import DispatchHistory, filter_short_dispatches
+from .data_processor import planned_dispatches, process_api_data
+from .dispatch_history import DispatchHistory
 from .octopus_energy_it import OctopusEnergyIT
 from .statistics import StatisticsImporter
 from .tariff_scraper import fetch_public_tariffs
@@ -202,42 +202,43 @@ class OctopusEnergyITDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]
         """Fetch data for all accounts; failing accounts are skipped."""
         if self.public_products_coordinator.data is None:
             await self.public_products_coordinator.async_request_refresh()
-        available_products = self.public_products_coordinator.data or {}
 
         all_accounts_data: dict[str, Any] = {}
         for account_number in self.account_numbers:
             try:
-                account_data = await self.api.fetch_all_data(account_number)
-                if not account_data:
+                bundle = await self.api.fetch_account_bundle(account_number)
+                if not bundle:
                     _LOGGER.warning(
                         "Failed to fetch data for account %s", account_number
                     )
                     continue
-                planned = account_data.get("plannedDispatches") or []
+                now = utcnow()
                 # The history keeps every dispatch; the sensors only those
                 # at least as long as the configured minimum.
-                self.dispatch_history.record(planned, utcnow())
-                account_data["plannedDispatches"] = filter_short_dispatches(
-                    planned, self.min_dispatch_duration
+                self.dispatch_history.record(
+                    planned_dispatches(bundle.get("dispatches")), now
                 )
-                processed = await process_api_data(
-                    account_data, account_number, self.api, available_products
+                processed = process_api_data(
+                    bundle,
+                    account_number,
+                    now,
+                    min_dispatch_duration=self.min_dispatch_duration,
                 )
             except Exception:
                 _LOGGER.exception("Error fetching data for account %s", account_number)
                 continue
 
-            all_accounts_data.update(processed)
+            all_accounts_data[account_number] = processed
             update_electricity_tariff_issue(
                 self.hass,
                 account_number,
-                processed[account_number].get("has_electricity_tariff", False),
+                processed.get("has_electricity_tariff", False),
             )
             raised = update_device_reauth_issues(
                 self.hass,
-                processed[account_number].get("devices"),
+                processed.get("devices"),
                 self._lost_connection_since,
-                utcnow(),
+                now,
             )
             # A device that left the account takes its repair with it.
             for issue_id in self._device_issues.get(account_number, set()) - raised:
@@ -246,7 +247,7 @@ class OctopusEnergyITDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]
             try:
                 await self.statistics.async_import_account(
                     account_number,
-                    processed[account_number],
+                    processed,
                     smart_charging_discount=self.smart_charging_discount / 100,
                 )
             except Exception:

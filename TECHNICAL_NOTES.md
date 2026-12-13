@@ -33,11 +33,15 @@
 
 ```
 ConfigEntry (email + password)
-    → OctopusEnergyIT API client (octopus_energy_it.py)
-    → OctopusEnergyITDataUpdateCoordinator (coordinator.py)
-    → process_api_data (data_processor.py), one dict per account
+    → OctopusEnergyITDataUpdateCoordinator (coordinator.py), for each account:
+        → OctopusEnergyIT.fetch_account_bundle (octopus_energy_it.py): the raw bundle
+        → process_api_data(bundle, account_number, now) (data_processor.py): the account data
     → All platforms (sensor, switch, binary_sensor, number, select)
 ```
+
+The client fetches, caches and hands over what Kraken returned: `fetch_account_bundle` gives `account` (agreements flattened to plain lists), `devices` (with their charging sessions), `dispatches` (device id → planned dispatches), `bills`, `electricity_measurements`, `electricity_daily`, `gas_readings` and `fetched_at`. It only looks at the account to know which POD and PDR to request the readings for.
+
+`data_processor.py` is the one module that shapes the account data, and it is pure: no network, no clock, the bundle is not changed. `process_api_data` is synchronous and takes the current time; `product_entries` (one entry per agreement), `planned_dispatches`, `dispatch_plan` and `product_valid_at` live next to it. Electricity and gas go through the same functions (`first_supply_point`, `_supply_data`, `_current_product_data`), keyed by the commodity. Its tests use plain dicts; `tests/test_account_pipeline.py` runs a whole account from raw GraphQL responses and compares the result with `tests/fixtures/account_data_snapshot.json`, which is also what the diagnostics download contains.
 
 ### Coordinator Data Structure
 
@@ -45,10 +49,7 @@ ConfigEntry (email + password)
 coordinator.data = {
     "account_number": {
         # raw
-        "account": {...},
-        "ledgers": [...],
-        "properties": [...],
-        "property_ids": [...],
+        "account": {...},  # with its ledgers and properties
         "devices": [...],
         "planned_dispatches": [...],
         "products": [...],
@@ -102,7 +103,7 @@ coordinator.data = {
 
 The full list of keys is whatever `process_api_data` (`data_processor.py`) sets; the diagnostics download shows them all for a real account.
 
-All keys use **snake_case**; the camelCase names (`plannedDispatches`) only exist in the raw client result that `process_api_data` consumes.
+All top-level keys use **snake_case**. A planned dispatch is `{"start", "end", "deltaKwh", "type", "meta": {"deviceId"}}`; a product entry has `code`, `name`, `displayName`, `description`, `validFrom`, `validTo`, `agreementId`, `termsAndConditionsUrl`, `params` and `pricing` (electricity also `productType` and `isTimeOfUse`).
 
 ---
 
@@ -153,7 +154,7 @@ The `TokenManager` class in `octopus_energy_it.py` handles the full token lifecy
 
 ### Dispatch history
 
-`flexPlannedDispatches` returns only dispatches still planned. `DispatchHistory` (`dispatch_history.py`) keeps them per entry in a `Store` (`.storage/octopus_energy_it.<entry_id>.dispatches`), keyed by device and start; end, energy and type follow the latest plan, `first_seen`/`last_seen` record when a dispatch was in the plan. Dispatches older than 7 days (by end) are pruned. The coordinator records the raw plan, then drops dispatches shorter than the `min_dispatch_minutes` option before `process_api_data`, so every dispatch sensor sees the filtered plan. Saves are delayed 60 s and happen only on real changes (`last_seen` alone does not trigger one, so it is approximate across restarts). `async_remove_entry` deletes the file.
+`flexPlannedDispatches` returns only dispatches still planned. `DispatchHistory` (`dispatch_history.py`) keeps them per entry in a `Store` (`.storage/octopus_energy_it.<entry_id>.dispatches`), keyed by device and start; end, energy and type follow the latest plan, `first_seen`/`last_seen` record when a dispatch was in the plan. Dispatches older than 7 days (by end) are pruned. The coordinator records the whole plan (`planned_dispatches(bundle["dispatches"])`); `process_api_data` leaves out the dispatches shorter than the `min_dispatch_minutes` option, so every dispatch sensor sees the filtered plan. Saves are delayed 60 s and happen only on real changes (`last_seen` alone does not trigger one, so it is approximate across restarts). `async_remove_entry` deletes the file.
 
 ### Bills
 

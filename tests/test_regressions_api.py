@@ -192,14 +192,14 @@ async def test_failed_devices_query_is_not_reported_as_no_devices():
     ):
         first = await api.fetch_all_data(ACCOUNT)
         assert len(first["devices"]) == 1
-        assert len(first["plannedDispatches"]) == 1
+        assert first["dispatches"] == {"dev": plan}
 
         second = await api.fetch_all_data(ACCOUNT)  # devices-only poll, failing
 
     # Either the poll is reported as failed, or the last devices are kept.
-    assert second is None or (second["devices"] and second["plannedDispatches"]), (
+    assert second is None or (second["devices"] and second["dispatches"]), (
         "a failed devices query was returned as fresh data with "
-        f"devices={second['devices']} plannedDispatches={second['plannedDispatches']}"
+        f"devices={second['devices']} dispatches={second['dispatches']}"
     )
 
 
@@ -270,7 +270,7 @@ async def test_concurrent_expired_token_answers_log_in_only_once():
 def _coordinator(devices_per_poll: list[list[dict]]):
     api = MagicMock()
     api.auth_failed = False
-    api.fetch_all_data = AsyncMock(return_value={"account": {"id": "1"}})
+    api.fetch_account_bundle = AsyncMock(return_value={"account": {"id": "1"}})
     coordinator = OctopusEnergyITDataUpdateCoordinator(
         MagicMock(),
         MagicMock(),
@@ -281,10 +281,8 @@ def _coordinator(devices_per_poll: list[list[dict]]):
     coordinator.statistics = MagicMock(async_import_account=AsyncMock())
     polls = iter(devices_per_poll)
 
-    async def process(_data, account_number, _api, _products):
-        return {
-            account_number: {"has_electricity_tariff": True, "devices": next(polls)}
-        }
+    def process(_bundle, _account_number, _now, **_options):
+        return {"has_electricity_tariff": True, "devices": next(polls)}
 
     return coordinator, process
 

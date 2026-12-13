@@ -25,28 +25,6 @@ RETENTION = timedelta(days=7)
 SAVE_DELAY = 60  # seconds
 
 
-def dispatch_duration(dispatch: dict[str, Any]) -> timedelta | None:
-    """Return how long a planned dispatch lasts, None if its times are invalid."""
-    start, end = parse_utc(dispatch.get("start")), parse_utc(dispatch.get("end"))
-    if start is None or end is None:
-        return None
-    return end - start
-
-
-def filter_short_dispatches(
-    dispatches: Iterable[dict[str, Any]], minimum: timedelta
-) -> list[dict[str, Any]]:
-    """Drop dispatches shorter than *minimum* (kept: invalid times, minimum 0)."""
-    if minimum <= timedelta(0):
-        return list(dispatches)
-    kept = []
-    for dispatch in dispatches:
-        duration = dispatch_duration(dispatch)
-        if duration is None or duration >= minimum:
-            kept.append(dispatch)
-    return kept
-
-
 class DispatchHistory:
     """Dispatches seen per device, kept for ``RETENTION``."""
 
