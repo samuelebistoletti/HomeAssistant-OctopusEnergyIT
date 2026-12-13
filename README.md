@@ -113,7 +113,7 @@ Nota: `electricity_last_reading` è la lettura cumulativa del contatore (adatta 
 
 **Saldi e contratti**
 
-- `sensor.octopus_<account>_electricity_balance`, `sensor.octopus_<account>_gas_balance`, `sensor.octopus_<account>_heat_balance` e `sensor.octopus_<account>_<ledger>_balance` riportano i saldi monetari forniti dall'API.
+- `sensor.octopus_<account>_electricity_balance`, `sensor.octopus_<account>_gas_balance`, `sensor.octopus_<account>_heat_balance` e `sensor.octopus_<account>_<ledger>_balance` riportano i saldi monetari forniti dall'API. Il saldo è la differenza tra quanto Octopus ha addebitato e quanto hai pagato: un valore **negativo** è un importo addebitato e non ancora pagato (per esempio l'ultima bolletta, non ancora scaduta e non ancora addebitata in conto, o consumi già registrati ma non ancora fatturati); un valore positivo è un credito. Per questo può essere diverso da zero anche quando l'area clienti mostra 0,00 € perché non c'è ancora nulla di scaduto.
 - `sensor.octopus_<account>_electricity_contract_start`, `_electricity_contract_end` e `_electricity_contract_days_until_expiry` espongono rispettivamente data di attivazione, data di termine e giorni residui del contratto luce (equivalenti disponibili per il gas).
 - `sensor.octopus_<account>_vehicle_battery_size` indica la capacità stimata dell'accumulatore e fornisce gli attributi `account_number`, `device_id`, `device_name`, `vehicle_model`.
 
@@ -177,7 +177,7 @@ I prezzi vengono aggiornati ogni ora. Se il sito delle tariffe non risponde, il 
   - `reading_date`: data della lettura, oggi se omessa (facoltativo)
   - `account_number`: serve solo con più account Octopus con fornitura gas (facoltativo)
 
-Le entità dei dispositivi smart (switch, number, select) vengono create solo se il dispositivo supporta la funzione corrispondente secondo Kraken (`capabilities`). Se il collegamento tra Octopus e l'auto o il caricatore scade, compare una segnalazione in **Impostazioni → Sistema → Riparazioni**: va ricollegato dall'app Octopus.
+Le entità dei dispositivi smart (switch, number, select) vengono create solo se il dispositivo supporta la funzione corrispondente secondo Kraken (`capabilities`). Se Octopus perde il collegamento con l'auto o il caricatore (autenticazione fallita, connessione persa da più di un'ora, dispositivo scollegato dal produttore), compare una segnalazione in **Impostazioni → Sistema → Riparazioni** che indica se ricollegarlo dall'app Octopus o rimuoverlo e aggiungerlo di nuovo. Si chiude da sola quando il collegamento torna attivo.
 
 ### Diagnostica
 

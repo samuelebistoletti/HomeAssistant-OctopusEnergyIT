@@ -116,7 +116,15 @@
     },
     "device_reauthentication_required": {
       "title": "Dispositivo smart Octopus da ricollegare",
-      "description": "Il collegamento tra Octopus e **{device}** è scaduto, quindi la ricarica intelligente non può controllarlo. Ricollega il dispositivo dall'app Octopus Energy; questa segnalazione si chiude da sola subito dopo."
+      "description": "Octopus ha perso il collegamento con **{device}**, quindi la ricarica intelligente non può controllarlo. Ricollega il dispositivo dall'app Octopus Energy; questa segnalazione si chiude da sola subito dopo."
+    },
+    "device_readd_required": {
+      "title": "Dispositivo smart Octopus da aggiungere di nuovo",
+      "description": "Octopus ha perso il collegamento con **{device}**, quindi la ricarica intelligente non può controllarlo, e questo dispositivo non si può ricollegare. Rimuovilo dall'app Octopus Energy e aggiungilo di nuovo; questa segnalazione si chiude da sola subito dopo."
+    },
+    "device_retired": {
+      "title": "Dispositivo smart Octopus scollegato",
+      "description": "**{device}** è stato scollegato da Octopus (per esempio dal produttore), quindi la ricarica intelligente non può più controllarlo. Aggiungi di nuovo il dispositivo dall'app Octopus Energy; questa segnalazione si chiude da sola subito dopo."
     }
   },
   "entity": {

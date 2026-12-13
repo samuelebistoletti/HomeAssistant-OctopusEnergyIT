@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock, patch
 
@@ -394,33 +395,110 @@ class TestDeviceTimeWindow:
 
 
 class TestDeviceReauthIssues:
-    def test_eligible_device_raises_issue_and_others_clear(self):
+    NOW = datetime(2026, 12, 13, 12, 0, tzinfo=UTC)
+
+    @staticmethod
+    def _device(device_id, state, eligible=None, name=None):
+        device = {"id": device_id, "status": {"currentState": state}}
+        if eligible is not None:
+            device["reAuthenticationState"] = {"isEligible": eligible}
+        if name:
+            device["name"] = name
+        return device
+
+    def _run(self, devices, lost_since=None, now=NOW):
+        lost_since = {} if lost_since is None else lost_since
         with (
             patch.object(coord_mod.ir, "async_create_issue") as create,
             patch.object(coord_mod.ir, "async_delete_issue") as delete,
         ):
-            coord_mod.update_device_reauth_issues(
-                "hass",
-                [
-                    {
-                        "id": "d1",
-                        "name": "Wallbox",
-                        "reAuthenticationState": {"isEligible": True},
-                    },
-                    {"id": "d2", "reAuthenticationState": {"isEligible": False}},
-                    {"id": "d3"},
-                ],
-            )
-
-        create.assert_called_once()
-        assert create.call_args.args[2] == "device_reauthentication_d1"
-        assert create.call_args.kwargs["translation_placeholders"] == {
-            "device": "Wallbox"
+            coord_mod.update_device_reauth_issues("hass", devices, lost_since, now)
+        created = {
+            c.args[2]: c.kwargs["translation_key"] for c in create.call_args_list
         }
-        assert [c.args[2] for c in delete.call_args_list] == [
+        deleted = [c.args[2] for c in delete.call_args_list]
+        return created, deleted, lost_since
+
+    def test_working_device_eligible_for_reauth_raises_nothing(self):
+        # isEligible only says re-authentication is supported (#37).
+        created, deleted, _ = self._run(
+            [
+                self._device("d1", "SMART_CONTROL_CAPABLE", eligible=True),
+                self._device("d2", "SMART_CONTROL_NOT_AVAILABLE", eligible=True),
+                {"id": "d3"},
+            ]
+        )
+        assert created == {}
+        assert deleted == [
+            "device_reauthentication_d1",
             "device_reauthentication_d2",
             "device_reauthentication_d3",
         ]
+
+    def test_authentication_failed_advice_follows_eligibility(self):
+        created, _, _ = self._run(
+            [
+                self._device("d1", "AUTHENTICATION_FAILED", True, name="Wallbox"),
+                self._device("d2", "AUTHENTICATION_FAILED", eligible=False),
+                self._device("d3", "AUTHENTICATION_FAILED"),
+            ]
+        )
+        assert created == {
+            "device_reauthentication_d1": "device_reauthentication_required",
+            "device_reauthentication_d2": "device_readd_required",
+            "device_reauthentication_d3": "device_readd_required",
+        }
+
+    def test_retired_devices_must_be_added_again(self):
+        created, _, _ = self._run(
+            [
+                self._device("d1", "PENDING_RETIREMENT", eligible=True),
+                self._device("d2", "RETIRED"),
+            ]
+        )
+        assert created == {
+            "device_reauthentication_d1": "device_retired",
+            "device_reauthentication_d2": "device_retired",
+        }
+
+    def test_placeholder_uses_name_or_id(self):
+        with patch.object(coord_mod.ir, "async_create_issue") as create:
+            coord_mod.update_device_reauth_issues(
+                "hass",
+                [self._device("d1", "RETIRED", name="Wallbox")],
+                {},
+                self.NOW,
+            )
+        assert create.call_args.kwargs["translation_placeholders"] == {
+            "device": "Wallbox"
+        }
+
+    def test_lost_connection_waits_for_grace_period(self):
+        device = self._device("d1", "LOST_CONNECTION", eligible=True)
+        created, deleted, lost_since = self._run([device])
+        assert created == {}
+        assert deleted == ["device_reauthentication_d1"]
+        assert lost_since == {"d1": self.NOW}
+
+        later = self.NOW + coord_mod.LOST_CONNECTION_GRACE - timedelta(minutes=1)
+        created, _, _ = self._run([device], lost_since, later)
+        assert created == {}
+
+        later = self.NOW + coord_mod.LOST_CONNECTION_GRACE
+        created, _, lost_since = self._run([device], lost_since, later)
+        assert created == {
+            "device_reauthentication_d1": "device_reauthentication_required"
+        }
+        assert lost_since == {"d1": self.NOW}
+
+    def test_reconnection_resets_grace_period(self):
+        lost_since = {"d1": self.NOW - timedelta(hours=5)}
+        created, deleted, lost_since = self._run(
+            [self._device("d1", "SMART_CONTROL_CAPABLE")], lost_since
+        )
+        assert created == {}
+        assert deleted == ["device_reauthentication_d1"]
+        assert lost_since == {}
 
 
 class TestBoostChargeService:

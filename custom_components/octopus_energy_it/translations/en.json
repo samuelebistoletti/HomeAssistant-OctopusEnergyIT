@@ -116,7 +116,15 @@
     },
     "device_reauthentication_required": {
       "title": "Octopus smart device needs to be reconnected",
-      "description": "The connection between Octopus and **{device}** has expired, so smart charging cannot control it. Reconnect the device in the Octopus Energy app; this issue clears automatically afterwards."
+      "description": "Octopus has lost the connection to **{device}**, so smart charging cannot control it. Reconnect the device in the Octopus Energy app; this issue clears automatically afterwards."
+    },
+    "device_readd_required": {
+      "title": "Octopus smart device needs to be added again",
+      "description": "Octopus has lost the connection to **{device}**, so smart charging cannot control it, and this device cannot be reconnected. Remove it in the Octopus Energy app and add it again; this issue clears automatically afterwards."
+    },
+    "device_retired": {
+      "title": "Octopus smart device has been unlinked",
+      "description": "**{device}** has been unlinked from Octopus (for example by its manufacturer), so smart charging can no longer control it. Add the device again in the Octopus Energy app; this issue clears automatically afterwards."
     }
   },
   "entity": {
