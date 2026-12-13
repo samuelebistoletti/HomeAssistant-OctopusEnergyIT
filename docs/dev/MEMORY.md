@@ -16,12 +16,17 @@ personal data, credentials, account numbers or machine paths. "Now" is rewritten
   At release, merge `[Unreleased]` into the 1.4.0 section.
 - PDF links in Markdown cards must be HTML `<a ... target="_blank">`: the frontend routes plain same-origin links
   inside the dashboard.
-- Possible follow-ups, not started:
-  - year-over-year comparison (year-to-date, last 12 months, a previous-year shifted series);
-  - daily F1/F2/F3 consumption from `DAY_INTERVAL`;
-  - spreading monthly gas readings over their days (`period_rows` books the whole period at the earlier reading's
-    day). The billed statistics already give the right month.
-  Ask the owner before opening issues.
+- Planned (open issues):
+  - #39 mutation failure shape;
+  - #40 "last updated" sensors and distributor phone;
+  - #41 daily F1/F2/F3 consumption and time-of-use cost;
+  - #42 tariff comparison (blocked by #41);
+  - #43 dispatch history;
+  - #44 year-over-year bill comparison.
+
+  Suggested order: #39, #40, #41, #42; #43 and #44 after the 1.4.0 feedback. The owner dropped the cost tracker.
+- Gas readings limit, not filed: `period_rows` books a whole monthly period at the earlier reading's day. The billed
+  statistics already give the right month.
 - Kraken deprecated the OCPP onboarding API (removal from 2027-01-23): do not build on it.
 - Next step: collect beta feedback, then release 1.4.0 with the bills.
 - Read-only API probe on a real IT account (2026-12-13):
