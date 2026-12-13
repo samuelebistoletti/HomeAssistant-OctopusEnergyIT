@@ -262,7 +262,7 @@ The integration polls at two speeds:
 | Data | Refresh | Where |
 |---|---|---|
 | SmartFlex devices (status, preferences, capabilities) | every 30 s (`UPDATE_INTERVAL`) | `DEVICES_QUERY` |
-| Planned dispatches | every 30 s, max 4 requests/min in total (`DISPATCH_REQUESTS_PER_MINUTE`) | `fetch_flex_planned_dispatches(min_interval=...)` |
+| Planned dispatches | every 30 s, max 4 requests/min in total across all accounts of the login (`DISPATCH_REQUESTS_PER_MINUTE`) | `fetch_flex_planned_dispatches(min_interval=...)` |
 | Account, balances, tariffs, contracts | every 15 min (`ACCOUNT_REFRESH`), cached otherwise | `COMPREHENSIVE_QUERY` |
 | Electricity and gas readings | cached 30 min (`READINGS_REFRESH`) | `fetch_electricity_measurements`, `fetch_gas_meter_readings` |
 | Bills (last bill and amount-to-pay sensors, new-bill event, billed statistics) | cached 6 h (`BILLS_REFRESH`), whole history in pages of 20; on an error the cached bills are kept and retried after 30 min | `fetch_bills` |

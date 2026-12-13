@@ -1385,28 +1385,30 @@ class TestFetchAccountsWithInitialData:
 
         assert result == [{"number": ACCOUNT_NUMBER, "ledgers": []}]
 
-    async def test_empty_accounts_returns_none(self):
+    async def test_login_without_accounts_returns_an_empty_list(self):
         api = _make_api()
         raw = {"data": {"viewer": {"accounts": []}}}
         with patch.object(api, "_execute_graphql", new=AsyncMock(return_value=raw)):
             result = await api.fetch_accounts_with_initial_data()
 
-        assert result is None
+        assert result == []
 
-    async def test_graphql_errors_returns_none(self):
+    async def test_graphql_errors_raise_a_connection_error(self):
         api = _make_api()
         raw = _error_response("KT-AUTH-001", "Not authorized")
-        with patch.object(api, "_execute_graphql", new=AsyncMock(return_value=raw)):
-            result = await api.fetch_accounts_with_initial_data()
+        with (
+            patch.object(api, "_execute_graphql", new=AsyncMock(return_value=raw)),
+            pytest.raises(_mod.OctopusEnergyITConnectionError),
+        ):
+            await api.fetch_accounts_with_initial_data()
 
-        assert result is None
-
-    async def test_non_dict_response_returns_none(self):
+    async def test_failed_request_raises_a_connection_error(self):
         api = _make_api()
-        with patch.object(api, "_execute_graphql", new=AsyncMock(return_value=None)):
-            result = await api.fetch_accounts_with_initial_data()
-
-        assert result is None
+        with (
+            patch.object(api, "_execute_graphql", new=AsyncMock(return_value=None)),
+            pytest.raises(_mod.OctopusEnergyITConnectionError),
+        ):
+            await api.fetch_accounts_with_initial_data()
 
 
 # ---------------------------------------------------------------------------

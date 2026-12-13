@@ -108,13 +108,15 @@ def update_device_reauth_issues(
     devices: list[dict[str, Any]] | None,
     lost_since: dict[str, datetime],
     now: datetime,
-) -> None:
+) -> set[str]:
     """Raise or clear the repair for each smart device whose link is broken.
 
     *lost_since* maps a device ID to when its connection was first seen lost;
     the caller keeps it between updates. The repair is informational: a link
-    can only be renewed in the Octopus app.
+    can only be renewed in the Octopus app. Returns the IDs of the repairs
+    that are raised now.
     """
+    raised: set[str] = set()
     for device in devices or []:
         device_id = device.get("id")
         if not device_id:
@@ -130,8 +132,10 @@ def update_device_reauth_issues(
                 translation_key=key,
                 translation_placeholders={"device": device.get("name") or device_id},
             )
+            raised.add(issue_id)
         else:
             ir.async_delete_issue(hass, DOMAIN, issue_id)
+    return raised
 
 
 class OctopusEnergyITDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
@@ -161,6 +165,8 @@ class OctopusEnergyITDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]
         self.dispatch_history = DispatchHistory(hass, entry.entry_id)
         # When each smart device was first seen with a lost connection.
         self._lost_connection_since: dict[str, datetime] = {}
+        # account_number -> IDs of the device repairs raised for it.
+        self._device_issues: dict[str, set[str]] = {}
 
     @property
     def smart_charging_discount(self) -> float:
@@ -179,6 +185,18 @@ class OctopusEnergyITDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]
                 options.get(CONF_MIN_DISPATCH_MINUTES, DEFAULT_MIN_DISPATCH_MINUTES)
             )
         )
+
+    @callback
+    def async_clear_repairs(self) -> None:
+        """Delete every repair this coordinator raised (on unload)."""
+        for account_number in self.account_numbers:
+            ir.async_delete_issue(
+                self.hass, DOMAIN, f"no_electricity_tariff_{account_number}"
+            )
+        for issue_ids in self._device_issues.values():
+            for issue_id in issue_ids:
+                ir.async_delete_issue(self.hass, DOMAIN, issue_id)
+        self._device_issues.clear()
 
     async def _async_update_data(self) -> dict[str, Any]:
         """Fetch data for all accounts; failing accounts are skipped."""
@@ -215,12 +233,16 @@ class OctopusEnergyITDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]
                 account_number,
                 processed[account_number].get("has_electricity_tariff", False),
             )
-            update_device_reauth_issues(
+            raised = update_device_reauth_issues(
                 self.hass,
                 processed[account_number].get("devices"),
                 self._lost_connection_since,
                 utcnow(),
             )
+            # A device that left the account takes its repair with it.
+            for issue_id in self._device_issues.get(account_number, set()) - raised:
+                ir.async_delete_issue(self.hass, DOMAIN, issue_id)
+            self._device_issues[account_number] = raised
             try:
                 await self.statistics.async_import_account(
                     account_number,

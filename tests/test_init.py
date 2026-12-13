@@ -40,7 +40,7 @@ def _api(**overrides):
     api.auth_failed = False
     api.authenticate = AsyncMock()
     api.fetch_all_data = AsyncMock(return_value={"account": {"id": "1"}})
-    api.fetch_accounts = AsyncMock(return_value=[{"number": ACCOUNT}])
+    api.fetch_accounts_with_initial_data = AsyncMock(return_value=[{"number": ACCOUNT}])
     api.set_device_preferences = AsyncMock(return_value=True)
     api.format_time_to_hh_mm = MagicMock(side_effect=lambda value: value[:5])
     for key, value in overrides.items():
@@ -253,7 +253,7 @@ class TestSetupEntry:
 
     async def test_no_accounts_raises_not_ready(self, setup_patches):
         api, _ = setup_patches
-        api.fetch_accounts.return_value = []
+        api.fetch_accounts_with_initial_data.return_value = []
         entry = _entry(data={"email": "a@example.com", "password": "pw"})
         with pytest.raises(ConfigEntryNotReady):
             await init_mod.async_setup_entry(_hass(), entry)
@@ -271,7 +271,9 @@ class TestSetupEntry:
 class TestUnloadEntry:
     def _loaded(self, entry_id="entry-1"):
         entry = _entry(entry_id)
-        entry.runtime_data = SimpleNamespace(account_numbers=[ACCOUNT])
+        entry.runtime_data = SimpleNamespace(
+            account_numbers=[ACCOUNT], coordinator=MagicMock()
+        )
         return entry
 
     async def test_last_entry_releases_public_products(self):
@@ -286,14 +288,23 @@ class TestUnloadEntry:
         assert await init_mod.async_unload_entry(hass, entry) is True
         assert hass.data[DOMAIN] == {}
 
-    async def test_ownership_moves_to_remaining_entry(self):
+    async def test_owner_unload_frees_ownership_and_reloads_another_entry(self):
         entry, other = self._loaded(), self._loaded("entry-2")
         hass = _hass(entries=[entry, other])
         hass.data[DOMAIN] = {"public_owner": entry.entry_id}
 
         await init_mod.async_unload_entry(hass, entry)
 
-        assert hass.data[DOMAIN]["public_owner"] == "entry-2"
+        assert "public_owner" not in hass.data[DOMAIN]
+        hass.config_entries.async_schedule_reload.assert_called_once_with("entry-2")
+
+    async def test_unload_clears_the_coordinator_repairs(self):
+        entry = self._loaded()
+        hass = _hass(entries=[entry])
+
+        await init_mod.async_unload_entry(hass, entry)
+
+        entry.runtime_data.coordinator.async_clear_repairs.assert_called_once()
 
     async def test_failed_platform_unload_keeps_state(self):
         entry = self._loaded()

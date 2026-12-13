@@ -9,7 +9,6 @@ from homeassistant.config_entries import ConfigEntryState
 from homeassistant.const import Platform
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import ConfigEntryAuthFailed, ConfigEntryNotReady
-from homeassistant.helpers import issue_registry as ir
 from homeassistant.helpers.aiohttp_client import (
     async_create_clientsession,
     async_get_clientsession,
@@ -66,7 +65,12 @@ async def _async_account_numbers(
     if account_numbers:
         return account_numbers
 
-    accounts = await api.fetch_accounts()
+    try:
+        accounts = await api.fetch_accounts_with_initial_data()
+    except OctopusEnergyITConnectionError as err:
+        raise ConfigEntryNotReady(
+            translation_domain=DOMAIN, translation_key="cannot_connect"
+        ) from err
     if not accounts:
         raise ConfigEntryNotReady(
             translation_domain=DOMAIN, translation_key="no_accounts"
@@ -151,8 +155,7 @@ async def async_unload_entry(
     ):
         return False
 
-    for account_number in entry.runtime_data.account_numbers:
-        ir.async_delete_issue(hass, DOMAIN, f"no_electricity_tariff_{account_number}")
+    entry.runtime_data.coordinator.async_clear_repairs()
 
     remaining = [
         other.entry_id
@@ -163,8 +166,10 @@ async def async_unload_entry(
     if not remaining:
         async_release_public_products(hass)
     elif domain_data.get("public_owner") == entry.entry_id:
-        # Another entry takes over the public-tariffs device on its next reload.
-        domain_data["public_owner"] = remaining[0]
+        # The first entry set up from now on owns the public-tariffs device:
+        # this entry if it is only reloading, else the one reloaded here.
+        domain_data.pop("public_owner", None)
+        hass.config_entries.async_schedule_reload(remaining[0])
     return unload_ok
 
 

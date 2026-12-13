@@ -12,7 +12,6 @@ import logging
 import time
 
 import aiohttp
-from homeassistant.exceptions import ConfigEntryNotReady
 from homeassistant.util.dt import as_utc, parse_datetime
 import jwt
 
@@ -36,7 +35,6 @@ TRANSPORT_RETRY_DELAY = 2  # seconds
 # do not try to log in again for this long: retrying at every 30-second update
 # only adds load while the block lasts.
 LOGIN_BLOCKED_COOLDOWN = 5 * 60  # seconds
-ELECTRICITY_LEDGER = "ELECTRICITY_LEDGER"
 
 # Global token manager to prevent redundant token requests
 # Comprehensive query that gets all data in one go
@@ -403,39 +401,6 @@ DAILY_MAX_PAGES = 10
 DAILY_RECENT_DAYS = 14
 TIME_BANDS = ("F1", "F2", "F3")
 
-
-# Query to get vehicle device details with preference settings
-VEHICLE_DETAILS_QUERY = """
-query Vehicle($accountNumber: String = "") {
-  devices(accountNumber: $accountNumber) {
-    deviceType
-    id
-    integrationDeviceId
-    name
-    preferenceSetting {
-      deviceType
-      id
-      mode
-      scheduleSettings {
-        id
-        max
-        min
-        step
-        timeFrom
-        timeStep
-        timeTo
-      }
-      unit
-    }
-    preferences {
-      gridExport
-      mode
-      targetType
-      unit
-    }
-  }
-}
-"""
 
 # Simple account discovery query
 ACCOUNT_DISCOVERY_QUERY = """
@@ -945,6 +910,8 @@ class OctopusEnergyIT:
         self._readings_cache: dict[tuple, tuple[float, list[dict]]] = {}
         # device_id -> last planned dispatches fetched successfully
         self._last_dispatches: dict[str, list[dict]] = {}
+        # account_number -> smart devices of its last successful devices query
+        self._last_devices: dict[str, list[dict]] = {}
         # device_id -> when its planned dispatches were last requested
         self._dispatches_requested_at: dict[str, float] = {}
         # account_number -> (fetched_at, {"account", "products", "gas_products"})
@@ -995,6 +962,7 @@ class OctopusEnergyIT:
             _LOGGER.error("Cannot execute GraphQL query without a valid token")
             return None
 
+        token_used = self._token
         client = self._get_graphql_client(use_auth=require_auth)
         response = None
         self._last_http_error = None
@@ -1046,7 +1014,10 @@ class OctopusEnergyIT:
             _LOGGER.warning(
                 "Token expired during GraphQL request; refreshing and retrying"
             )
-            self._token_manager.clear()
+            # A request sent in parallel may already have renewed the token:
+            # only an answer about the current token invalidates it.
+            if self._token == token_used:
+                self._token_manager.clear()
             if await self.login():
                 return await self._execute_graphql(
                     query,
@@ -1270,38 +1241,24 @@ class OctopusEnergyIT:
 
     # Consolidated query to get both accounts list and initial data in one API call
 
-    async def fetch_accounts_with_initial_data(self):
-        """Fetch accounts and initial data in a single API call."""
+    async def fetch_accounts_with_initial_data(self) -> list[dict]:
+        """Return the accounts of the login (an empty list if it has none).
+
+        Raises ``OctopusEnergyITConnectionError`` when the request fails, so a
+        failure is never mistaken for a login without accounts.
+        """
         response = await self._execute_graphql(ACCOUNT_DISCOVERY_QUERY)
 
-        if not isinstance(response, dict):
-            _LOGGER.error("Unexpected API response structure: %s", response)
-            return None
+        viewer = ((response or {}).get("data") or {}).get("viewer")
+        if not isinstance(viewer, dict):
+            errors = response.get("errors") if isinstance(response, dict) else None
+            _LOGGER.error("Could not fetch the accounts: %s", errors or response)
+            raise OctopusEnergyITConnectionError("Unable to fetch the accounts")
 
-        if "data" in response and "viewer" in response["data"]:
-            accounts = response["data"]["viewer"].get("accounts") or []
-            if not accounts:
-                _LOGGER.error("No accounts found")
-                return None
-            return accounts
-
-        errors = response.get("errors") if isinstance(response, dict) else None
-        if errors:
-            _LOGGER.error("GraphQL errors fetching accounts: %s", errors)
-        return None
-
-    async def accounts(self):
-        """Fetch account numbers."""
-        accounts = await self.fetch_accounts_with_initial_data()
+        accounts = viewer.get("accounts") or []
         if not accounts:
-            _LOGGER.error("Failed to fetch accounts")
-            raise ConfigEntryNotReady("Failed to fetch accounts")
-
-        return [account["number"] for account in accounts]
-
-    async def fetch_accounts(self):
-        """Fetch accounts data."""
-        return await self.fetch_accounts_with_initial_data()
+            _LOGGER.error("No accounts found")
+        return accounts
 
     # Comprehensive data fetch in a single query
     async def fetch_all_data(self, account_number: str):
@@ -1390,7 +1347,18 @@ class OctopusEnergyIT:
                 else:
                     _LOGGER.debug("No account payload returned in response")
 
-                result["devices"] = data.get("devices") or []
+                if data.get("devices") is None and self._devices_query_failed(response):
+                    # The query failed (rate limit, backend error): that is not
+                    # "no smart devices". Keep the last known ones.
+                    _LOGGER.warning(
+                        "Could not refresh the devices of account %s, keeping "
+                        "the last known ones",
+                        account_number,
+                    )
+                    result["devices"] = self._last_devices.get(account_number, [])
+                else:
+                    result["devices"] = data.get("devices") or []
+                    self._last_devices[account_number] = result["devices"]
                 result["completedDispatches"] = data.get("completedDispatches") or []
 
                 # Fetch flex planned dispatches for all devices in parallel
@@ -1405,13 +1373,17 @@ class OctopusEnergyIT:
                         "Fetching flex planned dispatches for %d devices",
                         len(device_entries),
                     )
+                    # Kraken's limit is per user: the budget is shared by the
+                    # devices of every account of this login.
+                    min_interval = (
+                        60
+                        * sum(len(known) for known in self._last_devices.values())
+                        / DISPATCH_REQUESTS_PER_MINUTE
+                    )
                     dispatch_results = await asyncio.gather(
                         *[
                             self.fetch_flex_planned_dispatches(
-                                did,
-                                min_interval=60
-                                * len(device_entries)
-                                / DISPATCH_REQUESTS_PER_MINUTE,
+                                did, min_interval=min_interval
                             )
                             for did, _ in device_entries
                         ],
@@ -1946,34 +1918,17 @@ class OctopusEnergyIT:
             return False
         return True
 
-    async def get_vehicle_devices(self, account_number: str):
-        """Return SmartFlex vehicle devices for a given account."""
-        response = await self._execute_graphql(
-            VEHICLE_DETAILS_QUERY,
-            variables={"accountNumber": account_number},
+    @staticmethod
+    def _devices_query_failed(response: dict) -> bool:
+        """Return True if *response* carries an error on ``devices``.
+
+        KT-CT-4301 is not a failure: it means the account has no smart device.
+        """
+        return any(
+            (error or {}).get("path", [None])[0] == "devices"
+            and ((error or {}).get("extensions") or {}).get("errorCode") != "KT-CT-4301"
+            for error in response.get("errors") or []
         )
-
-        if not isinstance(response, dict):
-            _LOGGER.error("Invalid response fetching vehicle devices: %s", response)
-            return None
-
-        if errors := response.get("errors"):
-            _LOGGER.error("GraphQL errors in vehicle devices response: %s", errors)
-            return None
-
-        devices = response.get("data", {}).get("devices") or []
-        vehicle_devices = [
-            device
-            for device in devices
-            if device.get("deviceType") == "ELECTRIC_VEHICLES"
-        ]
-
-        _LOGGER.debug(
-            "Found %d vehicle devices for account %s",
-            len(vehicle_devices),
-            account_number,
-        )
-        return vehicle_devices
 
     async def fetch_flex_planned_dispatches(
         self, device_id: str, *, min_interval: float = 0
@@ -1985,12 +1940,8 @@ class OctopusEnergyIT:
         """
         now = datetime.now(UTC).timestamp()
         last_request = self._dispatches_requested_at.get(device_id)
-        if (
-            last_request is not None
-            and now - last_request < min_interval
-            and device_id in self._last_dispatches
-        ):
-            return self._last_dispatches[device_id]
+        if last_request is not None and now - last_request < min_interval:
+            return self._last_dispatches.get(device_id)
         self._dispatches_requested_at[device_id] = now
         response = await self._execute_graphql(
             FLEX_PLANNED_DISPATCHES_QUERY,

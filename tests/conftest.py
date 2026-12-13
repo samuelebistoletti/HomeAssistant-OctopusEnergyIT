@@ -601,7 +601,7 @@ def mock_api():
     api.ensure_token = AsyncMock(return_value=True)
     api.fetch_accounts_with_initial_data = AsyncMock()
     api.accounts = AsyncMock(return_value=[ACCOUNT_NUMBER])
-    api.fetch_accounts = AsyncMock()
+    api.fetch_accounts_with_initial_data = AsyncMock()
     api.fetch_all_data = AsyncMock()
     api.fetch_flex_planned_dispatches = AsyncMock(return_value=[])
     api.update_boost_charge = AsyncMock(return_value=DEVICE_ID)
