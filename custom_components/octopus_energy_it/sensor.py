@@ -2100,6 +2100,14 @@ def _last_updated_kinds(account_data: dict[str, Any]) -> list[str]:
     return kinds
 
 
+_LAST_UPDATED_ICONS = {
+    "account": "mdi:account-clock",
+    "bills": "mdi:receipt-clock",
+    "readings": "mdi:counter",
+    "charging_sessions": "mdi:ev-station",
+}
+
+
 class OctopusLastUpdatedSensor(OctopusCoordinatorEntity, SensorEntity):
     """When a kind of data was last read successfully (diagnostic)."""
 
@@ -2110,6 +2118,7 @@ class OctopusLastUpdatedSensor(OctopusCoordinatorEntity, SensorEntity):
     def __init__(self, account_number, coordinator, kind: str) -> None:
         super().__init__(account_number, coordinator)
         self._kind = kind
+        self._attr_icon = _LAST_UPDATED_ICONS.get(kind, "mdi:clock-check-outline")
         self._attr_translation_key = f"{kind}_last_updated"
         self._attr_unique_id = f"octopus_{account_number}_{kind}_last_updated"
 

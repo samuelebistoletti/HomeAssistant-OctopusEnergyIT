@@ -17,7 +17,7 @@
 - **Electricity/Gas cost this year** and **last 12 months** sensors, from the bills, compared with the same months of the year before (change in cost and consumption, average variable unit price), counting only months billed in both years. New `<account>_<electricity|gas>_billed_cost_previous_year` and `_billed_consumption_previous_year` statistics put each billed month next to the same month of the year before in a monthly chart; the example dashboard uses them (#44).
 - Planned dispatches are now kept for 7 days, and the new action `octopus_energy_it.get_dispatch_history` returns the dispatches and charging sessions of a device in a time range or at a given moment ("why was the car charging at 03:00?") (#43).
 - **Minimum dispatch duration** number (minutes, default 0): shorter planned dispatches are ignored by the dispatching binary sensor and the dispatch sensors; the history still keeps them (#43).
-- Diagnostic sensors **Account data updated**, **Meter readings updated**, **Bills updated** and **Charging sessions updated** (the last only with an EV or charger): when each kind of data was last read successfully. Disabled by default (#40).
+- Diagnostic sensors **Account data updated**, **Meter readings updated**, **Bills updated** and **Charging sessions updated** (the last only with an EV or charger): when each kind of data was last read successfully, each with its own icon. Disabled by default (#40).
 - The electricity meter status sensor has a new `distributor_phone_number` attribute: the phone number of the local grid operator, for outages (#40).
 - The integration now depends on Home Assistant's `http` component (always loaded) to serve the bill PDF link.
 
