@@ -8,9 +8,11 @@
   - **Electricity/Gas amount to pay** sensor: what is left to pay on the bills, with the nearest due date. Unlike the balance, it does not count consumption already charged but not billed yet (see #38).
   - **New bill** event entity, fired when Octopus issues a bill, for notification automations. Bills issued while Home Assistant was off fire after the restart.
   - Monthly **billed consumption and cost** statistics for the whole bill history (`<account>_electricity_billed_cost`, `_gas_billed_cost`, and the matching `_billed_consumption`). They give the real cost of gas and of time-of-use tariffs, and are rewritten when Octopus re-bills a month.
+  - **Electricity/Gas billed this year** sensor (#44): the billed cost of the year so far, compared with the same months of the previous year. Attributes: year-to-date consumption, previous-year cost and consumption, percentage changes computed only on months billed in both years (a contract started mid-year or a missing month does not skew them), the variable unit price (cost minus fixed fee, per unit) of both years, and the cost and consumption of the last 12 billed months. The year is the one of the latest billed month.
+  - `_previous_year` statistics (`<account>_electricity_billed_cost_previous_year` and the matching gas and consumption series): the billed months moved forward one year, to show each month next to the same month of the year before in a *Statistics graph* card.
   - New action `octopus_energy_it.get_bill_pdf`: returns a temporary link to the PDF of the latest bill, or of a given bill number.
   - Each of the latest 12 bills in the `recent_bills` attribute has its own `pdf_url`.
-  - Example dashboard with only standard cards: `docs/dashboard-bollette.yaml` (latest bill, amount to pay, the latest 12 bills with their PDFs, monthly billed cost and consumption charts). In a Markdown card the PDF link must be an HTML link with `target="_blank"`: Home Assistant opens a plain Markdown link to its own address inside the dashboard.
+  - Example dashboard with only standard cards: `docs/dashboard-bollette.yaml` (latest bill, amount to pay, the latest 12 bills with their PDFs, the comparison with the previous year, monthly billed cost and consumption charts next to the previous year). In a Markdown card the PDF link must be an HTML link with `target="_blank"`: Home Assistant opens a plain Markdown link to its own address inside the dashboard.
 - The integration now depends on Home Assistant's `http` component (always loaded) to serve the bill PDF link.
 
 ### Fixed

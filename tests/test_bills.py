@@ -22,7 +22,9 @@ from custom_components.octopus_energy_it.bills import (
     find_bill,
     find_bill_by_id,
     parse_bill,
+    previous_year_monthly,
     process_bills,
+    year_over_year,
 )
 from custom_components.octopus_energy_it.event import OctopusNewBillEvent
 from custom_components.octopus_energy_it.octopus_energy_it import (
@@ -31,6 +33,7 @@ from custom_components.octopus_energy_it.octopus_energy_it import (
 )
 from custom_components.octopus_energy_it.sensor import (
     OctopusAmountToPaySensor,
+    OctopusBilledThisYearSensor,
     OctopusLastBillSensor,
 )
 
@@ -283,6 +286,111 @@ class TestProcessBills:
         assert find_bill_by_id(supplies, "999") is None
 
 
+def _month(month, cost, consumption=None, fixed=None, unit="kWh"):
+    return {
+        "month": month,
+        "cost": cost,
+        "consumption": consumption,
+        "fixed_cost": fixed,
+        "unit": unit,
+    }
+
+
+class TestYearOverYear:
+    def test_year_to_date_against_the_same_months(self):
+        monthly = [
+            _month("2025-01-01", 100.0, 400.0, 10.0),
+            _month("2025-02-01", 80.0, 300.0, 10.0),
+            _month("2025-03-01", 70.0, 250.0, 10.0),
+            _month("2025-12-01", 90.0, 350.0, 10.0),
+            _month("2026-01-01", 110.0, 380.0, 12.0),
+            _month("2026-02-01", 100.0, 320.0, 12.0),
+        ]
+        result = year_over_year(monthly)
+        assert result["year"] == 2026
+        assert result["months"] == [1, 2]
+        assert result["compared_months"] == [1, 2]
+        assert result["cost"] == 210.0
+        assert result["consumption"] == 700.0
+        assert result["unit"] == "kWh"
+        # Only January and February of 2025, not March or December.
+        assert result["previous_year_cost"] == 180.0
+        assert result["previous_year_consumption"] == 700.0
+        assert result["cost_change_pct"] == round(30 / 180 * 100, 1)
+        assert result["consumption_change_pct"] == 0.0
+        assert result["variable_unit_price"] == round((210 - 24) / 700, 4)
+        assert result["previous_year_variable_unit_price"] == round(160 / 700, 4)
+        # Mar 2025 to Feb 2026: four of the twelve months are billed.
+        assert result["last_12_months_count"] == 4
+        assert result["last_12_months_cost"] == 70.0 + 90.0 + 110.0 + 100.0
+        assert result["last_12_months_consumption"] == 1300.0
+
+    def test_contract_started_mid_year_has_no_comparison(self):
+        monthly = [
+            _month("2026-07-01", 50.0, 200.0, 10.0),
+            _month("2026-08-01", 60.0, 220.0, 10.0),
+        ]
+        result = year_over_year(monthly)
+        assert result["cost"] == 110.0
+        assert result["compared_months"] == []
+        assert result["previous_year_cost"] is None
+        assert result["cost_change_pct"] is None
+        assert result["consumption_change_pct"] is None
+        assert result["previous_year_variable_unit_price"] is None
+        assert result["last_12_months_count"] == 2
+
+    def test_missing_months_are_left_out_of_the_change(self):
+        monthly = [
+            _month("2025-01-01", 100.0, 400.0),
+            _month("2025-03-01", 50.0, 200.0),
+            _month("2026-01-01", 120.0, 400.0),
+            _month("2026-02-01", 90.0, 300.0),  # February 2025 not billed
+            _month("2026-03-01", 40.0, None),  # consumption missing
+        ]
+        result = year_over_year(monthly)
+        assert result["months"] == [1, 2, 3]
+        assert result["compared_months"] == [1, 3]
+        assert result["cost"] == 250.0
+        assert result["previous_year_cost"] == 150.0
+        # Cost compared on January and March: 160 against 150.
+        assert result["cost_change_pct"] == round(10 / 150 * 100, 1)
+        # Consumption compared on January only (March 2026 has none).
+        assert result["consumption_change_pct"] == 0.0
+        # Months without consumption are left out of the unit price.
+        assert result["variable_unit_price"] == round(210 / 700, 4)
+
+    def test_year_is_the_one_of_the_latest_billed_month(self):
+        result = year_over_year([_month("2025-12-01", 10.0, 1.0)])
+        assert result["year"] == 2025
+        assert result["months"] == [12]
+
+    def test_empty(self):
+        assert year_over_year([]) is None
+        assert year_over_year([{"month": None, "cost": 1.0}]) is None
+        assert previous_year_monthly([]) == []
+
+    def test_rebilled_month_uses_the_latest_charge(self):
+        comparison = process_bills(RAW_BILLS)["gas"]["comparison"]
+        assert comparison["months"] == [9, 10, 11]
+        # October counts once, at its re-billed cost (15.0).
+        assert comparison["cost"] == round(13.32 + 15.0 + 19.01, 2)
+        assert comparison["consumption"] == 11.0
+
+    def test_previous_year_series_moves_months_forward(self):
+        monthly = [
+            _month("2025-01-01", 100.0, 400.0),
+            _month("2025-02-01", 80.0, 300.0),
+            _month("2025-06-01", 60.0, 200.0),
+            _month("2026-01-01", 110.0, 380.0),
+            _month("2026-02-01", 100.0, 320.0),
+        ]
+        shifted = previous_year_monthly(monthly)
+        # June 2025 would land in June 2026, after the latest bill: dropped.
+        assert [m["month"] for m in shifted] == ["2026-01-01", "2026-02-01"]
+        assert [m["cost"] for m in shifted] == [100.0, 80.0]
+        assert monthly[0]["month"] == "2025-01-01"  # input untouched
+
+
 # ---------------------------------------------------------------------------
 # API client
 # ---------------------------------------------------------------------------
@@ -480,6 +588,20 @@ class TestBillSensors:
             "unpaid_bills": ["KG-26-1B2C3D4E-012"],
         }
 
+    def test_billed_this_year_sensor(self):
+        sensor = OctopusBilledThisYearSensor(ACCOUNT, _coordinator(), "gas")
+        assert sensor._attr_unique_id == f"octopus_{ACCOUNT}_gas_billed_this_year"
+        assert sensor._attr_translation_key == "gas_billed_this_year"
+        assert sensor.native_value == 47.33
+        attributes = sensor.extra_state_attributes
+        assert attributes["year"] == 2026
+        assert attributes["consumption"] == 11.0
+        assert attributes["cost_change_pct"] is None
+        assert attributes["last_12_months_count"] == 3
+        empty = OctopusBilledThisYearSensor(ACCOUNT, _coordinator([]), "gas")
+        assert empty.native_value is None
+        assert empty.extra_state_attributes["year"] is None
+
     def test_builder_creates_bill_sensors(self):
         coordinator = _coordinator()
         sensors = sensor_mod._build_sensors_for_account(
@@ -488,8 +610,10 @@ class TestBillSensors:
         assert {s._attr_unique_id for s in sensors} == {
             f"octopus_{ACCOUNT}_gas_last_bill",
             f"octopus_{ACCOUNT}_gas_amount_to_pay",
+            f"octopus_{ACCOUNT}_gas_billed_this_year",
             f"octopus_{ACCOUNT}_electricity_last_bill",
             f"octopus_{ACCOUNT}_electricity_amount_to_pay",
+            f"octopus_{ACCOUNT}_electricity_billed_this_year",
         }
 
 

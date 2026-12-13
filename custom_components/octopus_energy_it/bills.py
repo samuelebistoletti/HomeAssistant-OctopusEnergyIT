@@ -202,7 +202,8 @@ def process_bills(raw_bills: list[dict[str, Any]] | None) -> dict[str, Any]:
     ``latest`` (the newest bill that is not annulled), ``bills`` (all of them,
     newest first), ``recent`` (the latest ``RECENT_BILLS``), ``amount_to_pay`` and ``due_date`` (sum
     of what is left to pay on the bills, and the earliest due date among
-    them; None when the API reports no payment position) and ``monthly``.
+    them; None when the API reports no payment position), ``monthly`` and
+    ``comparison`` (see :func:`year_over_year`).
     """
     by_commodity: dict[str, list[dict[str, Any]]] = {}
     for raw in raw_bills or []:
@@ -221,6 +222,7 @@ def process_bills(raw_bills: list[dict[str, Any]] | None) -> dict[str, Any]:
         tracked = [b for b in valid if b["amount_remaining"] is not None]
         unpaid = [b for b in tracked if b["amount_remaining"] > 0]
         due_dates = [b["due_date"] for b in unpaid if b["due_date"]]
+        monthly = _monthly(raw_bills or [], commodity)
         result[commodity] = {
             "latest": valid[0],
             "bills": valid,
@@ -230,7 +232,8 @@ def process_bills(raw_bills: list[dict[str, Any]] | None) -> dict[str, Any]:
             else None,
             "due_date": min(due_dates) if due_dates else None,
             "unpaid_bills": [b["number"] for b in unpaid],
-            "monthly": _monthly(raw_bills or [], commodity),
+            "monthly": monthly,
+            "comparison": year_over_year(monthly),
         }
     return result
 
@@ -262,3 +265,122 @@ def find_bill_by_id(supplies: dict[str, Any], bill_id: str) -> dict[str, Any] | 
         ),
         None,
     )
+
+
+def _month_date(row: dict[str, Any]) -> date | None:
+    return _date(row.get("month"))
+
+
+def _sum(rows: list[dict[str, Any]], key: str, digits: int) -> float | None:
+    values = [row[key] for row in rows if row.get(key) is not None]
+    return round(sum(values), digits) if values else None
+
+
+def _change_pct(current: float | None, previous: float | None) -> float | None:
+    if current is None or not previous:
+        return None
+    return round((current - previous) / previous * 100, 1)
+
+
+def _variable_unit_price(rows: list[dict[str, Any]]) -> float | None:
+    """Return (cost - fixed fee) / consumption over the months with consumption.
+
+    Unlike the average price it does not grow when consumption drops (e.g.
+    after installing solar panels), as the fixed fee is left out.
+    """
+    used = [
+        row for row in rows if row.get("consumption") and row.get("cost") is not None
+    ]
+    quantity = sum(row["consumption"] for row in used)
+    if not quantity:
+        return None
+    variable = sum(row["cost"] - (row.get("fixed_cost") or 0.0) for row in used)
+    return round(variable / quantity, 4)
+
+
+def year_over_year(monthly: list[dict[str, Any]]) -> dict[str, Any] | None:
+    """Compare the billed months of a supply with the same months a year before.
+
+    *monthly* is the ``monthly`` list of :func:`process_bills` (one row per
+    month, re-billed months already resolved). The totals cover the months
+    billed this year and the same months of the previous year; the variable
+    unit prices cover the same two sets of months. The year is the one of the
+    latest billed month, so in January, before its bill, it is still the
+    previous year. The percentage changes use only the months billed in
+    both years, so a contract started mid-year or a missing month does not
+    count as a drop or a rise. The last 12 months are the 12 calendar months
+    up to the latest billed one (``last_12_months_count`` says how many of
+    them were billed).
+    """
+    rows = [(month, row) for row in monthly if (month := _month_date(row))]
+    if not rows:
+        return None
+    by_month = dict(rows)
+    latest = max(by_month)
+    year = latest.year
+
+    this_year = [m for m in sorted(by_month) if m.year == year]
+    compared = [m for m in this_year if m.replace(year=year - 1) in by_month]
+    current = [by_month[m] for m in this_year]
+    previous = [by_month[m.replace(year=year - 1)] for m in compared]
+
+    def _common(key: str) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
+        """Rows of both years for the months where *key* is known in both."""
+        pairs = [
+            (by_month[m], by_month[m.replace(year=year - 1)])
+            for m in compared
+            if by_month[m].get(key) is not None
+            and by_month[m.replace(year=year - 1)].get(key) is not None
+        ]
+        return [now for now, _ in pairs], [before for _, before in pairs]
+
+    cost_now, cost_before = _common("cost")
+    used_now, used_before = _common("consumption")
+    first_of_window = date(year - 1, latest.month, 1)
+    last_12 = [
+        row for month, row in sorted(by_month.items()) if month > first_of_window
+    ]
+    unit = next((row.get("unit") for row in reversed(current) if row.get("unit")), None)
+
+    return {
+        "year": year,
+        "months": [m.month for m in this_year],
+        "compared_months": [m.month for m in compared],
+        "unit": unit,
+        "cost": _sum(current, "cost", 2),
+        "consumption": _sum(current, "consumption", 3),
+        "previous_year_cost": _sum(previous, "cost", 2),
+        "previous_year_consumption": _sum(previous, "consumption", 3),
+        "cost_change_pct": _change_pct(
+            _sum(cost_now, "cost", 2), _sum(cost_before, "cost", 2)
+        ),
+        "consumption_change_pct": _change_pct(
+            _sum(used_now, "consumption", 3), _sum(used_before, "consumption", 3)
+        ),
+        "variable_unit_price": _variable_unit_price(current),
+        "previous_year_variable_unit_price": _variable_unit_price(previous),
+        "last_12_months_cost": _sum(last_12, "cost", 2),
+        "last_12_months_consumption": _sum(last_12, "consumption", 3),
+        "last_12_months_count": len(last_12),
+    }
+
+
+def previous_year_monthly(monthly: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Return the billed months moved forward by one year, for comparison graphs.
+
+    Each row of month M is booked at M + 12 months, so a statistics graph
+    shows every month next to the same month of the year before. Rows that
+    would land after the latest billed month are dropped: they would be
+    statistics in the future.
+    """
+    dated = [(month, row) for row in monthly if (month := _month_date(row))]
+    if not dated:
+        return []
+    latest = max(month for month, _ in dated)
+    shifted = []
+    for month, row in sorted(dated, key=lambda item: item[0]):
+        moved = month.replace(year=month.year + 1)
+        if moved > latest:
+            continue
+        shifted.append({**row, "month": moved.isoformat()})
+    return shifted

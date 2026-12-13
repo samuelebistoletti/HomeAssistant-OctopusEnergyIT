@@ -12,12 +12,13 @@ personal data, credentials, account numbers or machine paths. "Now" is rewritten
   - **bills**, inspired by `ha-octopus-bollette` but built on the shared coordinator: last-bill and amount-to-pay
     sensors per supply, a `new_bill` event, monthly billed consumption and cost statistics, a signed `pdf_url` per
     bill and the `get_bill_pdf` action;
-  - the example dashboard `docs/dashboard-bollette.yaml`, tested live on the owner's account.
+  - the example dashboard `docs/dashboard-bollette.yaml`, tested live on the owner's account;
+  - year-over-year comparison (#44, PR from the Claude GitHub agent): a *billed this year* sensor per supply and
+    `_previous_year` billed statistics; the dashboard comparison card is not yet checked live.
   At release, merge `[Unreleased]` into the 1.4.0 section.
 - PDF links in Markdown cards must be HTML `<a ... target="_blank">`: the frontend routes plain same-origin links
   inside the dashboard.
 - Possible follow-ups, not started:
-  - year-over-year comparison (year-to-date, last 12 months, a previous-year shifted series);
   - daily F1/F2/F3 consumption from `DAY_INTERVAL`;
   - spreading monthly gas readings over their days (`period_rows` books the whole period at the earlier reading's
     day). The billed statistics already give the right month.

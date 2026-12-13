@@ -493,6 +493,35 @@ class TestBilledStatistics:
         _meta, rows = recorder.added[-1]
         assert [row["sum"] for row in rows] == [13.32, 29.32, 48.33]
 
+    async def test_previous_year_series(self, recorder):
+        months = [
+            {"month": "2025-10-01", "consumption": 3.0, "cost": 16.0},
+            {"month": "2025-11-01", "consumption": 8.0, "cost": 18.0},
+            *self.MONTHS,
+        ]
+        importer = StatisticsImporter(_hass())
+        account = {"bills": {"gas": {"monthly": months}}}
+        await importer.async_import_account("A-1", account)
+        series = {meta["statistic_id"]: (meta, rows) for meta, rows in recorder.added}
+        meta, rows = series["octopus_energy_it:a_1_gas_billed_cost_previous_year"]
+        assert meta["name"] == "Octopus A-1 billed gas cost, previous year"
+        assert meta["unit_of_measurement"] == "EUR"
+        assert [row["start"] for row in rows] == [
+            _local_midnight(2026, 10, 1),
+            _local_midnight(2026, 11, 1),
+        ]
+        assert [row["state"] for row in rows] == [16.0, 18.0]
+        meta, rows = series[
+            "octopus_energy_it:a_1_gas_billed_consumption_previous_year"
+        ]
+        assert meta["unit_of_measurement"] == "m³"
+        assert [row["sum"] for row in rows] == [3.0, 11.0]
+        assert len(recorder.added) == 4
+
+        # Unchanged: nothing is written again.
+        await importer.async_import_account("A-1", account)
+        assert len(recorder.added) == 4
+
     async def test_electricity_billed_series_in_kwh(self, recorder):
         months = [{"month": "2026-10-01", "consumption": 499.0, "cost": 119.63}]
         await StatisticsImporter(_hass()).async_import_account(

@@ -281,6 +281,12 @@
       "gas_last_bill": {
         "name": "Ultima bolletta gas"
       },
+      "electricity_billed_this_year": {
+        "name": "Luce fatturata nell'anno"
+      },
+      "gas_billed_this_year": {
+        "name": "Gas fatturato nell'anno"
+      },
       "electricity_amount_to_pay": {
         "name": "Luce da pagare"
       },

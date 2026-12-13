@@ -307,6 +307,9 @@ def _build_sensors_for_account(  # noqa: C901 - flat list of optional sensors
 
     for commodity, supply in (account_data.get("bills") or {}).items():
         sensors.append(OctopusLastBillSensor(account_number, coordinator, commodity))
+        sensors.append(
+            OctopusBilledThisYearSensor(account_number, coordinator, commodity)
+        )
         if supply.get("amount_to_pay") is not None:
             sensors.append(
                 OctopusAmountToPaySensor(account_number, coordinator, commodity)
@@ -2153,6 +2156,51 @@ class OctopusLastBillSensor(OctopusCoordinatorEntity, SensorEntity):
         for bill_id in set(self._pdf_links) - listed:
             del self._pdf_links[bill_id]
         return attributes
+
+
+_COMPARISON_ATTRIBUTES = (
+    "year",
+    "months",
+    "consumption",
+    "unit",
+    "previous_year_cost",
+    "previous_year_consumption",
+    "compared_months",
+    "cost_change_pct",
+    "consumption_change_pct",
+    "variable_unit_price",
+    "previous_year_variable_unit_price",
+    "last_12_months_cost",
+    "last_12_months_consumption",
+    "last_12_months_count",
+)
+
+
+class OctopusBilledThisYearSensor(OctopusCoordinatorEntity, SensorEntity):
+    """Billed cost of the year so far, compared with the same months a year before."""
+
+    _attr_device_class = SensorDeviceClass.MONETARY
+    _attr_native_unit_of_measurement = "€"
+    _attr_icon = "mdi:calendar-compare"
+
+    def __init__(self, account_number, coordinator, commodity: str) -> None:
+        super().__init__(account_number, coordinator)
+        self._commodity = commodity
+        self._attr_translation_key = f"{commodity}_billed_this_year"
+        self._attr_unique_id = f"octopus_{account_number}_{commodity}_billed_this_year"
+
+    def _comparison(self) -> dict[str, Any]:
+        supply = _bill_supply(self.coordinator, self._account_number, self._commodity)
+        return (supply or {}).get("comparison") or {}
+
+    @property
+    def native_value(self) -> float | None:
+        return self._comparison().get("cost")
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        comparison = self._comparison()
+        return {key: comparison.get(key) for key in _COMPARISON_ATTRIBUTES}
 
 
 class OctopusAmountToPaySensor(OctopusCoordinatorEntity, SensorEntity):

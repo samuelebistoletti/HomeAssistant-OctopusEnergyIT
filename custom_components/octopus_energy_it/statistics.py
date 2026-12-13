@@ -38,6 +38,7 @@ from homeassistant.components.recorder.statistics import (
 from homeassistant.core import HomeAssistant
 from homeassistant.util import dt as dt_util
 
+from .bills import previous_year_monthly
 from .const import DOMAIN
 
 _LOGGER = logging.getLogger(__name__)
@@ -52,6 +53,8 @@ BILLED = {
     "electricity": ("electricity_billed_consumption", "electricity_billed_cost"),
     "gas": ("gas_billed_consumption", "gas_billed_cost"),
 }
+# Suffix of the billed series moved forward 12 months (year-over-year graphs).
+PREVIOUS_YEAR = "_previous_year"
 # Units of the billed consumption: Octopus bills gas in standard cubic metres
 # (Smc), which Home Assistant has no unit for; they are stored as m³.
 _BILLED_UNITS = {"electricity": ("kWh", "energy"), "gas": ("m³", "volume")}
@@ -422,32 +425,54 @@ class StatisticsImporter:
     def async_import_bills(self, account_number: str, supplies: dict[str, Any]) -> None:
         """Import the billed consumption and cost of each month, per supply.
 
-        A series is rewritten whole, and only when its rows changed (bills
+        Each series also has a ``_previous_year`` twin, the same months moved
+        forward one year, to show every month next to the year before. A
+        series is rewritten whole, and only when its rows changed (bills
         are read again every few hours and rarely change).
         """
         for commodity, supply in supplies.items():
             if commodity not in BILLED:
                 continue
             months = supply.get("monthly") or []
+            shifted = previous_year_monthly(months)
             consumption_kind, cost_kind = BILLED[commodity]
             unit, unit_class = _BILLED_UNITS[commodity]
             for kind, key, kind_unit, kind_class in (
                 (consumption_kind, "consumption", unit, unit_class),
                 (cost_kind, "cost", self._hass.config.currency, None),
             ):
-                stat_id = statistic_id(account_number, kind)
-                rows = monthly_rows(months, key)
-                if not rows or self._billed.get(stat_id) == rows:
-                    continue
-                self._write(
-                    stat_id,
-                    _NAMES[kind].format(account=account_number),
-                    rows,
-                    Cursor(rows[-1]["start"], rows[-1]["sum"]),
-                    unit=kind_unit,
-                    unit_class=kind_class,
-                )
-                self._billed[stat_id] = rows
+                for suffix, series, name_suffix in (
+                    ("", months, ""),
+                    (PREVIOUS_YEAR, shifted, ", previous year"),
+                ):
+                    self._import_billed(
+                        statistic_id(account_number, kind + suffix),
+                        _NAMES[kind].format(account=account_number) + name_suffix,
+                        monthly_rows(series, key),
+                        kind_unit,
+                        kind_class,
+                    )
+
+    def _import_billed(
+        self,
+        stat_id: str,
+        name: str,
+        rows: list[dict[str, Any]],
+        unit: str,
+        unit_class: str | None,
+    ) -> None:
+        """Write a billed series whole, unless it is empty or unchanged."""
+        if not rows or self._billed.get(stat_id) == rows:
+            return
+        self._write(
+            stat_id,
+            name,
+            rows,
+            Cursor(rows[-1]["start"], rows[-1]["sum"]),
+            unit=unit,
+            unit_class=unit_class,
+        )
+        self._billed[stat_id] = rows
 
 
 def _flat_electricity_price(account: dict[str, Any]) -> float | None:

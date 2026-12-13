@@ -281,6 +281,12 @@
       "gas_last_bill": {
         "name": "Last gas bill"
       },
+      "electricity_billed_this_year": {
+        "name": "Electricity billed this year"
+      },
+      "gas_billed_this_year": {
+        "name": "Gas billed this year"
+      },
       "electricity_amount_to_pay": {
         "name": "Electricity amount to pay"
       },
