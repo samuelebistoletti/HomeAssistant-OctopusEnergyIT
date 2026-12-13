@@ -7,6 +7,9 @@ This file is shared with every contributor and with any automated agent working 
 ## Sessions
 
 - **Start**: read `docs/dev/MEMORY.md` (where the work stands, the next step, operating facts). Open work lives in GitHub issues.
+- **Audit**: when a piece of work is done and the tests are green, audit its changes before the commit with two reviews run in parallel, then fix what they confirm:
+  - quality: the `code-review` skill on the changes since the work's starting commit (with `codebase-design` vocabulary; `improve-codebase-architecture` when the work was structural, `diagnosing-bugs` for anything found broken);
+  - security: the `security-audit` skill in diff review mode on the same changes.
 - **Checkpoint**: when a piece of work closes or the owner says they are stopping, rewrite "Now" in `docs/dev/MEMORY.md` and commit it with the work. The repo is public: project facts only, nothing personal or secret.
 - Claude Code's own configuration stays on each machine and out of git: `.claude/`, `CLAUDE.local.md`, `.mcp.json`.
 

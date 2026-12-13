@@ -8,9 +8,7 @@ checkpoint. Delete this file when the last session is done.
 
 - Start: read `docs/dev/MEMORY.md`, this file and the issue of the step. Read `TECHNICAL_NOTES.md` before touching
   the coordinator, the token handling, the entities or the tests.
-- Before the commit of a step, once the tests are green, audit the step's changes with two reviews run in
-  parallel: the `code-review` skill (standards and spec, since the step's starting commit) and the `security-audit`
-  skill in diff review mode. Fix what they confirm, then commit.
+- Audit each step before its commit, as `CLAUDE.md` "Sessions" says.
 - One step is one commit on `main` with `Fixes #N`, then push and wait for green CI.
 - After each step: update "Progress" below and "Now" in `docs/dev/MEMORY.md`, in the same commit or the next one.
 - If the context is getting full, stop at the end of a step, not in the middle of one.
