@@ -334,6 +334,7 @@ Tests explicitly cover:
 - Tokens are stored **in memory only**, never persisted
 - Email and password are read from the config entry and never logged; a failed login is logged by its Kraken code, not by its message
 - Account numbers, PODs, PDRs and bill numbers reach the log only through `util.mask` (last 4 characters), and the coordinator name holds the masked account number; whole API objects are logged by type or field names
+- `submit_gas_reading` and `get_bill_pdf` act on the contract and are registered with `async_register_admin_service`: a user calls them only as an administrator, an automation always can. The charger actions stay open to every user, who can already change the charger through its entities. The signed `pdf_url` attribute of the bill sensors is still readable by every user who can see the entity: restricting it is the owner's decision
 - A text of an API answer shown by the frontend is not trusted: a repair placeholder (device name, account number) goes through `util.plain_text` (one line, 40 characters, Markdown punctuation escaped), and a link (`terms_url`, the bill PDF redirect) through `util.web_url`
 - All API communication uses HTTPS (official Kraken endpoint)
 

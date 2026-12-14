@@ -17,10 +17,12 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 import aiohttp
 from homeassistant.helpers import issue_registry as ir
+from homeassistant.helpers.service import async_register_admin_service
 from homeassistant.helpers.update_coordinator import UpdateFailed
 import pytest
+import voluptuous as vol
 
-from custom_components.octopus_energy_it import tariff_scraper
+from custom_components.octopus_energy_it import services as services_mod, tariff_scraper
 from custom_components.octopus_energy_it.coordinator import (
     MAX_LOST_DEVICES,
     OctopusEnergyITDataUpdateCoordinator,
@@ -783,3 +785,33 @@ def test_a_terms_link_is_published_only_when_it_is_a_web_address(link, published
         _product_entry({}, agreement, "electricity")["termsAndConditionsUrl"]
         == published
     )
+
+
+# ---------------------------------------------------------------------------
+# #72: the actions on the contract are for administrators
+# ---------------------------------------------------------------------------
+
+
+def test_the_actions_on_the_contract_are_registered_for_administrators():
+    """Any user of Home Assistant could send a gas reading and get a bill link."""
+    async_register_admin_service.reset_mock()
+    hass = MagicMock()
+
+    services_mod.async_setup_services(hass)
+
+    admin = {call.args[2] for call in async_register_admin_service.call_args_list}
+    assert admin == {"submit_gas_reading", "get_bill_pdf"}
+    every = {call.args[1] for call in hass.services.async_register.call_args_list}
+    assert every == admin | {
+        "set_device_preferences",
+        "boost_charge",
+        "get_dispatch_history",
+    }
+
+
+def test_a_gas_reading_has_an_upper_limit():
+    """The reading sent to Octopus had no upper bound."""
+    schema = services_mod.SUBMIT_GAS_READING_SCHEMA
+    assert schema({"reading": services_mod.MAX_GAS_READING})["reading"] == 99_999_999
+    with pytest.raises(vol.Invalid):
+        schema({"reading": services_mod.MAX_GAS_READING + 1})

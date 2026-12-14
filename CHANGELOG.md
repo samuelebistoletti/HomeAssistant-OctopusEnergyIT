@@ -48,6 +48,7 @@
 - A timestamp Octopus sends in a form Home Assistant cannot read no longer breaks the update: an unreadable contract end left the whole account without data, an unreadable day lost the daily consumption history, and an unreadable dispatch time made the intelligent dispatching sensor fail.
 
 ### Changed
+- The actions `octopus_energy_it.submit_gas_reading` and `octopus_energy_it.get_bill_pdf` are for administrators: a Home Assistant user who is not an administrator can no longer send a gas reading on the contract or get a bill link by calling them. Automations work as before, and so do scripts started by an automation or by an administrator; a script started by another user is refused. A gas reading above 99,999,999 m³ is refused (#72).
 - The EV charging status sensor no longer has the `last_synced_at` attribute. It changed at every update (every 30 seconds) and made the recorder store a new attribute set each time, about 3 MB a day; the **Account data updated** diagnostic sensor gives the same information. Update any template that read it.
 - The `terms_url` attribute of the product and public tariff sensors is no longer recorded in the history: the link is signed anew at every read and expires, so each update stored a new, useless copy. The attribute itself is unchanged.
 

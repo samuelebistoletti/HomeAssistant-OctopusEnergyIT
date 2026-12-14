@@ -194,7 +194,7 @@ I prezzi vengono aggiornati ogni ora. Se il sito delle tariffe non risponde, il 
   - `target_percentage`: ferma il boost a questo livello di carica, 10–100 (facoltativo)
   - `end_time`: ferma il boost a questo orario, arrotondato per eccesso alla mezz'ora (Octopus accetta solo :00 e :30) (facoltativo)
 
-- `octopus_energy_it.submit_gas_reading` – invia l'autolettura del contatore gas
+- `octopus_energy_it.submit_gas_reading` – invia l'autolettura del contatore gas (riservata agli amministratori di Home Assistant: funziona dalle automazioni e dagli script avviati da un'automazione o da un amministratore)
   - `reading`: valore del contatore in m³ interi, solo le cifre nere (obbligatorio)
   - `reading_date`: data della lettura, oggi se omessa (facoltativo)
   - `account_number`: serve solo con più account Octopus con fornitura gas (facoltativo)
@@ -204,7 +204,7 @@ I prezzi vengono aggiornati ogni ora. Se il sito delle tariffe non risponde, il 
   - `start`: inizio dell'intervallo; da solo, il momento da verificare (facoltativo)
   - `end`: fine dell'intervallo; senza `start` e `end`, le ultime 24 ore (facoltativo)
 
-- `octopus_energy_it.get_bill_pdf` – restituisce un link temporaneo (circa un'ora) al PDF di una bolletta, da usare con `response_variable` in uno script o un'automazione
+- `octopus_energy_it.get_bill_pdf` – restituisce un link temporaneo (circa un'ora) al PDF di una bolletta, da usare con `response_variable` in uno script o un'automazione (riservata agli amministratori di Home Assistant)
   - `bill_number`: numero della bolletta, per esempio `KE-26-1B2C3D4E-011`; l'ultima se omesso (facoltativo)
   - `commodity`: `electricity` o `gas`, per l'ultima bolletta di una sola fornitura (facoltativo)
   - `account_number`: serve solo con più account Octopus (facoltativo)

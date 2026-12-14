@@ -17,6 +17,7 @@ from homeassistant.core import (
 )
 from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
 import homeassistant.helpers.config_validation as cv
+from homeassistant.helpers.service import async_register_admin_service
 from homeassistant.util import dt as dt_util
 import voluptuous as vol
 
@@ -57,9 +58,14 @@ ATTR_ACCOUNT_NUMBER = "account_number"
 ATTR_READING = "reading"
 ATTR_READING_DATE = "reading_date"
 
+# A gas meter shows at most 8 digits of cubic metres (as the action's form).
+MAX_GAS_READING = 99_999_999
+
 SUBMIT_GAS_READING_SCHEMA = vol.Schema(
     {
-        vol.Required(ATTR_READING): vol.All(vol.Coerce(int), vol.Range(min=0)),
+        vol.Required(ATTR_READING): vol.All(
+            vol.Coerce(int), vol.Range(min=0, max=MAX_GAS_READING)
+        ),
         vol.Optional(ATTR_READING_DATE): cv.date,
         vol.Optional(ATTR_ACCOUNT_NUMBER): cv.string,
     }
@@ -387,7 +393,10 @@ def async_setup_services(hass: HomeAssistant) -> None:
         _async_boost_charge,
         schema=BOOST_CHARGE_SCHEMA,
     )
-    hass.services.async_register(
+    # These two act on the contract, not on a device the house shares: an
+    # automation can call them, a user only as an administrator.
+    async_register_admin_service(
+        hass,
         DOMAIN,
         SERVICE_SUBMIT_GAS_READING,
         _async_submit_gas_reading,
@@ -400,7 +409,8 @@ def async_setup_services(hass: HomeAssistant) -> None:
         schema=GET_DISPATCH_HISTORY_SCHEMA,
         supports_response=SupportsResponse.ONLY,
     )
-    hass.services.async_register(
+    async_register_admin_service(
+        hass,
         DOMAIN,
         SERVICE_GET_BILL_PDF,
         _async_get_bill_pdf,

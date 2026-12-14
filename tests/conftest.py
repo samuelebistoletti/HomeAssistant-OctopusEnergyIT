@@ -403,6 +403,21 @@ def _install_stubs() -> None:
             CRITICAL="critical", ERROR="error", WARNING="warning"
         )
 
+    _service = _stub("homeassistant.helpers.service")
+
+    def _register_admin_service(
+        hass, domain, service, service_func, schema=None, supports_response=None
+    ):
+        # Home Assistant wraps the handler to refuse a user who is not an
+        # administrator; here the registration is enough.
+        hass.services.async_register(
+            domain, service, service_func, schema, supports_response
+        )
+
+    _service.async_register_admin_service = MagicMock(
+        side_effect=_register_admin_service
+    )
+
     _ep = _stub("homeassistant.helpers.entity_platform")
     if not hasattr(_ep, "AddEntitiesCallback"):
         _ep.AddEntitiesCallback = type("AddEntitiesCallback", (), {})

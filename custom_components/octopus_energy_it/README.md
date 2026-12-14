@@ -168,7 +168,7 @@ I prezzi vengono aggiornati ogni ora. Se il sito delle tariffe non risponde, il 
   - `target_percentage`: ferma il boost a questo livello di carica, 10–100 (facoltativo)
   - `end_time`: ferma il boost a questo orario, arrotondato per eccesso alla mezz'ora (Octopus accetta solo :00 e :30) (facoltativo)
 
-- `octopus_energy_it.submit_gas_reading` – invia l'autolettura del contatore gas
+- `octopus_energy_it.submit_gas_reading` – invia l'autolettura del contatore gas (riservata agli amministratori di Home Assistant: funziona dalle automazioni e dagli script avviati da un'automazione o da un amministratore)
   - `reading`: valore del contatore in m³ interi, solo le cifre nere (obbligatorio)
   - `reading_date`: data della lettura, oggi se omessa (facoltativo)
   - `account_number`: serve solo con più account Octopus con fornitura gas (facoltativo)
