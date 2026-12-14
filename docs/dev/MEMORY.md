@@ -4,17 +4,25 @@ Where the work stands, the next step and the operating facts no other file state
 personal data, credentials, account numbers or machine paths. "Now" is rewritten at every checkpoint (`CLAUDE.md`
 "Sessions").
 
-## Now (2026-12-14)
+## Now (2026-12-15)
 
-- **1.4.0b2** (beta, 2026-12-14) is a GitHub pre-release with everything done since 1.4.0b1, and
-  `[Unreleased]` in the CHANGELOG is empty again. The final 1.4.0 merges the two beta sections. Since
+- **1.4.0b3** (beta, 2026-12-15) is a GitHub pre-release: 1.4.0b2 plus the bills dashboard shipped as a
+  dashboard strategy (#84, `custom:octopus-energy-it-bills`; `dashboard.py` and
+  `frontend/octopus-energy-it-bills.js`), which replaced the example file `docs/dashboard-bollette.yaml`.
+  `[Unreleased]` in the CHANGELOG is empty. The final 1.4.0 merges the three beta sections.
+- Dashboard strategy, operating facts:
+  - the Markdown card renders templates in strict mode: check a template change over the websocket with
+    `render_template` and `strict: true` (`/api/template` is not strict and hides missing-attribute errors),
+    with real data and with an entity that has none of the attributes;
+  - the JavaScript tests run from pytest and need `node`; in CI a missing `node` fails the test;
+  - the Italian frontend calls dashboards "plance" (Impostazioni → Plance).
+- **1.4.0b2** (beta, 2026-12-14) has everything done since 1.4.0b1. Since
   1.4.0b1 (which ran in the owner's production HA), in 1.4.0b2:
   - the #37 fix;
   - **bills**, inspired by `ha-octopus-bollette` but built on the shared coordinator: last-bill and amount-to-pay
     sensors per supply, a `new_bill` event, monthly billed consumption and cost statistics, a signed `pdf_url` per
     bill and the `get_bill_pdf` action;
-  - the example dashboard `docs/dashboard-bollette.yaml`, tested live on the owner's account.
-  At release, merge `[Unreleased]` into the 1.4.0 section.
+  - the example dashboard `docs/dashboard-bollette.yaml` (replaced by the strategy in 1.4.0b3).
 - PDF links in Markdown cards must be HTML `<a ... target="_blank">`: the frontend routes plain same-origin links
   inside the dashboard.
 - Also on `main` since then, all closed:

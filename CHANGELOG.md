@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+## [1.4.0b3] - 2026-12-15
+
+> Beta: install it from HACS with "Show beta versions" enabled. Feedback welcome in the issues before the final 1.4.0.
+
+> Upgrading from 1.4.0b2: no entity ID changes and no statistics repairs. After the restart, reload the browser page (or restart the companion app) so that the new dashboard is loaded.
+
 ### Added
 - The **bills dashboard** now comes with the integration, as a dashboard strategy (#84). On Home Assistant 2026.5 or later, add it from **Settings → Dashboards → Add dashboard**, under the community dashboards (*Octopus Energy Italy: bollette*); on older versions, create an empty dashboard and set its configuration to `strategy: {type: custom:octopus-energy-it-bills}`. It finds accounts and supplies by itself, so there is no entity ID to edit, and it follows the updates of the integration. With several accounts each one gets its own view (`account: A-1234ABCD` keeps one). Texts are in Italian, in English with any other Home Assistant language. If the dashboard is not listed right after the update, reload the browser page. While a bill sensor has no data yet (just after a restart, or a supply without bills) its cards say so, where the example file showed a template error, and "paid" is shown only when the amount to pay is known.
 
