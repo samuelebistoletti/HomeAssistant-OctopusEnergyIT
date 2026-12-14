@@ -363,3 +363,22 @@ def test_the_entities_of_a_smart_device_are_named_after_it(path):
         assert name.format(**entity.translation_placeholders).endswith(
             "(Tesla Model 3)"
         ), (platform, key)
+
+
+def test_the_last_electricity_reading_date_is_the_day_of_the_last_reading():
+    """#79: it was the day of the reading before, and nothing with one reading."""
+    from custom_components.octopus_energy_it.sensor import (
+        OctopusElectricityLastReadingDateSensor,
+    )
+
+    reading = {"start": "2026-11-01T00:00:00+01:00", "end": "2026-12-01T00:00:00+01:00"}
+    sensor = OctopusElectricityLastReadingDateSensor(
+        ACCOUNT, _coordinator({"electricity_last_reading": reading})
+    )
+    assert sensor.native_value == "01/12/2026"
+
+    first = OctopusElectricityLastReadingDateSensor(
+        ACCOUNT,
+        _coordinator({"electricity_last_reading": {**reading, "start": None}}),
+    )
+    assert first.native_value == "01/12/2026"

@@ -56,6 +56,7 @@
 - While the Octopus website is down at start, the public tariffs are asked again every 5 minutes, not every 30 seconds (#55).
 - The setup, reauthentication and reconfiguration forms use a connection without cookies, like the integration itself (see 1.3.x, #22) (#55).
 - The **gas price** sensor is unknown when Octopus gives no price for your gas product; it showed 0 €/m³ (#78).
+- The **last electricity reading date** sensor shows the day of the last reading. It showed the day of the reading before it, and nothing with a single reading; its state changes by one reading at the update (#79).
 - A gas bill whose consumption is in `cubicMetres` is recognised as gas whatever its number (#55).
 
 ### Changed

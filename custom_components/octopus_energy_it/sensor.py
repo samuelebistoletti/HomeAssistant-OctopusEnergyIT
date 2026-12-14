@@ -738,7 +738,7 @@ class OctopusElectricityLastReadingDateSensor(_LastReadingDateSensor):
     _attr_translation_key = "electricity_last_reading_date"
     _suffix = "electricity_last_reading_date"
     _reading = "electricity_last_reading"
-    _field = "start"
+    _field = "end"
 
 
 class _MeterStatusSensor(_AccountSensor):
