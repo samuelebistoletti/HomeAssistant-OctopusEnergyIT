@@ -815,3 +815,19 @@ def test_a_gas_reading_has_an_upper_limit():
     assert schema({"reading": services_mod.MAX_GAS_READING})["reading"] == 99_999_999
     with pytest.raises(vol.Invalid):
         schema({"reading": services_mod.MAX_GAS_READING + 1})
+
+
+# ---------------------------------------------------------------------------
+# #73: the agent workflow does not work on a pull request from a fork
+# ---------------------------------------------------------------------------
+
+
+def test_the_mention_job_refuses_a_fork_before_it_checks_code_out():
+    """The job ran the agent, with a write token, on a pull request from any fork."""
+    workflow = Path(__file__).parent.parent / ".github" / "workflows" / "claude.yaml"
+    mention = workflow.read_text().split("\n  mention:\n")[1]
+
+    gate = mention.index("isCrossRepository")
+    assert 'if [ "$from_fork" != "false" ]' in mention  # closed when unreadable
+    assert gate < mention.index("actions/checkout")
+    assert gate < mention.index("claude-code-action")

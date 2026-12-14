@@ -72,6 +72,21 @@ jobs:
       issues: write
       id-token: write
     steps:
+      # The job has a write token and the agent runs the code it checks out:
+      # it works only on a pull request whose branch is in this repository.
+      # A comment on an issue has no pull request and passes.
+      - name: Refuse a pull request from a fork
+        if: github.event.issue.pull_request || github.event.pull_request
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.issue.number || github.event.pull_request.number }}
+        run: |
+          from_fork="$(gh pr view "$PR" --repo "$GITHUB_REPOSITORY" --json isCrossRepository --jq .isCrossRepository)"
+          if [ "$from_fork" != "false" ]; then
+            echo "::error::Pull request #$PR comes from a fork (or could not be read): the agent does not work on it."
+            exit 1
+          fi
+
       - uses: actions/checkout@v7
         with:
           fetch-depth: 0
