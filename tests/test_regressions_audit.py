@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import json
 import logging
+from pathlib import Path
 import time
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock, patch
@@ -23,6 +24,9 @@ from custom_components.octopus_energy_it.coordinator import (
 from custom_components.octopus_energy_it.data_processor import (
     _balances,
     process_api_data,
+)
+from custom_components.octopus_energy_it.diagnostics import (
+    async_get_config_entry_diagnostics,
 )
 from custom_components.octopus_energy_it.octopus_energy_it import OctopusEnergyIT
 from custom_components.octopus_energy_it.sensor import (
@@ -268,3 +272,54 @@ async def test_a_login_error_that_quotes_the_credentials_is_scrubbed(caplog):
     assert "Login failed with code KT-CT-1138" in caplog.text
     assert "s3cret-pw" not in caplog.text
     assert "user@example.com" not in caplog.text
+
+
+# ---------------------------------------------------------------------------
+# #67: the diagnostics download holds no identifier of the customer
+# ---------------------------------------------------------------------------
+
+_ACCOUNT_SNAPSHOT = Path(__file__).parent / "fixtures" / "account_data_snapshot.json"
+# Values of the snapshot that identify the customer, by what they are.
+_IDENTIFIERS = {
+    "account number": "1B2C3D4E",
+    "POD": "IT001E00000000",
+    "PDR": "00000000000000",
+    "account id": '"1000"',
+    "property id": "prop-1",
+    "supply point id": "esp-1",
+    "device id": "00000000-0000-0000-0000-000000000001",
+    "integration device id": "ext-1",
+    "device name": "My Car",
+    "agreement id": "agr-2",
+    "terms link": "https://example.com/",
+}
+
+
+async def test_diagnostics_of_a_whole_account_hold_no_identifier():
+    """Redaction by key missed ``id``, device names and the copies of the terms link."""
+    account = json.loads(_ACCOUNT_SNAPSHOT.read_text())
+    account_number = account["account_number"]
+    runtime = SimpleNamespace(
+        api=SimpleNamespace(
+            fetch_rate_limit_info=AsyncMock(return_value={}),
+            fetch_electricity_measurements=AsyncMock(return_value=[]),
+        ),
+        coordinator=SimpleNamespace(
+            last_update_success=True,
+            update_interval="0:00:30",
+            data={account_number: account},
+        ),
+        account_number=account_number,
+        public_products_coordinator=SimpleNamespace(data={}),
+    )
+    entry = SimpleNamespace(data={"email": "user@example.com"}, runtime_data=runtime)
+
+    result = await async_get_config_entry_diagnostics(None, entry)
+
+    dumped = json.dumps(result)
+    for what, value in _IDENTIFIERS.items():
+        assert value in json.dumps(account), f"the snapshot has no {what}"
+        assert value not in dumped, what
+    data = result["accounts"]["account_1"]["data"]
+    assert data["current_electricity_product"]["name"] == "Octopus Intelligent"
+    assert data["devices"][0]["deviceType"] == "ELECTRIC_VEHICLES"

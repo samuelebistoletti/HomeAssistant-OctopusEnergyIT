@@ -33,9 +33,35 @@ TO_REDACT = {
     "billingName",
     "integrationDeviceId",
     "termsAndConditionsUrl",
+    # The same link, copied by the processor (signed by Octopus).
+    "electricity_terms_url",
+    "gas_terms_url",
+    # Kraken identifiers of the account, its properties, devices and bills.
+    "id",
+    "agreementId",
+    "electricity_property_id",
+    "gas_property_id",
+    "electricity_supply_point_id",
+    "gas_supply_point_id",
 }
 
 RAW_MEASUREMENTS = 10
+
+
+def _without_device_names(devices: Any) -> Any:
+    """Return *devices* without the names their owner gave them.
+
+    ``name`` cannot go in ``TO_REDACT``: it is also the key of product names,
+    which a diagnosis needs.
+    """
+    if not isinstance(devices, list):
+        return devices
+    return [
+        {**device, "name": "**REDACTED**"}
+        if isinstance(device, dict) and device.get("name")
+        else device
+        for device in devices
+    ]
 
 
 async def async_get_config_entry_diagnostics(
@@ -75,6 +101,7 @@ async def async_get_config_entry_diagnostics(
         account = {
             **account,
             "electricity_daily": (account.get("electricity_daily") or [])[-14:],
+            "devices": _without_device_names(account.get("devices")),
         }
         # Key accounts by position so account numbers are not leaked.
         accounts[f"account_{index}"] = {

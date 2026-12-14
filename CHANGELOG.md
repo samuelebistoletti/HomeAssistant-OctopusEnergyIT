@@ -22,6 +22,7 @@
 - The integration now depends on Home Assistant's `http` component (always loaded) to serve the bill PDF link.
 
 ### Fixed
+- The diagnostics download no longer contains the Kraken identifiers of the account, its properties, devices and contracts, the names given to the devices, or the link to the contract terms (#67).
 - Log lines no longer show the account number, the POD or the PDR in full: only their last 4 characters. A failed login no longer logs anything Octopus might quote from the credentials. The bug report form and the README now say what to remove from a log before posting it (#66).
 - The public tariff page is now read and parsed within fixed limits (size, number of offers, parsing time), so that a broken or altered page cannot slow Home Assistant down (#65).
 - A smart device that Octopus returns without a status, or a ledger without a readable type, no longer stops every sensor of the integration from loading (#64).
