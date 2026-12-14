@@ -19,6 +19,7 @@ from custom_components.octopus_energy_it.statistics import (
     hourly_rows,
     period_rows,
     readings_to_points,
+    rewritten_rows,
     session_hours,
     statistic_id,
 )
@@ -482,10 +483,13 @@ def _electricity(*values):
 @pytest.fixture
 def recorder():
     """Patch the recorder API; ``last`` holds what get_last_statistics returns."""
-    state = SimpleNamespace(last={}, added=[])
+    state = SimpleNamespace(last={}, added=[], during=None)
     instance = MagicMock()
 
     async def _executor(func, *args):
+        # ``during`` answers statistics_during_period when a test sets it.
+        if func is stats_mod.statistics_during_period and state.during is not None:
+            return state.during
         return state.last
 
     instance.async_add_executor_job = AsyncMock(side_effect=_executor)
@@ -950,6 +954,220 @@ class TestDailyBands:
         await importer.async_import_daily("A-1", [*DAYS, _day(3, 1.0, 0.0, 0.0)], [])
         rows = next(r for m, r in recorder.added if m["statistic_id"] == stat_id)
         assert [r["sum"] for r in rows] == [50.0, 51.0]
+
+
+def _f1(recorder):
+    stat_id = "octopus_energy_it:a_1_electricity_consumption_f1"
+    return [rows for meta, rows in recorder.added if meta["statistic_id"] == stat_id]
+
+
+def _f1_day(day, f1):
+    return _day(day, f1, 0.0, 0.0)
+
+
+class TestDailyCorrections:
+    """#53: a day Octopus corrected or published late kept its first value."""
+
+    async def test_corrected_day_reaches_the_statistics(self, recorder):
+        importer = StatisticsImporter(_hass())
+        await importer.async_import_daily("A-1", [_f1_day(1, 5.0)], [])
+
+        await importer.async_import_daily("A-1", [_f1_day(1, 8.0), _f1_day(2, 1.0)], [])
+
+        first, second = _f1(recorder)
+        assert [row["sum"] for row in first] == [5.0]
+        assert [(row["start"], row["sum"]) for row in second] == [
+            (_local_midnight(2026, 11, 1), 8.0),
+            (_local_midnight(2026, 11, 2), 9.0),
+        ]
+
+    async def test_corrected_day_changes_every_later_sum(self, recorder):
+        importer = StatisticsImporter(_hass())
+        days = [_f1_day(1, 5.0), _f1_day(2, 2.0), _f1_day(3, 4.0)]
+        await importer.async_import_daily("A-1", days, [])
+
+        days[1] = _f1_day(2, 3.5)
+        await importer.async_import_daily("A-1", [*days, _f1_day(4, 1.0)], [])
+
+        assert [(row["start"], row["sum"]) for row in _f1(recorder)[1]] == [
+            (_local_midnight(2026, 11, 2), 8.5),
+            (_local_midnight(2026, 11, 3), 12.5),
+            (_local_midnight(2026, 11, 4), 13.5),
+        ]
+
+    async def test_unchanged_days_are_not_written_again(self, recorder):
+        importer = StatisticsImporter(_hass())
+        days = [_f1_day(1, 5.0), _f1_day(2, 2.0)]
+        await importer.async_import_daily("A-1", days, [])
+        await importer.async_import_daily("A-1", days, [])
+
+        assert len(_f1(recorder)) == 1
+
+    async def test_day_published_late_is_added_between_the_others(self, recorder):
+        importer = StatisticsImporter(_hass())
+        await importer.async_import_daily("A-1", [_f1_day(1, 5.0), _f1_day(3, 4.0)], [])
+
+        await importer.async_import_daily(
+            "A-1", [_f1_day(1, 5.0), _f1_day(2, 2.0), _f1_day(3, 4.0)], []
+        )
+
+        assert [(row["start"], row["sum"]) for row in _f1(recorder)[1]] == [
+            (_local_midnight(2026, 11, 2), 7.0),
+            (_local_midnight(2026, 11, 3), 11.0),
+        ]
+
+    async def test_after_a_restart_the_stored_rows_are_compared(self, recorder):
+        stat_id = "octopus_energy_it:a_1_electricity_consumption_f1"
+        stored = [
+            {"start": _local_midnight(2026, 11, day).timestamp(), "sum": total}
+            for day, total in ((1, 105.0), (2, 107.0), (3, 111.0))
+        ]
+        recorder.last = {stat_id: [stored[-1]]}
+        recorder.during = {stat_id: stored}
+        importer = StatisticsImporter(_hass())
+
+        await importer.async_import_daily(
+            "A-1", [_f1_day(1, 5.0), _f1_day(2, 2.0), _f1_day(3, 6.0)], []
+        )
+
+        assert [(row["start"], row["sum"]) for row in _f1(recorder)[0]] == [
+            (_local_midnight(2026, 11, 3), 113.0)
+        ]
+
+    async def test_only_the_latest_days_are_read_and_written_again(self, recorder):
+        """The rows are asked from DAILY_REWRITE before the last one."""
+        stat_id = "octopus_energy_it:a_1_electricity_consumption_f1"
+        last = {"start": _local_midnight(2026, 11, 28).timestamp(), "sum": 50.0}
+        recorder.last = {stat_id: [last]}
+        recorder.during = {stat_id: [last]}
+        importer = StatisticsImporter(_hass())
+
+        # 1 Nov is long before the stored tail: its change is ignored.
+        await importer.async_import_daily(
+            "A-1", [_f1_day(1, 99.0), _f1_day(28, 1.0), _f1_day(29, 2.0)], []
+        )
+
+        assert [(row["start"], row["sum"]) for row in _f1(recorder)[0]] == [
+            (_local_midnight(2026, 11, 29), 52.0)
+        ]
+        call = next(
+            call
+            for call in (
+                stats_mod.get_instance.return_value.async_add_executor_job
+            ).await_args_list
+            if call.args[0] is stats_mod.statistics_during_period
+        )
+        assert call.args[2] == _local_midnight(2026, 11, 28) - stats_mod.DAILY_REWRITE
+
+    async def test_a_price_that_changed_rewrites_the_cost_of_the_latest_days(
+        self, recorder
+    ):
+        cost_id = "octopus_energy_it:a_1_electricity_cost"
+        importer = StatisticsImporter(_hass())
+        days = [_f1_day(1, 10.0), _f1_day(2, 10.0)]
+        await importer.async_import_daily(
+            "A-1", days, [_product("2024-12-02T00:00:00+01:00", 0.3)]
+        )
+
+        await importer.async_import_daily(
+            "A-1", days, [_product("2024-12-02T00:00:00+01:00", 0.4)]
+        )
+
+        written = [
+            rows for meta, rows in recorder.added if meta["statistic_id"] == cost_id
+        ]
+        assert [row["sum"] for row in written[1]] == [
+            pytest.approx(4.0),
+            pytest.approx(8.0),
+        ]
+
+    async def test_only_the_last_days_of_a_long_series_are_written_again(
+        self, recorder
+    ):
+        importer = StatisticsImporter(_hass())
+        days = [_day(day, 1.0, 0.0, 0.0, month=10) for day in range(1, 32)]
+        await importer.async_import_daily("A-1", days, [])
+
+        days[2] = _day(3, 9.0, 0.0, 0.0, month=10)  # 28 days before the last
+        days[20] = _day(21, 5.0, 0.0, 0.0, month=10)  # 10 days before
+        await importer.async_import_daily("A-1", days, [])
+
+        rewritten = _f1(recorder)[1]
+        assert rewritten[0]["start"] == _local_midnight(2026, 10, 21)
+        assert [row["sum"] for row in rewritten[:2]] == [25.0, 26.0]
+        tail = importer._tails["octopus_energy_it:a_1_electricity_consumption_f1"]
+        assert tail[0][0] >= tail[-1][0] - stats_mod.DAILY_REWRITE
+        assert len(tail) in (15, 16)  # the clocks change on 25 October
+
+    def test_a_small_difference_is_compared_with_the_stored_sum_each_time(self):
+        """The tail took the computed sums, so small corrections never added up."""
+        tail = [(_local_midnight(2026, 11, day), float(day)) for day in (1, 2, 3)]
+        amounts = {_local_midnight(2026, 11, 2): 1.0009}
+
+        rows, same = rewritten_rows(amounts, tail)
+        assert rows == []
+        assert same == tail
+
+        amounts[_local_midnight(2026, 11, 2)] = 1.0018
+        rows, _tail = rewritten_rows(amounts, same)
+        assert [row["sum"] for row in rows] == [2.0018, 3.0018]
+
+    def test_a_stored_sum_that_is_not_a_number_is_written_again(self):
+        tail = [
+            (_local_midnight(2026, 11, 1), 1.0),
+            (_local_midnight(2026, 11, 2), float("nan")),
+        ]
+
+        rows, _tail = rewritten_rows({_local_midnight(2026, 11, 2): 2.0}, tail)
+
+        assert rows == [{"start": _local_midnight(2026, 11, 2), "sum": 3.0}]
+
+    def test_days_that_cannot_be_stored_are_left_out(self):
+        good = _f1_day(1, 5.0)
+        days = [
+            good,
+            {**_f1_day(2, 1.0), "start": "2026-11-02T00:30:00+01:00"},
+            {**_f1_day(3, 1.0), "start": "0001-01-01T00:00:00+00:00"},
+            {**_f1_day(4, 1.0), "start": "9999-01-01T00:00:00+00:00"},
+            _day(5, float("nan"), float("inf"), 0.0),
+        ]
+        product = [_product("2024-12-02T00:00:00+01:00", 0.5)]
+
+        assert list(daily_band_amounts(days, "F1")) == [_local_midnight(2026, 11, 1)]
+        assert daily_costs(days, product) == {
+            _local_midnight(2026, 11, 1): 2.5,
+            _local_midnight(2026, 11, 5): 0.0,
+        }
+        assert daily_costs([good], [_product("2024-12-02T00:00:00+01:00", "NaN")]) == {}
+
+    async def test_a_write_that_fails_is_not_taken_as_stored(self, recorder):
+        importer = StatisticsImporter(_hass())
+        await importer.async_import_daily("A-1", [_f1_day(1, 5.0)], [])
+        with (
+            patch.object(
+                stats_mod, "async_add_external_statistics", side_effect=ValueError
+            ),
+            pytest.raises(ValueError),
+        ):
+            await importer.async_import_daily(
+                "A-1", [_f1_day(1, 5.0), _f1_day(2, 1.0)], []
+            )
+
+        await importer.async_import_daily("A-1", [_f1_day(1, 5.0), _f1_day(2, 1.0)], [])
+
+        assert [row["sum"] for row in _f1(recorder)[-1]] == [6.0]
+
+    def test_a_stored_day_without_an_amount_keeps_what_it_added(self):
+        tail = [
+            (_local_midnight(2026, 11, 1), 10.0),
+            (_local_midnight(2026, 11, 2), 13.0),
+            (_local_midnight(2026, 11, 3), 14.0),
+        ]
+
+        rows, new_tail = rewritten_rows({_local_midnight(2026, 11, 3): 5.0}, tail)
+
+        assert rows == [{"start": _local_midnight(2026, 11, 3), "sum": 18.0}]
+        assert new_tail[-1] == (_local_midnight(2026, 11, 3), 18.0)
 
 
 def test_flat_price_ignores_indexed_tariffs():
