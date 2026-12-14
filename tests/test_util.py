@@ -4,7 +4,13 @@ from datetime import UTC, datetime
 
 import pytest
 
-from custom_components.octopus_energy_it.util import mask, mask_all, parse_utc, to_float
+from custom_components.octopus_energy_it.util import (
+    mask,
+    mask_all,
+    parse_utc,
+    to_float,
+    web_url,
+)
 
 
 @pytest.mark.parametrize(
@@ -63,3 +69,29 @@ def test_mask_all_masks_every_item():
     assert mask_all(None) == []
     assert mask_all(["A-1B2C3D4E", None]) == ["***3D4E", "***"]
     assert mask_all({"A-1B2C3D4E": {}}) == ["***3D4E"]
+
+
+@pytest.mark.parametrize(
+    ("value", "schemes", "expected"),
+    [
+        ("https://example.com/a?b=1", ("https",), "https://example.com/a?b=1"),
+        (" HTTPS://Example.com/a ", ("https",), "HTTPS://Example.com/a"),
+        ("http://example.com/a", ("https",), None),
+        ("http://example.com/a", ("http", "https"), "http://example.com/a"),
+        ("javascript:alert(1)", ("http", "https"), None),
+        ("data:text/html,x", ("http", "https"), None),
+        ("//example.com/a", ("https",), None),
+        ("/files/a.pdf", ("https",), None),
+        ("https:///a", ("https",), None),
+        ("https://[bad", ("https",), None),
+        ("https://exa\nmple.com/a", ("https",), None),
+        ("https://example.com/a\r\nSet-Cookie: a=b", ("https",), None),
+        ("\x00https://example.com/a", ("https",), None),
+        ("https://example.com/a b", ("https",), None),
+        ("", ("https",), None),
+        (None, ("https",), None),
+        (7, ("https",), None),
+    ],
+)
+def test_web_url_passes_only_a_web_address(value, schemes, expected):
+    assert web_url(value, schemes=schemes) == expected

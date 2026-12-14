@@ -7,6 +7,7 @@ integration must stay up, and keep what it knows to itself.
 
 from __future__ import annotations
 
+from datetime import UTC, datetime, timedelta
 import json
 import logging
 from pathlib import Path
@@ -323,3 +324,88 @@ async def test_diagnostics_of_a_whole_account_hold_no_identifier():
     data = result["accounts"]["account_1"]["data"]
     assert data["current_electricity_product"]["name"] == "Octopus Intelligent"
     assert data["devices"][0]["deviceType"] == "ELECTRIC_VEHICLES"
+
+
+# ---------------------------------------------------------------------------
+# #68: the bill PDF link is checked before the redirect, and reused
+# ---------------------------------------------------------------------------
+
+
+def _attachment_answer(url: str, valid_for: timedelta) -> dict:
+    node = {
+        "filename": "fattura.pdf",
+        "temporaryUrl": url,
+        "temporaryUrlExpiresAt": (datetime.now(UTC) + valid_for).isoformat(),
+    }
+    return {
+        "data": {
+            "account": {
+                "bill": {"id": "103", "attachments": {"edges": [{"node": node}]}}
+            }
+        }
+    }
+
+
+@pytest.mark.parametrize(
+    "url",
+    [
+        "http://example.com/f.pdf",
+        "javascript:alert(1)",
+        "//example.com/f.pdf",
+        "/local/f.pdf",
+        "https:///f.pdf",
+        "https://example.com/f.pdf\r\nSet-Cookie: a=b",
+        12,
+    ],
+)
+async def test_a_bill_pdf_link_that_is_not_https_is_not_passed_on(url, caplog):
+    """The view redirected to whatever ``temporaryUrl`` held."""
+    api = OctopusEnergyIT("user@example.com", "s3cret-pw")
+    answer = _attachment_answer(url, timedelta(hours=1))
+    with (
+        patch.object(api, "_execute_graphql", AsyncMock(return_value=answer)),
+        caplog.at_level(logging.WARNING),
+    ):
+        assert await api.fetch_bill_attachment(ACCOUNT_NUMBER, "103") is None
+    if url:
+        assert "not an https address" in caplog.text
+        assert ACCOUNT_NUMBER not in caplog.text
+
+
+async def test_a_bill_pdf_link_is_reused_while_it_is_valid():
+    """Every GET of the signed PDF link sent a request to Kraken."""
+    api = OctopusEnergyIT("user@example.com", "s3cret-pw")
+    answer = _attachment_answer("https://example.com/f.pdf", timedelta(hours=1))
+    execute = AsyncMock(return_value=answer)
+    with patch.object(api, "_execute_graphql", execute):
+        first = await api.fetch_bill_attachment(ACCOUNT_NUMBER, "103")
+        again = await api.fetch_bill_attachment(ACCOUNT_NUMBER, "103")
+        await api.fetch_bill_attachment(ACCOUNT_NUMBER, "104")
+
+    assert first == again
+    assert first["url"] == "https://example.com/f.pdf"
+    assert execute.await_count == 2  # bill 103 once, bill 104 once
+
+
+async def test_a_bill_pdf_link_about_to_expire_is_not_reused():
+    """Every GET sent a request; reusing a link without this check would outlive it."""
+    api = OctopusEnergyIT("user@example.com", "s3cret-pw")
+    answer = _attachment_answer("https://example.com/f.pdf", timedelta(minutes=5))
+    execute = AsyncMock(return_value=answer)
+    with patch.object(api, "_execute_graphql", execute):
+        await api.fetch_bill_attachment(ACCOUNT_NUMBER, "103")
+        await api.fetch_bill_attachment(ACCOUNT_NUMBER, "103")
+
+    assert execute.await_count == 2
+
+
+async def test_a_bill_without_pdf_is_not_asked_again_at_once():
+    """Every GET of the signed link of a bill without PDF sent a request to Kraken."""
+    api = OctopusEnergyIT("user@example.com", "s3cret-pw")
+    answer = {"data": {"account": {"bill": {"id": "103", "attachments": None}}}}
+    execute = AsyncMock(return_value=answer)
+    with patch.object(api, "_execute_graphql", execute):
+        assert await api.fetch_bill_attachment(ACCOUNT_NUMBER, "103") is None
+        assert await api.fetch_bill_attachment(ACCOUNT_NUMBER, "103") is None
+
+    assert execute.await_count == 1

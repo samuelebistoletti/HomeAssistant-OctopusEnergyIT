@@ -19,7 +19,7 @@
 | `coordinator.py` | `OctopusEnergyITDataUpdateCoordinator`, shared public-tariffs coordinator, `OctopusEnergyITRuntimeData` |
 | `services.py` | Service actions (device preferences, boost, gas reading, bill PDF) |
 | `bills.py` | Pure processing of the raw bills into per-supply data (latest bill, amount to pay, monthly billed usage) |
-| `bill_pdf.py` | HTTP view behind the signed `pdf_url` link: redirects to a fresh Octopus PDF URL |
+| `bill_pdf.py` | HTTP view behind the signed `pdf_url` link: redirects to a valid Octopus PDF URL |
 | `event.py` | `new_bill` event entity |
 | `entity.py` | Base entity classes (`OctopusCoordinatorEntity`, `OctopusPublicProductsEntity`), mixins (`OctopusDeviceScheduleMixin`, `OctopusPendingStateMixin`) and the device helpers (`find_device`, …) |
 | `config_flow.py` | User credential validation and config flow |
@@ -64,7 +64,7 @@ Requests go through three layers in `octopus_energy_it.py`:
 | mutations (`set_device_preferences`, `change_device_suspension`, `update_boost_charge`) | log the Kraken message (and code, or the boost refusal reasons) and return False/None; the entity or service raises the translated error |
 | `submit_gas_self_reading`, `fetch_bill_attachment` | the typed error reaches the service, which maps the code to a translated message |
 
-The account, readings, daily consumption, charging sessions and bills are kept in a `TimedCache` each (`cache.py`): `fresh(key)` while the value is younger than the cache's time, `last(key)` whatever its age, `keep_for(key, seconds)` to set when a failed refresh is tried again. The planned dispatches are throttled instead (`_dispatches_requested_at`, by the per-minute budget, also after a failure) and the devices have no time limit (`_last_devices`).
+The account, readings, daily consumption, charging sessions, bills and bill PDF links are kept in a `TimedCache` each (`cache.py`): `fresh(key)` while the value is younger than the cache's time, `last(key)` whatever its age, `keep_for(key, seconds)` to set when a failed refresh is tried again. The planned dispatches are throttled instead (`_dispatches_requested_at`, by the per-minute budget, also after a failure) and the devices have no time limit (`_last_devices`).
 
 ### Coordinator Data Structure
 
@@ -183,7 +183,7 @@ The `TokenManager` class in `octopus_energy_it.py` handles the full token lifecy
 
 `fetch_bills` reads `account.bills` (newest first); `bills.process_bills` groups them by supply (from the consumption unit, else the `KE-`/`KG-` number prefix). Italian bills are `PeriodBasedDocumentType`, one per supply and month. A bill's `amount` is charges minus credits; `amount_remaining`/`due_date` come from `documentDebtPosition`. A re-billed month appears as a `BillCredit` (`REVERSED_ACCOUNT_CHARGE`) plus a new `BillCharge` for the old period on a later bill: the bill's own consumption only counts charges inside its period, and the monthly series keeps the most recently posted charge per month. `TELEVISION_FEE*` charges are not energy. `StatisticsImporter.async_import_bills` rewrites the monthly billed series whole, only when its rows changed. `bills.period_comparison` (year to date by today's year; last 12 months ending with the latest billed month) pairs each month with the same month a year before and computes the % changes on pairs only; `unit_price` is Σ`energy_cost` / Σ`consumption` (net `usageCost`, so VAT and fixed fee excluded). The `_previous_year` series are the monthly rows moved forward a year and cut at the current month, so no future statistics are written.
 
-The PDF URL (`attachments.temporaryUrl`; the bill-level `temporaryUrl` is deprecated) expires after about an hour, so the last-bill sensor exposes `pdf_url`, a path to `OctopusBillPdfView` signed with `async_sign_path` for 24 h and re-signed every 12 h (not at every state write, which would change the attribute every 30 s). The view looks the bill up in the coordinator data and redirects to a fresh URL. `recent_bills` and `pdf_url` are unrecorded attributes.
+The PDF URL (`attachments.temporaryUrl`; the bill-level `temporaryUrl` is deprecated) expires after about an hour, so the last-bill sensor exposes `pdf_url`, a path to `OctopusBillPdfView` signed with `async_sign_path` for 24 h and re-signed every 12 h (not at every state write, which would change the attribute every 30 s). The view looks the bill up in the coordinator data and redirects to the URL that `fetch_bill_attachment` returns. The client passes on only an https URL with a host (`util.web_url`) and reuses its answer for `BILL_PDF_REUSE` (10 min), a link only when it is valid for 20 min more: the signed path needs no login, so a GET must not always become a Kraken request. The `get_bill_pdf` action reads the same cache, so its link can have 10 to 60 minutes left (`expires_at` says how long). `recent_bills` and `pdf_url` are unrecorded attributes.
 
 ### Localization and Entities
 

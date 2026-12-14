@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from datetime import datetime
 from typing import Any
+from urllib.parse import urlsplit
 
 from homeassistant.util import dt as dt_util
 
@@ -43,3 +44,25 @@ def mask(value: Any) -> str:
 def mask_all(values: Any) -> list[str]:
     """Return every item of *values* masked, for a log line."""
     return [mask(value) for value in values or []]
+
+
+def web_url(value: Any, *, schemes: tuple[str, ...] = ("https",)) -> str | None:
+    """Return *value* when it is a URL with a host and one of *schemes*, else None.
+
+    A link that comes from an API answer ends up in a redirect or in front
+    of the user: only a real web address is passed on.
+    """
+    if not isinstance(value, str):
+        return None
+    url = value.strip()
+    # urlsplit drops tabs and line breaks before it reads the URL: the text
+    # checked would not be the text returned.
+    if any(char.isspace() or not char.isprintable() for char in url):
+        return None
+    try:
+        parts = urlsplit(url)
+    except ValueError:
+        return None
+    if parts.scheme.lower() not in schemes or not parts.hostname:
+        return None
+    return url

@@ -4,7 +4,8 @@ Octopus generates the PDF URL at each request and it expires after about an
 hour, so it cannot sit in an entity attribute. The last-bill sensor exposes a
 link to this view instead, signed by Home Assistant: it works without a login
 (e.g. in a new browser tab or the companion app's external browser) until the
-signature expires, and the view redirects to a fresh Octopus URL.
+signature expires, and the view redirects to an Octopus URL that is still
+valid (the client reuses one for a few minutes).
 """
 
 from __future__ import annotations
@@ -49,7 +50,7 @@ def signed_bill_pdf_path(
 
 
 class OctopusBillPdfView(HomeAssistantView):
-    """Redirect to a fresh Octopus URL of a bill PDF."""
+    """Redirect to a valid Octopus URL of a bill PDF."""
 
     url = BILL_PDF_PATH
     name = f"api:{DOMAIN}:bill_pdf"
