@@ -22,6 +22,7 @@
 - The integration now depends on Home Assistant's `http` component (always loaded) to serve the bill PDF link.
 
 ### Fixed
+- The public tariff page is now read and parsed within fixed limits (size, number of offers, parsing time), so that a broken or altered page cannot slow Home Assistant down (#65).
 - A smart device that Octopus returns without a status, or a ledger without a readable type, no longer stops every sensor of the integration from loading (#64).
 - The "smart device needs to be reconnected" repair no longer stays open on devices that work (#37). It was raised whenever Kraken reported `reAuthenticationState.isEligible`, which only says that the device *supports* re-authentication. The repair now follows the device state: it is raised when authentication failed, when the connection has been lost for over an hour (a short loss often fixes itself), or when the device was unlinked (`PENDING_RETIREMENT`, `RETIRED`). The text says whether to reconnect the device in the Octopus app or to remove it and add it again. A repair opened by mistake closes at the next update.
 - No electricity cost statistic or estimated smart charging saving for indexed tariffs (Octopus Flex, PLACET variable) (#41). Their price in the API is only the spread over the wholesale price (PUN), so the cost came out far too low. Rows already written stay: to remove them, use **Developer tools → Statistics** and adjust or delete `<account>_electricity_cost`.

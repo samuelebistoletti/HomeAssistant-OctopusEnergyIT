@@ -232,6 +232,8 @@ Do not duplicate this logic in `number.py` or `select.py`.
 
 The scraper in `tariff_scraper.py` (driven by the coordinator in `coordinator.py`) reads `https://octopusenergy.it/le-nostre-tariffe` every hour, extracting `__NEXT_DATA__` JSON and PLACET offers from the HTML.
 
+The page is parsed on the event loop, so everything read from it is bounded: the body up to `MAX_PAGE_BYTES` (3 MB, read in chunks; a larger page counts as a failed read), a PLACET block up to `MAX_BLOCK_CHARS`, the product list up to `MAX_PRODUCTS`, and the patterns have bounded repeats. Keep a new pattern bounded (`_TAG`, `_VALUE`) and find labels with a plain search, not with `label.*?`.
+
 The retry mechanism uses `hass.async_call_later()` (a reliable one-shot timer). **Do not** modify `coordinator.update_interval` at runtime — the change has no effect on the coordinator's already-scheduled polling.
 
 When scraping fails:

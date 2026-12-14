@@ -14,13 +14,25 @@ _LOGGER = logging.getLogger(__name__)
 TARIFFS_PAGE_URL = "https://octopusenergy.it/le-nostre-tariffe"
 _NEXT_DATA_MARKER = '<script id="__NEXT_DATA__" type="application/json">'
 
+# The page is public and parsed on the event loop: everything read from it is
+# bounded, so that a broken or altered page costs a fixed amount of work. The
+# real page is about 300 kB and lists about ten products.
+MAX_PAGE_BYTES = 3_000_000
+MAX_BLOCK_CHARS = 60_000
+MAX_PRODUCTS = 50
+# Inside a tag, and between a tag and the unit of its value.
+_TAG = r"[^>]{0,500}"
+_VALUE = r"[^<]{0,200}?"
 
-def _slice_html_block(html: str, marker: str, *, max_len: int = 60000) -> str | None:
+
+def _slice_html_block(
+    html: str, marker: str, *, max_len: int = MAX_BLOCK_CHARS
+) -> str | None:
     """Return the page from *marker* to the next PLACET offer.
 
-    The last offer has no following one: it ends with the page content, or
-    after *max_len* characters (inline SVG paths make a block tens of
-    thousands of characters long).
+    The last offer has no following one: it ends with the page content. A
+    block is never longer than *max_len* characters (inline SVG paths make a
+    block tens of thousands of characters long).
     """
     start = html.find(marker)
     if start == -1:
@@ -29,16 +41,30 @@ def _slice_html_block(html: str, marker: str, *, max_len: int = 60000) -> str | 
     if end == -1:
         end = html.find("</main>", start)
     if end == -1:
-        end = min(len(html), start + max_len)
-    return html[start:end]
+        end = len(html)
+    return html[start : min(end, start + max_len)]
+
+
+def _after_label(block: str, label: str) -> str | None:
+    """Return what follows the first *label* in *block*, whatever its case."""
+    match = re.search(re.escape(label), block, re.IGNORECASE)
+    return block[match.end() :] if match else None
 
 
 def _extract_value(block: str, label: str, unit: str) -> str | None:
-    pattern = rf"{re.escape(label)}.*?<p[^>]*>\s*([^<]*?{re.escape(unit)})"
-    match = re.search(pattern, block, re.IGNORECASE | re.DOTALL)
-    if not match:
-        pattern = rf"{re.escape(label)}.*?>\s*([^<]*?{re.escape(unit)})"
-        match = re.search(pattern, block, re.IGNORECASE | re.DOTALL)
+    """Return the first value in *unit* after *label*: in a ``<p>``, or in any tag.
+
+    The label is found with a plain search and the patterns have bounded
+    repeats: with ``label.*?<p[^>]*>`` a page of unclosed tags took a time
+    that grew with the cube of its length.
+    """
+    rest = _after_label(block, label)
+    if rest is None:
+        return None
+    value = rf"\s*({_VALUE}{re.escape(unit)})"
+    match = re.search(rf"<p{_TAG}>{value}", rest, re.IGNORECASE) or re.search(
+        rf">{value}", rest, re.IGNORECASE
+    )
     if not match:
         return None
     return match.group(1).replace("<!-- -->", "").strip()
@@ -46,13 +72,13 @@ def _extract_value(block: str, label: str, unit: str) -> str | None:
 
 def _extract_values_after(block: str, label: str, unit: str) -> list[str]:
     """Return every ``<p>`` value in *unit* that follows *label*, in page order."""
-    start = block.lower().find(label.lower())
-    if start == -1:
+    rest = _after_label(block, label)
+    if rest is None:
         return []
     return [
         value.strip()
         for value in re.findall(
-            rf"<p[^>]*>\s*([^<]*?{re.escape(unit)})", block[start:], re.IGNORECASE
+            rf"<p{_TAG}>\s*({_VALUE}{re.escape(unit)})", rest, re.IGNORECASE
         )
     ]
 
@@ -76,7 +102,9 @@ def _monthly_to_annual(monthly: str | None) -> str | None:
 
 
 def _find_link(block: str, token: str) -> str | None:
-    match = re.search(rf"href=\"([^\"]*{re.escape(token)}[^\"]*)\"", block)
+    match = re.search(
+        rf"href=\"([^\"]{{0,300}}{re.escape(token)}[^\"]{{0,300}})\"", block
+    )
     return match.group(1) if match else None
 
 
@@ -192,6 +220,22 @@ def _extract_placet_products(html: str) -> dict[str, list[dict]]:
     return products
 
 
+def _page_products(payload: object) -> list:
+    """Return the product list of the page data, at most ``MAX_PRODUCTS`` long."""
+    products = payload
+    for key in ("props", "pageProps", "products"):
+        products = products.get(key) if isinstance(products, dict) else None
+    if not isinstance(products, list):
+        return []
+    if len(products) > MAX_PRODUCTS:
+        _LOGGER.warning(
+            "Public tariffs page lists %d products: only the first %d are read",
+            len(products),
+            MAX_PRODUCTS,
+        )
+    return products[:MAX_PRODUCTS]
+
+
 async def fetch_public_tariffs(
     session: aiohttp.ClientSession,
 ) -> dict[str, list] | None:
@@ -201,9 +245,28 @@ async def fetch_public_tariffs(
             TARIFFS_PAGE_URL, timeout=aiohttp.ClientTimeout(total=20)
         ) as response:
             response.raise_for_status()
-            html = await response.text()
-    except (TimeoutError, aiohttp.ClientError, UnicodeDecodeError) as err:
+            # One byte over the limit is enough to know the page is too large.
+            chunks: list[bytes] = []
+            left = MAX_PAGE_BYTES + 1
+            while left > 0 and (chunk := await response.content.read(left)):
+                chunks.append(chunk)
+                left -= len(chunk)
+            body = b"".join(chunks)
+            # get_encoding() needs a body read with read(): take the declared
+            # charset, and UTF-8 (what the page is written in) without one.
+            encoding = response.charset or "utf-8"
+    except (TimeoutError, aiohttp.ClientError) as err:
         _LOGGER.error("Unable to fetch public tariffs page: %s", err)
+        return None
+    if len(body) > MAX_PAGE_BYTES:
+        _LOGGER.error(
+            "Public tariffs page is larger than %d bytes: not read", MAX_PAGE_BYTES
+        )
+        return None
+    try:
+        html = body.decode(encoding)
+    except (LookupError, UnicodeDecodeError) as err:
+        _LOGGER.error("Unable to decode public tariffs page: %s", err)
         return None
 
     marker_index = html.find(_NEXT_DATA_MARKER)
@@ -229,7 +292,7 @@ async def fetch_public_tariffs(
         _LOGGER.error("Unable to decode __NEXT_DATA__ payload: %s", err)
         return None
 
-    all_products = payload.get("props", {}).get("pageProps", {}).get("products") or []
+    all_products = _page_products(payload)
 
     electricity: list[dict] = []
     gas: list[dict] = []

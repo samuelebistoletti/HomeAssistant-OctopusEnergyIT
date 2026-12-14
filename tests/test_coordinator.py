@@ -319,6 +319,18 @@ class TestExtractPlacetProducts:
 # ---------------------------------------------------------------------------
 
 
+def _set_body(response: MagicMock, body: bytes) -> None:
+    """Make *response* stream *body*, like an aiohttp ``ClientResponse``."""
+    remaining = [body]
+
+    async def read(size: int = -1) -> bytes:
+        chunk, remaining[0] = remaining[0][:size], remaining[0][size:]
+        return chunk
+
+    response.content.read = read
+    response.charset = "utf-8"
+
+
 def _make_mock_response(status: int, text: str | None = None, raise_error=None):
     """Return an async context-manager mock suitable for session.get(...)."""
     response = MagicMock()
@@ -327,7 +339,7 @@ def _make_mock_response(status: int, text: str | None = None, raise_error=None):
         response.raise_for_status = MagicMock(side_effect=raise_error)
     else:
         response.raise_for_status = MagicMock()
-    response.text = AsyncMock(return_value=text or "")
+    _set_body(response, (text or "").encode())
 
     cm = MagicMock()
     cm.__aenter__ = AsyncMock(return_value=response)
@@ -451,13 +463,11 @@ class TestFetchPublicTariffs:
         assert "PLACET_FISSA_LUCE" in elec_codes
 
     async def test_unicode_decode_error_returns_none(self):
-        """UnicodeDecodeError during response.text() is treated as a client error."""
+        """A body that is not in the declared encoding is treated as a failed read."""
         session = MagicMock()
         response = MagicMock()
         response.raise_for_status = MagicMock()
-        response.text = AsyncMock(
-            side_effect=UnicodeDecodeError("utf-8", b"", 0, 1, "")
-        )
+        _set_body(response, b"\xff\xfe not utf-8")
         cm = MagicMock()
         cm.__aenter__ = AsyncMock(return_value=response)
         cm.__aexit__ = AsyncMock(return_value=False)
