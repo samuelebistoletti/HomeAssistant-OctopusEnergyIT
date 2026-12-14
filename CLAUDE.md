@@ -34,10 +34,11 @@ uv run --with aiohttp scripts/dev-bootstrap  # first start: dev user + ha-mcp to
   - `services.py`: service actions (registered once in `async_setup`)
   - `data_processor.py`: turns raw API data into coordinator data (pure, testable)
   - `tariff_scraper.py`: public tariff HTML scraping
+  - `dashboard.py`, `frontend/octopus-energy-it-bills.js`: the bills dashboard strategy (built in the browser, no build step) and its registration
   - `util.py`: shared parsers (`to_float`, `parse_utc`) the log masks (`mask`, `mask_all`), `web_url` for a link and `plain_text` for a repair placeholder that come from outside, `read_capped` for an HTTP body; use them in new code instead of a local copy
   - `sensor.py`, `binary_sensor.py`, `switch.py`, `number.py`, `select.py`, `entity.py`: platforms
   - `strings.json`, `translations/en.json`, `translations/it.json`: user-facing text
-- `tests/`: pytest + pytest-asyncio; `conftest.py` stubs Home Assistant in `sys.modules`
+- `tests/`: pytest + pytest-asyncio; `conftest.py` stubs Home Assistant in `sys.modules`; `tests/js/` holds the `node --test` tests of the dashboard strategy, run by pytest when `node` is installed
 - `.github/workflows/`: tests, security (bandit, pip-audit), hassfest, HACS, release
 
 ## Rules

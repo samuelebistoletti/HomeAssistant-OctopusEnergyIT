@@ -130,7 +130,29 @@ Per ogni fornitura (luce e gas) che ha almeno una bolletta:
 
 Le bollette vengono lette ogni 6 ore. Per le statistiche mensili vedi "Statistiche per la Dashboard Energia".
 
-**Dashboard d'esempio.** [`docs/dashboard-bollette.yaml`](docs/dashboard-bollette.yaml) è una dashboard pronta, fatta solo con card standard: per luce e gas mostra ultima bolletta e importo da pagare, il dettaglio dell'ultima bolletta con il link al PDF, la tabella delle ultime 12 bollette con il PDF di ciascuna, la spesa da inizio anno e degli ultimi 12 mesi confrontata con l'anno prima e i grafici mensili di costo e consumo fatturati affiancati all'anno prima. Le istruzioni sono all'inizio del file: crea una dashboard vuota, incolla il file nell'editor di configurazione e sostituisci `a_1b2c3d4e` con il tuo numero di account.
+#### Dashboard bollette
+
+L'integrazione porta con sé una dashboard pronta per le bollette, fatta solo con card standard. Per luce e gas mostra:
+
+- quanto resta da pagare, in cima;
+- l'ultima bolletta con il suo stato e il link al PDF;
+- la spesa da inizio anno e degli ultimi 12 mesi, confrontata con l'anno prima;
+- i grafici mensili di costo e consumo fatturati, affiancati all'anno prima;
+- le ultime 12 bollette con il PDF di ciascuna.
+
+Si installa e si aggiorna con l'integrazione e trova da sola account e forniture: non c'è nessun ID entità da modificare. Per aggiungerla:
+
+- **Home Assistant 2026.5 o successivo**: **Impostazioni → Plance → Aggiungi plancia** e scegli *Octopus Energy Italy: bollette* tra le *Plance della comunità*.
+- **Versioni precedenti**: crea una plancia vuota, apri l'editor di configurazione (matita → menu ⋮ → *Editor di configurazione testuale*) e incolla:
+
+  ```yaml
+  strategy:
+    type: custom:octopus-energy-it-bills
+  ```
+
+Con più account ogni account ha la sua vista; per mostrarne uno solo aggiungi `account: A-1234ABCD` sotto `type`. I testi sono in italiano, in inglese se Home Assistant usa un'altra lingua. Se dopo un aggiornamento dell'integrazione la dashboard non compare nell'elenco, ricarica la pagina del browser.
+
+Per modificarla premi la matita (*Modifica la plancia*) e conferma *Prendi il controllo*: diventa una plancia normale, che però non segue più gli aggiornamenti dell'integrazione.
 
 **SmartFlex e dispatch**
 
@@ -249,7 +271,7 @@ Le letture del contatore arrivano all'API con qualche giorno di ritardo, quindi 
 
 Per usarle: **Impostazioni → Dashboard → Energia**, aggiungi la statistica *Octopus … electricity consumption* come consumo dalla rete (e, se vuoi, *… electricity cost* come costo), e *Octopus … gas consumption* per il gas. L'import è incrementale: al primo avvio vengono recuperati gli ultimi giorni disponibili (per le fasce F1/F2/F3 e il costo, tutto lo storico), poi solo i periodi nuovi. I consumi per fascia arrivano da Octopus con circa due giorni di ritardo; l'API italiana non fornisce consumi orari o al quarto d'ora.
 
-Le statistiche **fatturate** coprono tutto lo storico delle bollette, una riga per mese attribuita al primo giorno del mese, e vengono riscritte quando Octopus rifattura un mese (per esempio quando una lettura gas stimata viene sostituita da una reale): conta solo l'ultimo addebito di ogni mese. Sono il modo per avere nella Dashboard Energia il costo reale anche del gas e delle tariffe a fasce, ma con dettaglio mensile: nella vista giornaliera il mese compare tutto nel primo giorno. Per confrontare i mesi con l'anno precedente usa una card *Grafico statistiche* a barre con periodo *mese* e le due serie, quella fatturata e quella `_previous_year` (come nella dashboard d'esempio).
+Le statistiche **fatturate** coprono tutto lo storico delle bollette, una riga per mese attribuita al primo giorno del mese, e vengono riscritte quando Octopus rifattura un mese (per esempio quando una lettura gas stimata viene sostituita da una reale): conta solo l'ultimo addebito di ogni mese. Sono il modo per avere nella Dashboard Energia il costo reale anche del gas e delle tariffe a fasce, ma con dettaglio mensile: nella vista giornaliera il mese compare tutto nel primo giorno. Per confrontare i mesi con l'anno precedente usa una card *Grafico statistiche* a barre con periodo *mese* e le due serie, quella fatturata e quella `_previous_year` (come nella dashboard bollette).
 
 Le statistiche di ricarica riportano gli stessi dati della schermata *Analisi di ricarica* dell'app Octopus, a partire dal giorno in cui il dispositivo è stato collegato. Si possono mostrare con la card *Grafico statistiche*. Il risparmio è una stima: Octopus applica lo sconto in bolletta solo alla componente materia prima delle ricariche programmate dall'app e conteggia il minimo tra i kWh misurati dal dispositivo e quelli del contatore. L'API non fornisce né il costo delle sessioni né il risparmio. Cambiare lo sconto modifica solo il risparmio calcolato da quel momento in poi.
 
@@ -276,7 +298,7 @@ L'integrazione è montata in sola lettura: dopo una modifica al codice riavvia H
 
 ### Test automatici
 
-La suite di test usa `pytest` e `pytest-asyncio` e non richiede una installazione di Home Assistant (tutte le dipendenze HA vengono simulate tramite stub).
+La suite di test usa `pytest` e `pytest-asyncio` e non richiede una installazione di Home Assistant (tutte le dipendenze HA vengono simulate tramite stub). I test della dashboard bollette (`tests/js`) sono in JavaScript: `pytest` li lancia se trova `node`, altrimenti li salta.
 
 ```bash
 # Installa le dipendenze di test

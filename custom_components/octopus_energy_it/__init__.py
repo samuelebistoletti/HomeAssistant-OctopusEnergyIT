@@ -28,6 +28,7 @@ from .coordinator import (
     async_get_public_products_coordinator,
     async_release_public_products,
 )
+from .dashboard import async_register_dashboard
 from .dispatch_history import DispatchHistory
 from .memory import EntryMemory
 from .octopus_energy_it import (
@@ -60,9 +61,10 @@ CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
 
 
 async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
-    """Register the service actions and the bill PDF view once."""
+    """Register the service actions, the bill PDF view and the dashboard once."""
     async_setup_services(hass)
     hass.http.register_view(OctopusBillPdfView())
+    await async_register_dashboard(hass)
     return True
 
 

@@ -8,6 +8,7 @@ dependencies resolve without a real installation. Test modules import from
 
 from __future__ import annotations
 
+from dataclasses import dataclass
 from datetime import UTC, date as _date_type, datetime
 import os
 import sys
@@ -545,6 +546,16 @@ def _install_stubs() -> None:
 
         _http.HomeAssistantView = _HomeAssistantView
         _http.KEY_HASS = "hass"
+
+        @dataclass(frozen=True)
+        class _StaticPathConfig:
+            url_path: str
+            path: str
+            cache_headers: bool = True
+
+        _http.StaticPathConfig = _StaticPathConfig
+        _frontend = _stub("homeassistant.components.frontend")
+        _frontend.add_extra_js_url = MagicMock()
         _http_auth = _stub("homeassistant.components.http.auth")
         _http_auth.async_sign_path = MagicMock(
             side_effect=lambda _hass, path, _expires, **_kw: f"{path}?authSig=x"

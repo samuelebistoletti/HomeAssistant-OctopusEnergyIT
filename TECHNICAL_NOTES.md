@@ -22,6 +22,8 @@
 | `bills.py` | Pure processing of the raw bills into per-supply data (latest bill, amount to pay, monthly billed usage) |
 | `bill_pdf.py` | HTTP view behind the signed `pdf_url` link: redirects to a valid Octopus PDF URL |
 | `event.py` | `new_bill` event entity |
+| `dashboard.py` | Serves `frontend/octopus-energy-it-bills.js` and has the frontend load it |
+| `frontend/octopus-energy-it-bills.js` | The bills dashboard strategy `custom:octopus-energy-it-bills`, run in the browser |
 | `entity.py` | Base entity classes (`OctopusCoordinatorEntity`, `OctopusPublicProductsEntity`), mixins (`OctopusDeviceScheduleMixin`, `OctopusPendingStateMixin`) and the device helpers (`find_device`, …) |
 | `config_flow.py` | User credential validation and config flow |
 | `sensor.py` | Prices, balances, meter readings, dispatch info, public tariffs |
@@ -198,6 +200,16 @@ The `TokenManager` class in `octopus_energy_it.py` handles the full token lifecy
 
 The PDF URL (`attachments.temporaryUrl`; the bill-level `temporaryUrl` is deprecated) expires after about an hour, so the last-bill sensor exposes `pdf_url`, a path to `OctopusBillPdfView` signed with `async_sign_path` for 24 h and re-signed every 12 h (not at every state write, which would change the attribute every 30 s). The view looks the bill up in the coordinator data and redirects to the URL that `fetch_bill_attachment` returns. The client passes on only an https URL with a host (`util.web_url`) and reuses its answer for `BILL_PDF_REUSE` (10 min), a link only when it is valid for 20 min more: the signed path needs no login, so a GET must not always become a Kraken request. The `get_bill_pdf` action reads the same cache, so its link can have 10 to 60 minutes left (`expires_at` says how long). `recent_bills` and `pdf_url` are unrecorded attributes.
 
+### Bills dashboard strategy
+
+The bills dashboard is a dashboard strategy (`ll-strategy-dashboard-octopus-energy-it-bills`): plain JavaScript in `frontend/octopus-energy-it-bills.js`, without a build step or a dependency, that returns a dashboard of standard cards. `dashboard.async_register_dashboard` (called once from `async_setup`) registers the file as a static path and adds it with `frontend.add_extra_js_url`, so no dashboard resource is needed; the URL carries a digest of the content, so a browser never keeps an older module. The file is public like every frontend module and holds no account data; like any module added this way, its URL in the login page tells an unauthenticated visitor that the integration is installed and which build of the module it has.
+
+`billsDashboard(config, hass)` is pure. It finds the bill sensors in `hass.entities` by platform and translation key (never by entity ID, which depends on the language and on renames), groups them by device, and takes the account number from the device identifier; the statistic IDs follow `statistics._object_id` (`objectId` in the module). A supply needs its last-bill sensor; the amount-to-pay and spending sensors are optional and their cards are left out without them. One `sections` view per account, a column per supply. The texts are Italian or, for any other language, English, both in the module (`TEXT`): the Home Assistant translation files do not reach a strategy. Every entity ID, and every text placed inside a Jinja string literal, goes through `quoted`; the other texts are constants placed in the Markdown around the Jinja code.
+
+The module registers itself in `window.customStrategies`, which lists it in the "new dashboard" dialog from Home Assistant 2026.5 (with the name in the language of the page, since `hass` does not exist yet at load time); before that it works from YAML. `noEditor` is set, so the edit button of the dashboard goes straight to "Take control". `tests/js/` tests the generated configuration with `node --test`; `tests/test_dashboard.py` runs those tests when `node` is installed, tests the registration, and checks that the translation keys, periods and statistics the module names exist on the Python side. The JavaScript tests also check every attribute the templates read against the sensor snapshot (`tests/fixtures/account_sensors_snapshot.json`), and load the module once with stand-ins for the browser globals to test the element and the dialog entry. They do not render the Jinja templates: after a change to them, render the cards in the dev stack, in strict mode as the frontend does (`render_template` over the websocket with `strict: true`; `/api/template` is not strict and hides the error).
+
+The Markdown card renders in strict mode, where reading a missing attribute is an error. A bill sensor without data (just after a start, or a supply without bills yet) has none of its attributes, so every condition in the templates asks with `a.get('name')`, and "paid" is shown only when the amount-to-pay state is a number.
+
 ### Localization and Entities
 
 All entities expose `_attr_translation_key`. Translation files are at `translations/it.json` and `translations/en.json`. The helper functions `_normalize_supply_status` and `_normalize_ev_status` convert raw Kraken backend states into human-readable slugs.
@@ -304,6 +316,7 @@ Tests live in `tests/` and do not require a real Home Assistant installation —
 - `test_graphql_schema.py`: every query and mutation validated against the saved Kraken schema;
 - `test_api_budget.py`: the polling cost and rate-limit budget;
 - `test_entity_icons.py`, `test_sensor_classes.py`: checks over every entity class;
+- `test_dashboard.py` and `tests/js/`: the bills dashboard strategy (the JavaScript tests need `node`, and are skipped without it);
 - `test_account_pipeline.py`, `test_sensor_pin.py`: snapshots of the whole account data and of what every account sensor reports (regenerate with `UPDATE_SNAPSHOT=1` after a deliberate change and review the diff).
 
 ### Running Tests
