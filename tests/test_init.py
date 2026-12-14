@@ -175,14 +175,19 @@ class TestAccountCoordinator:
         assert ACCOUNT in data
         coordinator.statistics.async_import_account.assert_awaited_once()
 
-    async def test_public_products_refreshed_when_empty(self):
+    async def test_missing_public_tariffs_are_not_asked_at_every_update(self):
+        """#55: with the website down they were requested every 30 seconds.
+
+        The public-tariffs coordinator retries by itself after
+        ``PUBLIC_PRODUCTS_RETRY_DELAY``.
+        """
         api = _api()
         coordinator = _coordinator(api)
         coordinator.public_products_coordinator.data = None
         with patch.object(coord_mod, "process_api_data", new=_processed(None)):
             await coordinator._async_update_data()
 
-        coordinator.public_products_coordinator.async_request_refresh.assert_awaited()
+        coordinator.public_products_coordinator.async_request_refresh.assert_not_awaited()
 
 
 # ---------------------------------------------------------------------------
@@ -267,6 +272,79 @@ class TestSetupEntry:
         saved = hass.config_entries.async_update_entry.call_args.kwargs["data"]
         assert saved["account_numbers"] == [ACCOUNT]
         assert saved["account_number"] == ACCOUNT
+
+    async def test_an_account_added_to_the_login_is_found_at_the_next_setup(
+        self, setup_patches
+    ):
+        """#55: the accounts were those of the first setup for good."""
+        api, _ = setup_patches
+        api.fetch_accounts_with_initial_data.return_value = [
+            {"number": ACCOUNT},
+            {"number": "A-NEW00001"},
+        ]
+        hass, entry = _hass(), _entry()
+
+        await init_mod.async_setup_entry(hass, entry)
+
+        assert entry.runtime_data.account_numbers == [ACCOUNT, "A-NEW00001"]
+        saved = hass.config_entries.async_update_entry.call_args.kwargs["data"]
+        assert saved["account_numbers"] == [ACCOUNT, "A-NEW00001"]
+        assert saved["account_number"] == ACCOUNT
+
+    async def test_unchanged_accounts_do_not_rewrite_the_entry(self, setup_patches):
+        hass, entry = _hass(), _entry()
+
+        await init_mod.async_setup_entry(hass, entry)
+
+        hass.config_entries.async_update_entry.assert_not_called()
+
+    @pytest.mark.parametrize(
+        "answer",
+        [OctopusEnergyITConnectionError(), [], [{"number": None}, "x", {}]],
+    )
+    async def test_stored_accounts_are_used_when_the_login_names_none(
+        self, setup_patches, answer
+    ):
+        api, _ = setup_patches
+        if isinstance(answer, Exception):
+            api.fetch_accounts_with_initial_data.side_effect = answer
+        else:
+            api.fetch_accounts_with_initial_data.return_value = answer
+        hass, entry = _hass(), _entry()
+
+        await init_mod.async_setup_entry(hass, entry)
+
+        assert entry.runtime_data.account_numbers == [ACCOUNT]
+        hass.config_entries.async_update_entry.assert_not_called()
+
+    async def test_an_answer_in_part_or_in_another_order_keeps_the_stored_accounts(
+        self, setup_patches
+    ):
+        api, _ = setup_patches
+        api.fetch_accounts_with_initial_data.return_value = [
+            {"number": "A-NEW00001"},
+            {"number": "A-NEW00001"},
+            {"number": "x" * 40},
+            {"number": "A-1<script>"},
+        ]
+        hass, entry = _hass(), _entry()
+
+        await init_mod.async_setup_entry(hass, entry)
+
+        assert entry.runtime_data.account_numbers == [ACCOUNT, "A-NEW00001"]
+        saved = hass.config_entries.async_update_entry.call_args.kwargs["data"]
+        assert saved["account_number"] == ACCOUNT
+
+    async def test_the_accounts_of_an_answer_are_cut(self, setup_patches):
+        api, _ = setup_patches
+        api.fetch_accounts_with_initial_data.return_value = [
+            {"number": f"A-{n:08d}"} for n in range(init_mod.MAX_ACCOUNTS + 5)
+        ]
+        hass, entry = _hass(), _entry()
+
+        await init_mod.async_setup_entry(hass, entry)
+
+        assert len(entry.runtime_data.account_numbers) == init_mod.MAX_ACCOUNTS
 
     async def test_no_accounts_raises_not_ready(self, setup_patches):
         api, _ = setup_patches

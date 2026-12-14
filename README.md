@@ -166,7 +166,7 @@ Il confronto è una stima e considera solo ciò che cambia tra un'offerta e l'al
 
 I prezzi vengono aggiornati ogni ora. Se il sito delle tariffe non risponde, il retry avviene automaticamente ogni 5 minuti utilizzando l'ultimo valore valido come cache; i sensori non passano mai in stato Unknown durante un'interruzione temporanea del sito.
 
-- `sensor.<account>_ultima_sessione_di_ricarica` – energia caricata nell'ultima sessione (kWh) di ogni auto o caricatore; attributi `start`, `end`, `session_type` (smart/boost), variazione dello stato di carica e, se fornito da Kraken, `cost`. Aggiornato ogni 15 minuti.
+- `sensor.<account>_ultima_sessione_di_ricarica_<dispositivo>` (senza il nome del dispositivo se installata prima della 1.4.0) – energia caricata nell'ultima sessione (kWh) di ogni auto o caricatore; attributi `start`, `end`, `session_type` (smart/boost), variazione dello stato di carica e, se fornito da Kraken, `cost`. Aggiornato ogni 15 minuti.
 
 ### Number
 

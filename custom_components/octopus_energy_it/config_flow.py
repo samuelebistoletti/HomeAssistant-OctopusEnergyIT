@@ -6,9 +6,10 @@ from collections.abc import Mapping
 import logging
 from typing import Any
 
+import aiohttp
 from homeassistant import config_entries
 from homeassistant.core import HomeAssistant
-from homeassistant.helpers.aiohttp_client import async_get_clientsession
+from homeassistant.helpers.aiohttp_client import async_create_clientsession
 import voluptuous as vol
 
 from .const import CONF_EMAIL, CONF_PASSWORD, DOMAIN
@@ -29,7 +30,10 @@ async def validate_credentials(
     hass: HomeAssistant, email: str, password: str
 ) -> tuple[bool, str | None, dict | None]:
     """Validate the credentials; return ``(valid, error_key, first_account)``."""
-    octopus_api = OctopusEnergyIT(email, password, async_get_clientsession(hass))
+    # No cookie jar, as in the setup: the load balancer cookies kept by the
+    # shared session can pin every request to a backend that answers 403.
+    session = async_create_clientsession(hass, cookie_jar=aiohttp.DummyCookieJar())
+    octopus_api = OctopusEnergyIT(email, password, session)
     try:
         await octopus_api.authenticate()
         accounts = await octopus_api.fetch_accounts_with_initial_data()

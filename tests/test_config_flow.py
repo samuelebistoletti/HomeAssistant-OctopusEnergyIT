@@ -157,3 +157,18 @@ class TestReconfigure:
 
         assert result["reason"] == "reconfigure_successful"
         assert flow.updated["data"]["email"] == "other@example.com"
+
+
+async def test_validation_uses_a_session_without_cookies(patch_api):
+    """#55: the shared session keeps the load balancer cookies (403 episodes)."""
+    hass = MagicMock()
+    with (
+        patch_api(_api()) as client,
+        patch.object(config_flow, "async_create_clientsession") as create,
+    ):
+        await config_flow.validate_credentials(hass, "a@example.com", "pw")
+
+    assert isinstance(
+        create.call_args.kwargs["cookie_jar"], config_flow.aiohttp.DummyCookieJar
+    )
+    assert client.call_args.args[2] is create.return_value

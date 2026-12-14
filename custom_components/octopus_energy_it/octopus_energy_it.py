@@ -57,6 +57,14 @@ TRANSPORT_RETRY_DELAY = 2  # seconds
 # do not try to log in again for this long: retrying at every 30-second update
 # only adds load while the block lasts.
 LOGIN_BLOCKED_COOLDOWN = 5 * 60  # seconds
+# After a login that got no answer, or a token refresh that Kraken rate
+# limited, wait this long: every request of an update would otherwise send
+# the refresh token and the password again.
+LOGIN_RETRY_WAIT = 60  # seconds
+# A failed account query is answered with the last known account, devices and
+# dispatches for this long after the last query that worked: a short API
+# hiccup must not make every entity unavailable, a real outage must show.
+ACCOUNT_OUTAGE_GRACE = 5 * 60  # seconds
 # After readings, daily consumption or charging sessions could not be read,
 # ask again after this long, not at every 30-second update.
 RETRY_AFTER_FAILURE = 5 * 60  # seconds
@@ -395,6 +403,8 @@ class OctopusEnergyIT:
         self._dispatches_requested_at: dict[str, float] = {}
         # account_number -> account payload of the last full query
         self._account_cache = TimedCache(ACCOUNT_REFRESH)
+        # account_number -> time.monotonic() of the last query Kraken answered
+        self._account_answered_at: dict[str, float] = {}
         # device_id -> charging sessions, oldest first
         self._charging_sessions = TimedCache(CHARGING_SESSION_REFRESH)
         # devices whose whole session history was read in this run
@@ -596,13 +606,11 @@ class OctopusEnergyIT:
         next_delay = min(delay * 2, LOGIN_MAX_DELAY)
 
         if not isinstance(response, dict):
-            _LOGGER.error(
-                "Unexpected login response type at attempt %s: %s",
-                attempt,
-                type(response).__name__,
-            )
-            await asyncio.sleep(delay)
-            return False, False, next_delay
+            # No answer although the request was already sent twice: trying
+            # again here would hold the login lock, and with it the setup and
+            # every command, for minutes. The next update logs in again.
+            _LOGGER.error("No answer to the login at attempt %s", attempt)
+            return False, True, next_delay
 
         if "errors" in response:
             first_error = response["errors"][0]
@@ -675,8 +683,13 @@ class OctopusEnergyIT:
             )
         return True
 
-    async def _refresh_access_token(self) -> bool:
-        """Renew the access token with the refresh token (no password sent)."""
+    async def _refresh_access_token(self) -> bool | None:
+        """Renew the access token with the refresh token (no password sent).
+
+        False when there is no refresh token or it did not work, so that the
+        password is used; None when Kraken limited the request rate: the
+        token is kept and the password, which shares that limit, must wait.
+        """
         refresh_token = self._token_manager.refresh_token
         if not refresh_token:
             return False
@@ -695,6 +708,13 @@ class OctopusEnergyIT:
             # The request itself failed, so the refresh token was not judged:
             # keep it for the next attempt.
             return False
+        if any(
+            ((error or {}).get("extensions") or {}).get("errorCode") == "KT-CT-1199"
+            for error in response.get("errors") or []
+            if isinstance(error, dict)
+        ):
+            _LOGGER.debug("Token refresh rate limited; trying again later")
+            return None
         _LOGGER.debug("Refresh token rejected; falling back to a password login")
         self._token_manager.clear_refresh_token()
         return False
@@ -723,10 +743,14 @@ class OctopusEnergyIT:
                 return False
 
             self._last_http_error = None
-            if await self._refresh_access_token():
+            refreshed = await self._refresh_access_token()
+            if refreshed:
                 self.auth_failed = False
                 return True
             if self._refused_by_api():
+                return False
+            if refreshed is None:
+                self._login_blocked_until = time.monotonic() + LOGIN_RETRY_WAIT
                 return False
 
             self.auth_failed = False
@@ -740,7 +764,14 @@ class OctopusEnergyIT:
                     )
                     if success:
                         return True
-                    if abort or self._refused_by_api():
+                    if self._refused_by_api():
+                        return False
+                    if abort:
+                        if not self.auth_failed:
+                            # No answer: the credentials were not judged.
+                            self._login_blocked_until = (
+                                time.monotonic() + LOGIN_RETRY_WAIT
+                            )
                         return False
                 except Exception as e:  # noqa: BLE001 - retried with backoff
                     _LOGGER.error("Error during login attempt %s: %s", attempt, e)
@@ -831,10 +862,11 @@ class OctopusEnergyIT:
     async def fetch_all_data(self, account_number: str) -> dict | None:
         """Return the account, its devices and their planned dispatches.
 
-        ``{"account": ..., "devices": [...], "dispatches": {device id: [...]}}``,
-        None when the query failed. The account comes from the full query
-        every ``ACCOUNT_REFRESH`` and from its cache in between, when only
-        the devices are queried.
+        ``{"account": ..., "devices": [...], "dispatches": {device id: [...]}}``.
+        The account comes from the full query every ``ACCOUNT_REFRESH`` and
+        from its cache in between, when only the devices are queried. When
+        the query fails, the last known data is returned for
+        ``ACCOUNT_OUTAGE_GRACE`` after the last answer, then None.
         """
         variables = {"accountNumber": account_number}
         cached_account = self._account_cache.last(account_number)
@@ -858,7 +890,7 @@ class OctopusEnergyIT:
                 # KT-CT-1124 (token expiry) is already retried inside
                 # _execute_graphql: no need to handle it here again.
                 _LOGGER.error("API returned critical errors with no data: %s", errors)
-                return None
+                return self._last_known(account_number)
 
             result = {"account": {}, "devices": [], "dispatches": {}}
 
@@ -960,8 +992,44 @@ class OctopusEnergyIT:
 
         except Exception as e:  # noqa: BLE001 - the coordinator treats None as a failed account
             _LOGGER.error("Error fetching all data: %s", e)
-            return None
+            return self._last_known(account_number)
+        # Only an answer that was used counts: one that cannot be read must
+        # not keep the last known data alive.
+        self._account_answered_at[account_number] = time.monotonic()
         return result
+
+    def _last_known(self, account_number: str) -> dict | None:
+        """Return the last account, devices and dispatches after a failed query.
+
+        None when nothing is known, when the last answer is older than
+        ``ACCOUNT_OUTAGE_GRACE`` or when the credentials were rejected: the
+        coordinator then reports the account as failed.
+        """
+        account = self._account_cache.last(account_number)
+        answered_at = self._account_answered_at.get(account_number)
+        if (
+            not account
+            or answered_at is None
+            or self.auth_failed
+            or time.monotonic() - answered_at > ACCOUNT_OUTAGE_GRACE
+        ):
+            return None
+        _LOGGER.warning(
+            "Could not refresh account %s, keeping its last known data",
+            mask(account_number),
+        )
+        # The devices still carry the charging sessions attached to them.
+        devices = self._last_devices.get(account_number, [])
+        return {
+            "account": account,
+            "devices": devices,
+            "dispatches": {
+                device["id"]: self._last_dispatches[device["id"]]
+                for device in devices
+                if isinstance(device.get("id"), str)
+                and self._last_dispatches.get(device["id"])
+            },
+        }
 
     def _remember_devices(self, account_number: str, answer: object) -> list[dict]:
         """Store and return the devices of a successful answer, up to ``MAX_DEVICES``.

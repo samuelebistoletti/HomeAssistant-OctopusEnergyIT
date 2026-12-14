@@ -26,7 +26,13 @@ from .util import to_float
 ELECTRICITY = "electricity"
 GAS = "gas"
 
-_UNIT_COMMODITY = {"kwh": ELECTRICITY, "smc": GAS, "m3": GAS, "mc": GAS}
+_UNIT_COMMODITY = {
+    "kwh": ELECTRICITY,
+    "smc": GAS,
+    "m3": GAS,
+    "mc": GAS,
+    "cubicmetres": GAS,
+}
 _PREFIX_COMMODITY = {"KE": ELECTRICITY, "KG": GAS}
 # Charges without consumption that are not energy (the TV licence fee).
 _NON_ENERGY_REASONS = ("TELEVISION_FEE",)

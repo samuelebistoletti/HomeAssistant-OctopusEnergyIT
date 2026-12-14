@@ -223,7 +223,11 @@
      "state_of_charge_change": null,
      "state_of_charge_final": null
     },
-    "native_value": null
+    "native_value": null,
+    "translation_placeholders": {
+     "account": "A-1B2C3D4E",
+     "device": "00000000-0000-0000-0000-000000000001"
+    }
    },
    "OctopusLastUpdatedSensor(account)": {
     "native_value": null
@@ -1448,14 +1452,14 @@
      "dispatches": [
       {
        "end": "2026-12-01T23:30:00+00:00",
-       "energy_kwh": "3.0",
+       "energy_kwh": 3.0,
        "is_active": true,
        "start": "2026-12-01T22:30:00+00:00",
        "type": "BOOST"
       },
       {
        "end": "2026-12-02T03:00:00+00:00",
-       "energy_kwh": "12.5",
+       "energy_kwh": 12.5,
        "is_active": false,
        "start": "2026-12-02T01:00:00+00:00",
        "type": "SMART"
@@ -1474,14 +1478,14 @@
      "dispatches": [
       {
        "end": "2026-12-01T23:30:00+00:00",
-       "energy_kwh": "3.0",
+       "energy_kwh": 3.0,
        "is_active": true,
        "start": "2026-12-01T22:30:00+00:00",
        "type": "BOOST"
       },
       {
        "end": "2026-12-02T03:00:00+00:00",
-       "energy_kwh": "12.5",
+       "energy_kwh": 12.5,
        "is_active": false,
        "start": "2026-12-02T01:00:00+00:00",
        "type": "SMART"
@@ -1959,14 +1963,14 @@
      "dispatches": [
       {
        "end": "2026-12-01T23:30:00+00:00",
-       "energy_kwh": "3.0",
+       "energy_kwh": 3.0,
        "is_active": true,
        "start": "2026-12-01T22:30:00+00:00",
        "type": "BOOST"
       },
       {
        "end": "2026-12-02T03:00:00+00:00",
-       "energy_kwh": "12.5",
+       "energy_kwh": 12.5,
        "is_active": false,
        "start": "2026-12-02T01:00:00+00:00",
        "type": "SMART"
@@ -1985,14 +1989,14 @@
      "dispatches": [
       {
        "end": "2026-12-01T23:30:00+00:00",
-       "energy_kwh": "3.0",
+       "energy_kwh": 3.0,
        "is_active": true,
        "start": "2026-12-01T22:30:00+00:00",
        "type": "BOOST"
       },
       {
        "end": "2026-12-02T03:00:00+00:00",
-       "energy_kwh": "12.5",
+       "energy_kwh": 12.5,
        "is_active": false,
        "start": "2026-12-02T01:00:00+00:00",
        "type": "SMART"
@@ -2078,7 +2082,11 @@
      "state_of_charge_change": null,
      "state_of_charge_final": null
     },
-    "native_value": null
+    "native_value": null,
+    "translation_placeholders": {
+     "account": "A-1B2C3D4E",
+     "device": "00000000-0000-0000-0000-000000000001"
+    }
    },
    "OctopusVehicleBatterySizeSensor": {
     "extra_state_attributes": {
@@ -2163,7 +2171,11 @@
      "state_of_charge_change": null,
      "state_of_charge_final": null
     },
-    "native_value": null
+    "native_value": null,
+    "translation_placeholders": {
+     "account": "A-1B2C3D4E",
+     "device": "00000000-0000-0000-0000-000000000001"
+    }
    },
    "OctopusVehicleBatterySizeSensor": {
     "extra_state_attributes": {
@@ -2248,7 +2260,11 @@
      "state_of_charge_change": null,
      "state_of_charge_final": null
     },
-    "native_value": null
+    "native_value": null,
+    "translation_placeholders": {
+     "account": "A-1B2C3D4E",
+     "device": "00000000-0000-0000-0000-000000000001"
+    }
    },
    "OctopusVehicleBatterySizeSensor": {
     "extra_state_attributes": {
@@ -2395,7 +2411,11 @@
      "state_of_charge_change": null,
      "state_of_charge_final": null
     },
-    "native_value": null
+    "native_value": null,
+    "translation_placeholders": {
+     "account": "A-1B2C3D4E",
+     "device": "00000000-0000-0000-0000-000000000001"
+    }
    },
    "OctopusVehicleBatterySizeSensor": {
     "extra_state_attributes": {
@@ -2499,6 +2519,12 @@
      "target_day_of_week": "MONDAY",
      "target_percentage": 100,
      "target_time": "04:00:00"
+    }
+   },
+   "OctopusLastChargingSessionSensor(device)": {
+    "translation_placeholders": {
+     "account": "A-1B2C3D4E",
+     "device": "00000000-0000-0000-0000-000000000001"
     }
    },
    "OctopusVehicleBatterySizeSensor": {
@@ -2666,14 +2692,14 @@
      "dispatches": [
       {
        "end": null,
-       "energy_kwh": "3.0",
+       "energy_kwh": 3.0,
        "is_active": true,
        "start": "2026-12-01T22:30:00+00:00",
        "type": "BOOST"
       },
       {
        "end": "2026-12-02T03:00:00+00:00",
-       "energy_kwh": "12.5",
+       "energy_kwh": 12.5,
        "is_active": false,
        "start": "2026-12-02T01:00:00+00:00",
        "type": "SMART"
@@ -2699,7 +2725,7 @@
       },
       {
        "end": "2026-12-02T03:00:00+00:00",
-       "energy_kwh": "12.5",
+       "energy_kwh": 12.5,
        "is_active": false,
        "start": "2026-12-02T01:00:00+00:00",
        "type": "SMART"
@@ -2718,14 +2744,14 @@
      "dispatches": [
       {
        "end": "2026-12-01T23:30:00+00:00",
-       "energy_kwh": "3.0",
+       "energy_kwh": 3.0,
        "is_active": null,
        "start": "2026-12-01T22:30:00+00:00",
        "type": "BOOST"
       },
       {
        "end": "2026-12-02T03:00:00+00:00",
-       "energy_kwh": "12.5",
+       "energy_kwh": 12.5,
        "is_active": false,
        "start": "2026-12-02T01:00:00+00:00",
        "type": "SMART"
@@ -2744,14 +2770,14 @@
      "dispatches": [
       {
        "end": "2026-12-01T23:30:00+00:00",
-       "energy_kwh": "3.0",
+       "energy_kwh": 3.0,
        "is_active": true,
        "start": null,
        "type": "BOOST"
       },
       {
        "end": "2026-12-02T03:00:00+00:00",
-       "energy_kwh": "12.5",
+       "energy_kwh": 12.5,
        "is_active": false,
        "start": "2026-12-02T01:00:00+00:00",
        "type": "SMART"
@@ -2770,14 +2796,14 @@
      "dispatches": [
       {
        "end": "2026-12-01T23:30:00+00:00",
-       "energy_kwh": "3.0",
+       "energy_kwh": 3.0,
        "is_active": true,
        "start": "2026-12-01T22:30:00+00:00",
        "type": null
       },
       {
        "end": "2026-12-02T03:00:00+00:00",
-       "energy_kwh": "12.5",
+       "energy_kwh": 12.5,
        "is_active": false,
        "start": "2026-12-02T01:00:00+00:00",
        "type": "SMART"
@@ -2862,7 +2888,7 @@
    "OctopusEvNextDispatchStartSensor": {
     "extra_state_attributes": {
      "end": null,
-     "energy_kwh": "3.0",
+     "energy_kwh": 3.0,
      "type": "BOOST"
     }
    }
@@ -2890,7 +2916,7 @@
   "sensors": {
    "OctopusEvNextDispatchEndSensor": {
     "extra_state_attributes": {
-     "energy_kwh": "3.0",
+     "energy_kwh": 3.0,
      "start": null,
      "type": "BOOST"
     }
@@ -2905,7 +2931,7 @@
   "sensors": {
    "OctopusEvNextDispatchEndSensor": {
     "extra_state_attributes": {
-     "energy_kwh": "3.0",
+     "energy_kwh": 3.0,
      "start": "2026-12-01T22:30:00+00:00",
      "type": null
     }
@@ -2913,7 +2939,7 @@
    "OctopusEvNextDispatchStartSensor": {
     "extra_state_attributes": {
      "end": "2026-12-01T23:30:00+00:00",
-     "energy_kwh": "3.0",
+     "energy_kwh": 3.0,
      "type": null
     }
    }
@@ -4746,7 +4772,11 @@
      "state_of_charge_change": null,
      "state_of_charge_final": null
     },
-    "native_value": null
+    "native_value": null,
+    "translation_placeholders": {
+     "account": "A-1B2C3D4E",
+     "device": "00000000-0000-0000-0000-000000000001"
+    }
    },
    "OctopusLastUpdatedSensor(account)": {
     "native_value": null
@@ -8220,7 +8250,7 @@
     "available": true,
     "constructor": "ok",
     "extra_state_attributes": {
-     "energy_kwh": "3.0",
+     "energy_kwh": 3.0,
      "start": "2026-12-01T22:30:00+00:00",
      "type": "BOOST"
     },
@@ -8246,7 +8276,7 @@
     "constructor": "ok",
     "extra_state_attributes": {
      "end": "2026-12-01T23:30:00+00:00",
-     "energy_kwh": "3.0",
+     "energy_kwh": 3.0,
      "type": "BOOST"
     },
     "native_unit_of_measurement": null,
@@ -8275,14 +8305,14 @@
      "dispatches": [
       {
        "end": "2026-12-01T23:30:00+00:00",
-       "energy_kwh": "3.0",
+       "energy_kwh": 3.0,
        "is_active": true,
        "start": "2026-12-01T22:30:00+00:00",
        "type": "BOOST"
       },
       {
        "end": "2026-12-02T03:00:00+00:00",
-       "energy_kwh": "12.5",
+       "energy_kwh": 12.5,
        "is_active": false,
        "start": "2026-12-02T01:00:00+00:00",
        "type": "SMART"
@@ -8724,7 +8754,8 @@
     "native_unit_of_measurement": null,
     "native_value": 21.4,
     "translation_placeholders": {
-     "account": "A-1B2C3D4E"
+     "account": "A-1B2C3D4E",
+     "device": "My Car"
     },
     "unique_id": "octopus_A-1B2C3D4E_00000000-0000-0000-0000-000000000001_last_charging_session"
    },
@@ -8754,7 +8785,8 @@
     "native_unit_of_measurement": null,
     "native_value": null,
     "translation_placeholders": {
-     "account": "A-1B2C3D4E"
+     "account": "A-1B2C3D4E",
+     "device": "no-device"
     },
     "unique_id": "octopus_A-1B2C3D4E_no-device_last_charging_session"
    },
@@ -9303,7 +9335,11 @@
      "state_of_charge_change": null,
      "state_of_charge_final": null
     },
-    "native_value": null
+    "native_value": null,
+    "translation_placeholders": {
+     "account": "A-1B2C3D4E",
+     "device": "00000000-0000-0000-0000-000000000001"
+    }
    },
    "OctopusLastUpdatedSensor(account)": {
     "native_value": null

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+import re
 
 import aiohttp
 from homeassistant.config_entries import ConfigEntryState
@@ -37,6 +38,13 @@ from .util import mask_all
 
 _LOGGER = logging.getLogger(__name__)
 
+# Accounts of a login that are set up: each one is polled every 30 seconds,
+# and the answer decides how many there are.
+MAX_ACCOUNTS = 10
+# What an account number looks like (A-1234ABCD): it becomes a device name,
+# part of the unique IDs and of the stored entry.
+_ACCOUNT_NUMBER = re.compile(r"[A-Za-z0-9-]{1,32}")
+
 PLATFORMS: list[Platform] = [
     Platform.BINARY_SENSOR,
     Platform.EVENT,
@@ -59,36 +67,60 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
 async def _async_account_numbers(
     hass: HomeAssistant, entry: OctopusEnergyITConfigEntry, api: OctopusEnergyIT
 ) -> list[str]:
-    """Return the account numbers of the entry, discovering them if needed."""
-    account_numbers = list(entry.data.get("account_numbers") or [])
-    if not account_numbers and entry.data.get("account_number"):
-        account_numbers = [entry.data["account_number"]]
-    if account_numbers:
-        return account_numbers
+    """Return the account numbers of the login, asked at every setup.
+
+    An account added to the login after the first setup (a second supply
+    contract, a house move) is found at the next start or reload, and added
+    to the numbers stored in the entry, which are never dropped. When the
+    request fails those are used; without any, the setup is tried again
+    later.
+    """
+    stored = list(entry.data.get("account_numbers") or [])
+    if not stored and entry.data.get("account_number"):
+        stored = [entry.data["account_number"]]
 
     try:
         accounts = await api.fetch_accounts_with_initial_data()
     except OctopusEnergyITConnectionError as err:
+        if stored:
+            _LOGGER.debug("Could not ask for the accounts, using the stored ones")
+            return stored
         raise ConfigEntryNotReady(
             translation_domain=DOMAIN, translation_key="cannot_connect"
         ) from err
-    if not accounts:
+    found = [
+        account["number"]
+        for account in accounts or []
+        if isinstance(account, dict)
+        and isinstance(account.get("number"), str)
+        and _ACCOUNT_NUMBER.fullmatch(account["number"])
+    ]
+    # The stored accounts stay, in their order (the first one names the
+    # entry's devices): an answer that came in part, or in another order,
+    # must not drop or move them. New ones are added after them.
+    numbers = list(dict.fromkeys([*stored, *found]))
+    if len(numbers) > MAX_ACCOUNTS:
+        _LOGGER.warning(
+            "The login has %d accounts: only the first %d are used",
+            len(numbers),
+            MAX_ACCOUNTS,
+        )
+        numbers = numbers[:MAX_ACCOUNTS]
+    if not numbers:
         raise ConfigEntryNotReady(
             translation_domain=DOMAIN, translation_key="no_accounts"
         )
-    account_numbers = [account["number"] for account in accounts]
-    _LOGGER.info(
-        "Found %d accounts: %s", len(account_numbers), mask_all(account_numbers)
-    )
-    hass.config_entries.async_update_entry(
-        entry,
-        data={
-            **entry.data,
-            "account_numbers": account_numbers,
-            "account_number": account_numbers[0],
-        },
-    )
-    return account_numbers
+    if numbers != stored:
+        _LOGGER.info("Found %d accounts: %s", len(numbers), mask_all(numbers))
+        hass.config_entries.async_update_entry(
+            entry,
+            data={
+                **entry.data,
+                "account_numbers": numbers,
+                "account_number": numbers[0],
+            },
+        )
+    return numbers
 
 
 async def async_setup_entry(

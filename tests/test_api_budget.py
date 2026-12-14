@@ -4,6 +4,8 @@ from __future__ import annotations
 
 from unittest.mock import AsyncMock, patch
 
+import pytest
+
 from custom_components.octopus_energy_it import octopus_energy_it as client_mod
 from custom_components.octopus_energy_it.cache import TimedCache
 from custom_components.octopus_energy_it.octopus_energy_it import OctopusEnergyIT
@@ -308,6 +310,60 @@ async def test_failed_full_query_reuses_cached_account():
 
     result, _ = await _fetch(api, [{"data": {"account": None, "devices": [DEVICE]}}])
     assert result["account"] == first["account"]
+
+
+@pytest.mark.parametrize(
+    "failure",
+    [None, {"data": None, "errors": [{"message": "boom"}]}, RuntimeError("x")],
+    ids=["no answer", "errors without data", "exception"],
+)
+async def test_failed_query_keeps_the_last_known_account_for_a_while(failure):
+    """#55: one failed poll made every entity unavailable for that cycle."""
+    api = _api()
+    first, _ = await _fetch(api, [_full()])
+    plan = [{"start": "2026-11-06T18:30:00+00:00"}]
+    api._last_dispatches[DEVICE["id"]] = plan
+
+    result, _ = await _fetch(api, [failure])
+
+    assert result["account"] == first["account"]
+    assert result["devices"] == [DEVICE]
+    assert result["dispatches"] == {DEVICE["id"]: plan}
+
+
+async def test_failed_query_is_a_failure_after_the_grace_time():
+    """An outage must show: the last known data is not served for ever."""
+    api = _api()
+    await _fetch(api, [_full()])
+    api._account_answered_at["A-1"] -= client_mod.ACCOUNT_OUTAGE_GRACE + 1
+
+    result, _ = await _fetch(api, [None])
+
+    assert result is None
+
+
+async def test_an_answer_that_cannot_be_read_does_not_renew_the_grace_time():
+    api = _api()
+    await _fetch(api, [_full()])
+    api._account_answered_at["A-1"] -= client_mod.ACCOUNT_OUTAGE_GRACE - 1
+
+    kept, _ = await _fetch(api, [{"data": ["not", "an", "object"]}])
+    assert kept is not None
+    api._account_answered_at["A-1"] -= 2
+
+    result, _ = await _fetch(api, [{"data": ["not", "an", "object"]}])
+    assert result is None
+
+
+async def test_failed_query_is_a_failure_without_known_data_or_credentials():
+    api = _api()
+    result, _ = await _fetch(api, [None])
+    assert result is None
+
+    await _fetch(api, [_full()])
+    api.auth_failed = True
+    result, _ = await _fetch(api, [None])
+    assert result is None
 
 
 def test_devices_query_is_the_devices_block_of_the_full_query():

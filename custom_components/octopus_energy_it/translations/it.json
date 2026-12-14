@@ -279,7 +279,7 @@
         "name": "Ricariche pianificate"
       },
       "last_charging_session": {
-        "name": "Ultima sessione di ricarica"
+        "name": "Ultima sessione di ricarica ({device})"
       },
       "electricity_last_bill": {
         "name": "Ultima bolletta luce"
@@ -331,15 +331,15 @@
     },
     "switch": {
       "ev_charge_smart_control": {
-        "name": "Controllo smart EV"
+        "name": "Controllo smart EV ({device})"
       },
       "ev_boost_charge": {
-        "name": "Ricarica immediata"
+        "name": "Ricarica immediata ({device})"
       }
     },
     "number": {
       "ev_charge_target_number": {
-        "name": "Carica da aggiungere a EV"
+        "name": "Carica da aggiungere a EV ({device})"
       },
       "smart_charging_discount": {
         "name": "Sconto Intelligent Octopus"
@@ -350,7 +350,7 @@
     },
     "select": {
       "ev_ready_time_select": {
-        "name": "Orario fine ricarica EV"
+        "name": "Orario fine ricarica EV ({device})"
       }
     },
     "event": {

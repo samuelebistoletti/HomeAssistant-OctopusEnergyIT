@@ -211,9 +211,6 @@ class OctopusEnergyITDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]
 
     async def _async_update_data(self) -> dict[str, Any]:
         """Fetch data for all accounts; failing accounts are skipped."""
-        if self.public_products_coordinator.data is None:
-            await self.public_products_coordinator.async_request_refresh()
-
         all_accounts_data: dict[str, Any] = {}
         for account_number in self.account_numbers:
             try:

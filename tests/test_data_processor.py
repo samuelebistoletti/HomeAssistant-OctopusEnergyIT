@@ -549,7 +549,7 @@ class TestProcessApiDataDispatches:
             {
                 "start": first["start"],
                 "end": first["end"],
-                "deltaKwh": "7.5",
+                "deltaKwh": 7.5,  # a number, not the API text (#55)
                 "type": "SMART",
                 "meta": {"deviceId": "dev-1"},
             },
@@ -562,7 +562,7 @@ class TestProcessApiDataDispatches:
             },
         ]
         assert planned_dispatches(data["dispatches"]) == result["planned_dispatches"]
-        assert result["dispatch_window"]["energy_kwh"] == "7.5"
+        assert result["dispatch_window"]["energy_kwh"] == 7.5
 
     def test_dispatches_shorter_than_the_minimum_are_left_out(self):
         short = self._raw(1, 1.1)

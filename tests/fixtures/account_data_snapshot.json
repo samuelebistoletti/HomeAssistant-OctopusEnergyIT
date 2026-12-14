@@ -607,14 +607,14 @@
  "dispatch_slots": [
   {
    "end": "2026-12-01T23:30:00+00:00",
-   "energy_kwh": "3.0",
+   "energy_kwh": 3.0,
    "is_active": true,
    "start": "2026-12-01T22:30:00+00:00",
    "type": "BOOST"
   },
   {
    "end": "2026-12-02T03:00:00+00:00",
-   "energy_kwh": "12.5",
+   "energy_kwh": 12.5,
    "is_active": false,
    "start": "2026-12-02T01:00:00+00:00",
    "type": "SMART"
@@ -622,7 +622,7 @@
  ],
  "dispatch_window": {
   "end": "2026-12-01 23:30:00+00:00",
-  "energy_kwh": "3.0",
+  "energy_kwh": 3.0,
   "start": "2026-12-01 22:30:00+00:00",
   "type": "BOOST"
  },
@@ -989,7 +989,7 @@
  },
  "planned_dispatches": [
   {
-   "deltaKwh": "12.5",
+   "deltaKwh": 12.5,
    "end": "2026-12-02T03:00:00+00:00",
    "meta": {
     "deviceId": "00000000-0000-0000-0000-000000000001"
@@ -998,7 +998,7 @@
    "type": "SMART"
   },
   {
-   "deltaKwh": "3.0",
+   "deltaKwh": 3.0,
    "end": "2026-12-01T23:30:00+00:00",
    "meta": {
     "deviceId": "00000000-0000-0000-0000-000000000001"

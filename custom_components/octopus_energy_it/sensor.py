@@ -32,7 +32,7 @@ from .entity import (
     resolve_account_numbers,
 )
 from .tariff_comparison import compare_offers, electricity_usage, gas_usage
-from .util import mask, mask_all, to_float, web_url
+from .util import mask, mask_all, one_line, to_float, web_url
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -1311,6 +1311,14 @@ class OctopusLastChargingSessionSensor(OctopusCoordinatorEntity, SensorEntity):
     def _session(self) -> dict[str, Any] | None:
         device = find_device(self.coordinator, self._account_number, self._device_id)
         return device.get("lastChargingSession") if device else None
+
+    @property
+    def translation_placeholders(self) -> dict[str, str]:
+        """Name the device: an account can have an EV and a charger."""
+        placeholders = super().translation_placeholders
+        device = find_device(self.coordinator, self._account_number, self._device_id)
+        placeholders["device"] = one_line((device or {}).get("name") or self._device_id)
+        return placeholders
 
     @property
     def native_value(self) -> float | None:

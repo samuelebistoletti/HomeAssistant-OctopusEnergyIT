@@ -26,7 +26,7 @@ from .entity import (
     get_account_data,
     resolve_account_numbers,
 )
-from .util import to_float
+from .util import one_line, to_float
 
 
 async def async_setup_entry(
@@ -110,7 +110,7 @@ class OctopusDeviceChargeTargetNumber(
     def translation_placeholders(self) -> dict[str, str]:
         placeholders = super().translation_placeholders
         device = self._current_device()
-        placeholders["device"] = (device or {}).get("name") or self._device_id
+        placeholders["device"] = one_line((device or {}).get("name") or self._device_id)
         return placeholders
 
     # NumberEntity API ----------------------------------------------------

@@ -333,7 +333,8 @@ def planned_dispatches(
         {
             "start": dispatch.get("start"),
             "end": dispatch.get("end"),
-            "deltaKwh": dispatch.get("energyAddedKwh"),
+            # Kraken sends a decimal as text, e.g. "-29.43".
+            "deltaKwh": to_float(dispatch.get("energyAddedKwh")),
             "type": dispatch.get("type", "UNKNOWN"),
             "meta": {"deviceId": device_id},
         }

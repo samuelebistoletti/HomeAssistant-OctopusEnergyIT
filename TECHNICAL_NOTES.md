@@ -5,7 +5,7 @@
 ### API References
 
 - Official documentation: [Octopus Energy Italy developer portal](https://developer.oeit-kraken.energy/)
-- GraphQL endpoint: `https://api.oeit-kraken.energy/v1/graphql/` — accessed via a small in-tree `aiohttp`-based client (`_GraphQLClient` in `octopus_energy_it.py`); the integration declares no external `requirements` in `manifest.json`. Each config entry gets a dedicated `aiohttp` session, created in `async_setup_entry` with `async_create_clientsession(hass, cookie_jar=aiohttp.DummyCookieJar())`: Home Assistant's shared session kept Kraken's AWS load-balancer stickiness cookies (`AWSALB`, `AWSALBTG`), which pinned the client to one backend and caused 403s until a restart. The public-tariffs coordinator still scrapes the website with the shared session. The client applies a 30 s timeout and retries once on transport errors; a plain HTTP 4xx other than 429 is not retried, and a refused login waits `LOGIN_BLOCKED_COOLDOWN` (5 minutes) before the next attempt
+- GraphQL endpoint: `https://api.oeit-kraken.energy/v1/graphql/` — accessed via a small in-tree `aiohttp`-based client (`_GraphQLClient` in `octopus_energy_it.py`); the integration declares no external `requirements` in `manifest.json`. Each config entry gets a dedicated `aiohttp` session, created in `async_setup_entry` with `async_create_clientsession(hass, cookie_jar=aiohttp.DummyCookieJar())` (the config flow validates the credentials on one of the same kind): Home Assistant's shared session kept Kraken's AWS load-balancer stickiness cookies (`AWSALB`, `AWSALBTG`), which pinned the client to one backend and caused 403s until a restart. The public-tariffs coordinator still scrapes the website with the shared session. The client applies a 30 s timeout and retries once on transport errors; a plain HTTP 4xx other than 429 is not retried, and a refused login waits `LOGIN_BLOCKED_COOLDOWN` (5 minutes) before the next attempt
 - Schema: `tests/fixtures/oeit_graphql_schema.json` (refresh with `uv run --with graphql-core scripts/update-graphql-schema`). `tests/test_graphql_schema.py` validates every query and mutation against it and fails on deprecated fields, except those listed in `_ALLOWED_DEPRECATED`. Kraken hides `email`/`password` of `ObtainJSONWebTokenInput` from introspection, although the API accepts them
 
 ### Key Files
@@ -55,7 +55,7 @@ Requests go through three layers in `octopus_energy_it.py`:
 
 | Reader | When the request fails |
 |--------|------------------------|
-| `fetch_all_data` | returns None (the coordinator skips the account); a failed `devices` field keeps the last devices; without an account in the answer the cached one is used |
+| `fetch_all_data` | the last known account, devices and dispatches (`_last_known`) for `ACCOUNT_OUTAGE_GRACE` (5 min) after the last answer, then None (the coordinator skips the account); never while the credentials are rejected. A failed `devices` field keeps the last devices; without an account in the answer the cached one is used |
 | `fetch_flex_planned_dispatches` | the last plan of the device (rate limit of 5 requests a minute) |
 | `fetch_bills` | the cached bills, asked again after `READINGS_REFRESH` (30 min) and not a whole `BILLS_REFRESH` (after `RETRY_AFTER_FAILURE` while no bill was read yet); a single malformed bill (null node plus an error) does not lose the others |
 | `fetch_charging_sessions` | the cached sessions, asked again after `RETRY_AFTER_FAILURE` (5 min) |
@@ -156,6 +156,10 @@ The `TokenManager` class in `octopus_energy_it.py` handles the full token lifecy
 - Fallback to a fixed 50-minute interval if the token is not a decodable JWT
 - Tokens are stored **in memory only** — never persisted to disk or config entry
 - Never call `_get_graphql_client()` directly from platform code — always use the public API methods (e.g. `api.update_boost_charge()`) which handle automatic token refresh
+
+### Accounts and login
+
+`_async_account_numbers` (`__init__.py`) asks for the accounts of the login at every setup and adds the new ones after those stored in the entry, up to `MAX_ACCOUNTS`. The stored ones are never dropped and keep their order: the first account carries the public tariff sensors, and the first one with a smart device the two per-login numbers (their `unique_id` holds its number). A number that does not look like one is ignored. `login()` tries the refresh token, then the password. A refresh that Kraken rate limits (`KT-CT-1199`) keeps the token and does not send the password; a login attempt without an answer gives up at once instead of retrying inside the login lock. Both wait `LOGIN_RETRY_WAIT` before the next login; a plain HTTP 4xx waits `LOGIN_BLOCKED_COOLDOWN`. A rate limit on the password login is still retried with backoff, up to `LOGIN_RETRIES`.
 
 ### Register statistics
 

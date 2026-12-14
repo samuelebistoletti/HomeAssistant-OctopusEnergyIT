@@ -279,7 +279,7 @@
         "name": "Planned EV dispatches"
       },
       "last_charging_session": {
-        "name": "Last charging session"
+        "name": "Last charging session ({device})"
       },
       "electricity_last_bill": {
         "name": "Last electricity bill"
@@ -331,15 +331,15 @@
     },
     "switch": {
       "ev_charge_smart_control": {
-        "name": "EV smart control"
+        "name": "EV smart control ({device})"
       },
       "ev_boost_charge": {
-        "name": "Immediate charging"
+        "name": "Immediate charging ({device})"
       }
     },
     "number": {
       "ev_charge_target_number": {
-        "name": "Energy to add to EV"
+        "name": "Energy to add to EV ({device})"
       },
       "smart_charging_discount": {
         "name": "Intelligent Octopus discount"
@@ -350,7 +350,7 @@
     },
     "select": {
       "ev_ready_time_select": {
-        "name": "EV charge end time"
+        "name": "EV charge end time ({device})"
       }
     },
     "event": {

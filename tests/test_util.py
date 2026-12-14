@@ -117,3 +117,11 @@ def test_web_url_passes_only_a_web_address(value, schemes, expected):
 )
 def test_plain_text_is_one_short_line_without_markup(value, expected):
     assert plain_text(value) == expected
+
+
+def test_one_line_is_short_printable_text_without_escapes():
+    from custom_components.octopus_energy_it.util import one_line
+
+    assert one_line("Tesla\nModel\x00 3 (blue)") == "Tesla Model 3 (blue)"
+    assert one_line(None) == ""
+    assert len(one_line("x" * 100)) == 40

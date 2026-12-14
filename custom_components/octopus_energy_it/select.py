@@ -23,6 +23,7 @@ from .entity import (
     get_account_data,
     resolve_account_numbers,
 )
+from .util import one_line
 
 
 def _build_time_options(device: dict[str, Any] | None) -> list[str]:
@@ -123,7 +124,7 @@ class OctopusDeviceTargetTimeSelect(
     def translation_placeholders(self) -> dict[str, str]:
         placeholders = super().translation_placeholders
         device = self._current_device()
-        placeholders["device"] = (device or {}).get("name") or self._device_id
+        placeholders["device"] = one_line((device or {}).get("name") or self._device_id)
         return placeholders
 
     # SelectEntity API ----------------------------------------------------

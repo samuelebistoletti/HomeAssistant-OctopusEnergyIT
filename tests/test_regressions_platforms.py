@@ -304,3 +304,62 @@ def test_public_tariff_recorded_attributes_ignore_the_signed_terms_link():
     second = _recorded_attributes(sensor)
 
     assert first == second
+
+
+def _device_entities():
+    """One entity of each class that is named after its smart device."""
+    from custom_components.octopus_energy_it.number import (
+        OctopusDeviceChargeTargetNumber,
+    )
+    from custom_components.octopus_energy_it.select import OctopusDeviceTargetTimeSelect
+    from custom_components.octopus_energy_it.sensor import (
+        OctopusLastChargingSessionSensor,
+    )
+    from custom_components.octopus_energy_it.switch import (
+        BoostChargeSwitch,
+        OctopusSwitch,
+    )
+
+    device = {
+        "id": "dev-1",
+        "name": "Tesla\nModel 3",
+        "deviceType": "ELECTRIC_VEHICLES",
+    }
+    coordinator = _coordinator({"devices": [device]})
+    api = MagicMock()
+    return {
+        ("switch", "ev_charge_smart_control"): OctopusSwitch(
+            api, device, coordinator, ACCOUNT
+        ),
+        ("switch", "ev_boost_charge"): BoostChargeSwitch(
+            coordinator, api, "dev-1", device["name"], ACCOUNT
+        ),
+        ("number", "ev_charge_target_number"): OctopusDeviceChargeTargetNumber(
+            ACCOUNT, "dev-1", coordinator, api
+        ),
+        ("select", "ev_ready_time_select"): OctopusDeviceTargetTimeSelect(
+            ACCOUNT, "dev-1", coordinator, api
+        ),
+        ("sensor", "last_charging_session"): OctopusLastChargingSessionSensor(
+            ACCOUNT, coordinator, "dev-1"
+        ),
+    }
+
+
+@pytest.mark.parametrize(
+    "path", ["strings.json", "translations/en.json", "translations/it.json"]
+)
+def test_the_entities_of_a_smart_device_are_named_after_it(path):
+    """#55: an EV and a charger on one account had entities with the same names."""
+    import json
+    from pathlib import Path
+
+    root = Path(__file__).parent.parent / "custom_components" / "octopus_energy_it"
+    names = json.loads((root / path).read_text())["entity"]
+    for (platform, key), entity in _device_entities().items():
+        name = names[platform][key]["name"]
+        assert entity._attr_translation_key == key
+        # One line: the device name comes from the API.
+        assert name.format(**entity.translation_placeholders).endswith(
+            "(Tesla Model 3)"
+        ), (platform, key)

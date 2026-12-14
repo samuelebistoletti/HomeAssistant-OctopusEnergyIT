@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from datetime import datetime
+import math
 import re
 from typing import Any
 from urllib.parse import urlsplit
@@ -14,14 +15,16 @@ def to_float(value: Any) -> float | None:
     """Return *value* as a float, None when it is missing or not a number.
 
     Accepts the decimal strings of the API and the comma decimals of the
-    public tariff page.
+    public tariff page. "NaN" and "Infinity" are not numbers: NaN is not
+    even equal to itself, so it reads as a change at every comparison.
     """
     if value is None or isinstance(value, bool):
         return None
     try:
-        return float(str(value).replace(",", "."))
+        number = float(str(value).replace(",", "."))
     except ValueError:
         return None
+    return number if math.isfinite(number) else None
 
 
 def parse_utc(value: Any) -> datetime | None:
@@ -98,10 +101,20 @@ def plain_text(value: Any, limit: int = 40) -> str:
     would make a link (also from a bare address), an image or a tag is
     escaped.
     """
+    return _MARKUP.sub(r"\\\1", one_line(value, limit))
+
+
+def one_line(value: Any, limit: int = 40) -> str:
+    """Return *value* as one short line of printable text.
+
+    For a text of an API answer shown as plain text, such as a device name
+    in an entity name: line breaks and control characters become spaces and
+    the text is cut to *limit* characters.
+    """
     text = "" if value is None else str(value)
     text = " ".join(
         "".join(char if char.isprintable() else " " for char in text).split()
     )
     if len(text) > limit:
         text = text[: limit - 1].rstrip() + "…"
-    return _MARKUP.sub(r"\\\1", text)
+    return text

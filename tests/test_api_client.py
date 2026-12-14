@@ -259,24 +259,40 @@ class TestLogin:
         assert result is True
         execute_mock.assert_not_called()
 
-    async def test_login_non_dict_response_retries(self):
-        """A non-dict response (e.g. None) should trigger retry logic."""
+    async def test_login_without_an_answer_gives_up_at_once(self):
+        """#55: five attempts of a minute each held the login lock for minutes.
+
+        The request seam already sent it twice; the next update tries again.
+        """
         api = _make_api()
-        call_count = 0
-
-        async def _mock_execute(*args, **kwargs):
-            nonlocal call_count
-            call_count += 1
-            # non-dict triggers continue path
-
+        execute = AsyncMock(return_value=None)
+        sleep = AsyncMock()
         with (
-            patch.object(api, "_execute_graphql", new=_mock_execute),
-            patch("asyncio.sleep", new=AsyncMock()),
+            patch.object(api, "_execute_graphql", new=execute),
+            patch("asyncio.sleep", new=sleep),
         ):
             result = await api.login()
 
         assert result is False
-        assert call_count == 5
+        execute.assert_awaited_once()
+        sleep.assert_not_awaited()
+        assert api.auth_failed is False
+
+        # Every request of an update would otherwise send the password again.
+        with patch.object(api, "_execute_graphql", new=execute):
+            assert await api.login() is False
+        execute.assert_awaited_once()
+
+    async def test_login_refused_with_http_4xx_still_starts_the_cooldown(self):
+        api = _make_api()
+
+        async def _refused(*args, **kwargs):
+            api._last_http_error = 403
+
+        with patch.object(api, "_execute_graphql", new=_refused):
+            assert await api.login() is False
+
+        assert api._login_blocked_until > 0
 
 
 # ---------------------------------------------------------------------------
@@ -344,6 +360,20 @@ class TestRefreshToken:
 
         assert execute.await_args_list[1].kwargs["query"] == _mod.LOGIN_MUTATION
         assert api._token_manager.refresh_token == "refresh-1"
+
+    async def test_rate_limited_refresh_keeps_the_token_and_the_password(self):
+        """#55: a rate limit dropped the refresh token and sent the password."""
+        api = _make_api()
+        api._token_manager.set_refresh_token("refresh-1", _REFRESH_EXP)
+        execute = AsyncMock(return_value=_error_response("KT-CT-1199"))
+        with patch.object(api, "_execute_graphql", new=execute):
+            assert await api.login() is False
+
+        execute.assert_awaited_once()
+        assert execute.await_args.kwargs["variables"] == {"refreshToken": "refresh-1"}
+        assert api._token_manager.refresh_token == "refresh-1"
+        assert api.auth_failed is False
+        assert api._login_blocked_until > 0
 
     def test_mask_token_response_masks_refresh_token(self):
         masked = OctopusEnergyIT._mask_token_response(

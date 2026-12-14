@@ -701,3 +701,22 @@ def test_signed_path_lifetime():
     assert path == f"/api/octopus_energy_it/bill_pdf/e/{ACCOUNT}/1"
     assert lifetime == timedelta(days=1)
     assert sign.call_args.kwargs == {"use_content_user": True}
+
+
+def test_cubic_metres_is_a_gas_unit():
+    """#55: ``cubicMetres`` is a unit of the schema; only the number said "gas"."""
+    raw = {
+        "id": "1",
+        "identifier": "X-1",
+        "transactions": {
+            "edges": [
+                {
+                    "node": {
+                        "__typename": "BillCharge",
+                        "consumption": {"unit": "cubicMetres", "quantity": "3"},
+                    }
+                }
+            ]
+        },
+    }
+    assert parse_bill(raw)["commodity"] == "gas"

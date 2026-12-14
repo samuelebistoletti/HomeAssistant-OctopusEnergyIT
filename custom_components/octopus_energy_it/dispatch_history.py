@@ -17,7 +17,7 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers.storage import Store
 
 from .const import DOMAIN
-from .util import parse_utc
+from .util import parse_utc, to_float
 
 STORAGE_VERSION = 1
 RETENTION = timedelta(days=7)
@@ -46,7 +46,11 @@ class DispatchHistory:
         """Read the stored history."""
         stored = await self._store.async_load() or {}
         self._dispatches = {
-            f"{item['device_id']}|{item['start']}": item
+            # The energy was stored as the API text before it became a number.
+            f"{item['device_id']}|{item['start']}": {
+                **item,
+                "energy_kwh": to_float(item.get("energy_kwh")),
+            }
             for item in stored.get("dispatches") or []
             if item.get("device_id") and item.get("start")
         }

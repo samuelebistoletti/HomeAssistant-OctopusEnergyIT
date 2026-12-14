@@ -21,7 +21,7 @@ from .entity import (
     find_device,
     resolve_account_numbers,
 )
-from .util import mask, mask_all
+from .util import mask, mask_all, one_line
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -209,7 +209,7 @@ class OctopusSwitch(OctopusPendingStateMixin, OctopusCoordinatorEntity, SwitchEn
     @property
     def translation_placeholders(self) -> dict[str, str]:
         placeholders = super().translation_placeholders
-        placeholders["device"] = self._device_name
+        placeholders["device"] = one_line(self._device_name)
         return placeholders
 
 
@@ -257,7 +257,7 @@ class BoostChargeSwitch(
     @property
     def translation_placeholders(self) -> dict[str, str]:
         placeholders = super().translation_placeholders
-        placeholders["device"] = self._device_name
+        placeholders["device"] = one_line(self._device_name)
         return placeholders
 
     async def async_turn_on(self, **kwargs: Any) -> None:

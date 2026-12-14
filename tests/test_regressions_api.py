@@ -400,6 +400,7 @@ async def test_public_tariffs_keep_an_owner_when_the_owner_entry_reloads():
     api = MagicMock()
     api.auth_failed = False
     api.authenticate = AsyncMock()
+    api.fetch_accounts_with_initial_data = AsyncMock(return_value=[])
     public = SimpleNamespace(data={}, async_request_refresh=AsyncMock())
     with (
         patch.object(init_mod, "OctopusEnergyIT", return_value=api),
