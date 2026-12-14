@@ -110,6 +110,7 @@
    },
    "OctopusElectricityStandingChargeSensor": {
     "available": false,
+    "native_unit_of_measurement": null,
     "native_value": null
    },
    "OctopusEvNextDispatchEndSensor": {
@@ -162,6 +163,7 @@
    },
    "OctopusGasStandingChargeSensor": {
     "available": false,
+    "native_unit_of_measurement": null,
     "native_value": null
    },
    "OctopusHeatBalanceSensor": {
@@ -2041,7 +2043,7 @@
   ],
   "sensors": {
    "OctopusEVChargeStatusSensor": {
-    "available": null,
+    "available": false,
     "extra_state_attributes": {
      "account_number": "A-1B2C3D4E",
      "allow_grid_export": null,
@@ -2126,7 +2128,7 @@
   ],
   "sensors": {
    "OctopusEVChargeStatusSensor": {
-    "available": [],
+    "available": false,
     "extra_state_attributes": {
      "account_number": "A-1B2C3D4E",
      "allow_grid_export": null,
@@ -2211,7 +2213,7 @@
   ],
   "sensors": {
    "OctopusEVChargeStatusSensor": {
-    "available": null,
+    "available": false,
     "extra_state_attributes": {
      "account_number": "A-1B2C3D4E",
      "allow_grid_export": null,
@@ -2256,141 +2258,10 @@
   }
  },
  "devices.capabilities = None": {
-  "sensors": {
-   "OctopusEVChargeStatusSensor": {
-    "available": [
-     {
-      "capabilities": null,
-      "chargingSessions": [
-       {
-        "cost": 2.97,
-        "currency": "EUR",
-        "end": "2026-11-06T03:30:00+00:00",
-        "energy_kwh": 21.4,
-        "soc_change": 35.0,
-        "soc_final": 80.0,
-        "start": "2026-11-05T22:00:00+00:00",
-        "type": "SMART"
-       }
-      ],
-      "deviceType": "ELECTRIC_VEHICLES",
-      "id": "00000000-0000-0000-0000-000000000001",
-      "integrationDeviceId": "ext-1",
-      "lastChargingSession": {
-       "cost": 2.97,
-       "currency": "EUR",
-       "end": "2026-11-06T03:30:00+00:00",
-       "energy_kwh": 21.4,
-       "soc_change": 35.0,
-       "soc_final": 80.0,
-       "start": "2026-11-05T22:00:00+00:00",
-       "type": "SMART"
-      },
-      "make": "Test",
-      "name": "My Car",
-      "preferenceSetting": {
-       "scheduleSettings": [
-        {
-         "max": 100,
-         "min": 10,
-         "step": 5,
-         "timeFrom": "04:00",
-         "timeStep": 30,
-         "timeTo": "17:00"
-        }
-       ]
-      },
-      "preferences": {
-       "mode": "CHARGE",
-       "schedules": [
-        {
-         "dayOfWeek": "MONDAY",
-         "max": 100,
-         "min": 10,
-         "time": "04:00:00"
-        }
-       ]
-      },
-      "provider": "TEST",
-      "status": {
-       "current": "LIVE",
-       "currentState": "SMART_CONTROL_IN_PROGRESS",
-       "isSuspended": false
-      },
-      "vehicleBatterySize": "75.0",
-      "vehicleVariant": {
-       "batterySize": "75.0",
-       "model": "Model X"
-      }
-     }
-    ]
-   }
-  }
+  "sensors": {}
  },
  "devices.chargingSessions = None": {
-  "sensors": {
-   "OctopusEVChargeStatusSensor": {
-    "available": [
-     {
-      "capabilities": [
-       {
-        "__typename": "FlexTriggerBoostChargeCapability"
-       }
-      ],
-      "chargingSessions": null,
-      "deviceType": "ELECTRIC_VEHICLES",
-      "id": "00000000-0000-0000-0000-000000000001",
-      "integrationDeviceId": "ext-1",
-      "lastChargingSession": {
-       "cost": 2.97,
-       "currency": "EUR",
-       "end": "2026-11-06T03:30:00+00:00",
-       "energy_kwh": 21.4,
-       "soc_change": 35.0,
-       "soc_final": 80.0,
-       "start": "2026-11-05T22:00:00+00:00",
-       "type": "SMART"
-      },
-      "make": "Test",
-      "name": "My Car",
-      "preferenceSetting": {
-       "scheduleSettings": [
-        {
-         "max": 100,
-         "min": 10,
-         "step": 5,
-         "timeFrom": "04:00",
-         "timeStep": 30,
-         "timeTo": "17:00"
-        }
-       ]
-      },
-      "preferences": {
-       "mode": "CHARGE",
-       "schedules": [
-        {
-         "dayOfWeek": "MONDAY",
-         "max": 100,
-         "min": 10,
-         "time": "04:00:00"
-        }
-       ]
-      },
-      "provider": "TEST",
-      "status": {
-       "current": "LIVE",
-       "currentState": "SMART_CONTROL_IN_PROGRESS",
-       "isSuspended": false
-      },
-      "vehicleBatterySize": "75.0",
-      "vehicleVariant": {
-       "batterySize": "75.0",
-       "model": "Model X"
-      }
-     }
-    ]
-   }
-  }
+  "sensors": {}
  },
  "devices.deviceType = None": {
   "created": [
@@ -2436,80 +2307,7 @@
    "octopus_A-1B2C3D4E_readings_last_updated",
    "octopus_A-1B2C3D4E_vehicle_battery_size"
   ],
-  "sensors": {
-   "OctopusEVChargeStatusSensor": {
-    "available": [
-     {
-      "capabilities": [
-       {
-        "__typename": "FlexTriggerBoostChargeCapability"
-       }
-      ],
-      "chargingSessions": [
-       {
-        "cost": 2.97,
-        "currency": "EUR",
-        "end": "2026-11-06T03:30:00+00:00",
-        "energy_kwh": 21.4,
-        "soc_change": 35.0,
-        "soc_final": 80.0,
-        "start": "2026-11-05T22:00:00+00:00",
-        "type": "SMART"
-       }
-      ],
-      "deviceType": null,
-      "id": "00000000-0000-0000-0000-000000000001",
-      "integrationDeviceId": "ext-1",
-      "lastChargingSession": {
-       "cost": 2.97,
-       "currency": "EUR",
-       "end": "2026-11-06T03:30:00+00:00",
-       "energy_kwh": 21.4,
-       "soc_change": 35.0,
-       "soc_final": 80.0,
-       "start": "2026-11-05T22:00:00+00:00",
-       "type": "SMART"
-      },
-      "make": "Test",
-      "name": "My Car",
-      "preferenceSetting": {
-       "scheduleSettings": [
-        {
-         "max": 100,
-         "min": 10,
-         "step": 5,
-         "timeFrom": "04:00",
-         "timeStep": 30,
-         "timeTo": "17:00"
-        }
-       ]
-      },
-      "preferences": {
-       "mode": "CHARGE",
-       "schedules": [
-        {
-         "dayOfWeek": "MONDAY",
-         "max": 100,
-         "min": 10,
-         "time": "04:00:00"
-        }
-       ]
-      },
-      "provider": "TEST",
-      "status": {
-       "current": "LIVE",
-       "currentState": "SMART_CONTROL_IN_PROGRESS",
-       "isSuspended": false
-      },
-      "vehicleBatterySize": "75.0",
-      "vehicleVariant": {
-       "batterySize": "75.0",
-       "model": "Model X"
-      }
-     }
-    ]
-   }
-  }
+  "sensors": {}
  },
  "devices.id = None": {
   "created": [
@@ -2557,76 +2355,6 @@
   ],
   "sensors": {
    "OctopusEVChargeStatusSensor": {
-    "available": [
-     {
-      "capabilities": [
-       {
-        "__typename": "FlexTriggerBoostChargeCapability"
-       }
-      ],
-      "chargingSessions": [
-       {
-        "cost": 2.97,
-        "currency": "EUR",
-        "end": "2026-11-06T03:30:00+00:00",
-        "energy_kwh": 21.4,
-        "soc_change": 35.0,
-        "soc_final": 80.0,
-        "start": "2026-11-05T22:00:00+00:00",
-        "type": "SMART"
-       }
-      ],
-      "deviceType": "ELECTRIC_VEHICLES",
-      "id": null,
-      "integrationDeviceId": "ext-1",
-      "lastChargingSession": {
-       "cost": 2.97,
-       "currency": "EUR",
-       "end": "2026-11-06T03:30:00+00:00",
-       "energy_kwh": 21.4,
-       "soc_change": 35.0,
-       "soc_final": 80.0,
-       "start": "2026-11-05T22:00:00+00:00",
-       "type": "SMART"
-      },
-      "make": "Test",
-      "name": "My Car",
-      "preferenceSetting": {
-       "scheduleSettings": [
-        {
-         "max": 100,
-         "min": 10,
-         "step": 5,
-         "timeFrom": "04:00",
-         "timeStep": 30,
-         "timeTo": "17:00"
-        }
-       ]
-      },
-      "preferences": {
-       "mode": "CHARGE",
-       "schedules": [
-        {
-         "dayOfWeek": "MONDAY",
-         "max": 100,
-         "min": 10,
-         "time": "04:00:00"
-        }
-       ]
-      },
-      "provider": "TEST",
-      "status": {
-       "current": "LIVE",
-       "currentState": "SMART_CONTROL_IN_PROGRESS",
-       "isSuspended": false
-      },
-      "vehicleBatterySize": "75.0",
-      "vehicleVariant": {
-       "batterySize": "75.0",
-       "model": "Model X"
-      }
-     }
-    ],
     "extra_state_attributes": {
      "account_number": "A-1B2C3D4E",
      "allow_grid_export": null,
@@ -2680,146 +2408,10 @@
   }
  },
  "devices.integrationDeviceId = None": {
-  "sensors": {
-   "OctopusEVChargeStatusSensor": {
-    "available": [
-     {
-      "capabilities": [
-       {
-        "__typename": "FlexTriggerBoostChargeCapability"
-       }
-      ],
-      "chargingSessions": [
-       {
-        "cost": 2.97,
-        "currency": "EUR",
-        "end": "2026-11-06T03:30:00+00:00",
-        "energy_kwh": 21.4,
-        "soc_change": 35.0,
-        "soc_final": 80.0,
-        "start": "2026-11-05T22:00:00+00:00",
-        "type": "SMART"
-       }
-      ],
-      "deviceType": "ELECTRIC_VEHICLES",
-      "id": "00000000-0000-0000-0000-000000000001",
-      "integrationDeviceId": null,
-      "lastChargingSession": {
-       "cost": 2.97,
-       "currency": "EUR",
-       "end": "2026-11-06T03:30:00+00:00",
-       "energy_kwh": 21.4,
-       "soc_change": 35.0,
-       "soc_final": 80.0,
-       "start": "2026-11-05T22:00:00+00:00",
-       "type": "SMART"
-      },
-      "make": "Test",
-      "name": "My Car",
-      "preferenceSetting": {
-       "scheduleSettings": [
-        {
-         "max": 100,
-         "min": 10,
-         "step": 5,
-         "timeFrom": "04:00",
-         "timeStep": 30,
-         "timeTo": "17:00"
-        }
-       ]
-      },
-      "preferences": {
-       "mode": "CHARGE",
-       "schedules": [
-        {
-         "dayOfWeek": "MONDAY",
-         "max": 100,
-         "min": 10,
-         "time": "04:00:00"
-        }
-       ]
-      },
-      "provider": "TEST",
-      "status": {
-       "current": "LIVE",
-       "currentState": "SMART_CONTROL_IN_PROGRESS",
-       "isSuspended": false
-      },
-      "vehicleBatterySize": "75.0",
-      "vehicleVariant": {
-       "batterySize": "75.0",
-       "model": "Model X"
-      }
-     }
-    ]
-   }
-  }
+  "sensors": {}
  },
  "devices.lastChargingSession = None": {
   "sensors": {
-   "OctopusEVChargeStatusSensor": {
-    "available": [
-     {
-      "capabilities": [
-       {
-        "__typename": "FlexTriggerBoostChargeCapability"
-       }
-      ],
-      "chargingSessions": [
-       {
-        "cost": 2.97,
-        "currency": "EUR",
-        "end": "2026-11-06T03:30:00+00:00",
-        "energy_kwh": 21.4,
-        "soc_change": 35.0,
-        "soc_final": 80.0,
-        "start": "2026-11-05T22:00:00+00:00",
-        "type": "SMART"
-       }
-      ],
-      "deviceType": "ELECTRIC_VEHICLES",
-      "id": "00000000-0000-0000-0000-000000000001",
-      "integrationDeviceId": "ext-1",
-      "lastChargingSession": null,
-      "make": "Test",
-      "name": "My Car",
-      "preferenceSetting": {
-       "scheduleSettings": [
-        {
-         "max": 100,
-         "min": 10,
-         "step": 5,
-         "timeFrom": "04:00",
-         "timeStep": 30,
-         "timeTo": "17:00"
-        }
-       ]
-      },
-      "preferences": {
-       "mode": "CHARGE",
-       "schedules": [
-        {
-         "dayOfWeek": "MONDAY",
-         "max": 100,
-         "min": 10,
-         "time": "04:00:00"
-        }
-       ]
-      },
-      "provider": "TEST",
-      "status": {
-       "current": "LIVE",
-       "currentState": "SMART_CONTROL_IN_PROGRESS",
-       "isSuspended": false
-      },
-      "vehicleBatterySize": "75.0",
-      "vehicleVariant": {
-       "batterySize": "75.0",
-       "model": "Model X"
-      }
-     }
-    ]
-   },
    "OctopusLastChargingSessionSensor(device)": {
     "extra_state_attributes": {
      "cost": null,
@@ -2838,76 +2430,6 @@
  "devices.make = None": {
   "sensors": {
    "OctopusEVChargeStatusSensor": {
-    "available": [
-     {
-      "capabilities": [
-       {
-        "__typename": "FlexTriggerBoostChargeCapability"
-       }
-      ],
-      "chargingSessions": [
-       {
-        "cost": 2.97,
-        "currency": "EUR",
-        "end": "2026-11-06T03:30:00+00:00",
-        "energy_kwh": 21.4,
-        "soc_change": 35.0,
-        "soc_final": 80.0,
-        "start": "2026-11-05T22:00:00+00:00",
-        "type": "SMART"
-       }
-      ],
-      "deviceType": "ELECTRIC_VEHICLES",
-      "id": "00000000-0000-0000-0000-000000000001",
-      "integrationDeviceId": "ext-1",
-      "lastChargingSession": {
-       "cost": 2.97,
-       "currency": "EUR",
-       "end": "2026-11-06T03:30:00+00:00",
-       "energy_kwh": 21.4,
-       "soc_change": 35.0,
-       "soc_final": 80.0,
-       "start": "2026-11-05T22:00:00+00:00",
-       "type": "SMART"
-      },
-      "make": null,
-      "name": "My Car",
-      "preferenceSetting": {
-       "scheduleSettings": [
-        {
-         "max": 100,
-         "min": 10,
-         "step": 5,
-         "timeFrom": "04:00",
-         "timeStep": 30,
-         "timeTo": "17:00"
-        }
-       ]
-      },
-      "preferences": {
-       "mode": "CHARGE",
-       "schedules": [
-        {
-         "dayOfWeek": "MONDAY",
-         "max": 100,
-         "min": 10,
-         "time": "04:00:00"
-        }
-       ]
-      },
-      "provider": "TEST",
-      "status": {
-       "current": "LIVE",
-       "currentState": "SMART_CONTROL_IN_PROGRESS",
-       "isSuspended": false
-      },
-      "vehicleBatterySize": "75.0",
-      "vehicleVariant": {
-       "batterySize": "75.0",
-       "model": "Model X"
-      }
-     }
-    ],
     "extra_state_attributes": {
      "account_number": "A-1B2C3D4E",
      "allow_grid_export": null,
@@ -2950,76 +2472,6 @@
  "devices.name = None": {
   "sensors": {
    "OctopusEVChargeStatusSensor": {
-    "available": [
-     {
-      "capabilities": [
-       {
-        "__typename": "FlexTriggerBoostChargeCapability"
-       }
-      ],
-      "chargingSessions": [
-       {
-        "cost": 2.97,
-        "currency": "EUR",
-        "end": "2026-11-06T03:30:00+00:00",
-        "energy_kwh": 21.4,
-        "soc_change": 35.0,
-        "soc_final": 80.0,
-        "start": "2026-11-05T22:00:00+00:00",
-        "type": "SMART"
-       }
-      ],
-      "deviceType": "ELECTRIC_VEHICLES",
-      "id": "00000000-0000-0000-0000-000000000001",
-      "integrationDeviceId": "ext-1",
-      "lastChargingSession": {
-       "cost": 2.97,
-       "currency": "EUR",
-       "end": "2026-11-06T03:30:00+00:00",
-       "energy_kwh": 21.4,
-       "soc_change": 35.0,
-       "soc_final": 80.0,
-       "start": "2026-11-05T22:00:00+00:00",
-       "type": "SMART"
-      },
-      "make": "Test",
-      "name": null,
-      "preferenceSetting": {
-       "scheduleSettings": [
-        {
-         "max": 100,
-         "min": 10,
-         "step": 5,
-         "timeFrom": "04:00",
-         "timeStep": 30,
-         "timeTo": "17:00"
-        }
-       ]
-      },
-      "preferences": {
-       "mode": "CHARGE",
-       "schedules": [
-        {
-         "dayOfWeek": "MONDAY",
-         "max": 100,
-         "min": 10,
-         "time": "04:00:00"
-        }
-       ]
-      },
-      "provider": "TEST",
-      "status": {
-       "current": "LIVE",
-       "currentState": "SMART_CONTROL_IN_PROGRESS",
-       "isSuspended": false
-      },
-      "vehicleBatterySize": "75.0",
-      "vehicleVariant": {
-       "batterySize": "75.0",
-       "model": "Model X"
-      }
-     }
-    ],
     "extra_state_attributes": {
      "account_number": "A-1B2C3D4E",
      "allow_grid_export": null,
@@ -3060,133 +2512,11 @@
   }
  },
  "devices.preferenceSetting = None": {
-  "sensors": {
-   "OctopusEVChargeStatusSensor": {
-    "available": [
-     {
-      "capabilities": [
-       {
-        "__typename": "FlexTriggerBoostChargeCapability"
-       }
-      ],
-      "chargingSessions": [
-       {
-        "cost": 2.97,
-        "currency": "EUR",
-        "end": "2026-11-06T03:30:00+00:00",
-        "energy_kwh": 21.4,
-        "soc_change": 35.0,
-        "soc_final": 80.0,
-        "start": "2026-11-05T22:00:00+00:00",
-        "type": "SMART"
-       }
-      ],
-      "deviceType": "ELECTRIC_VEHICLES",
-      "id": "00000000-0000-0000-0000-000000000001",
-      "integrationDeviceId": "ext-1",
-      "lastChargingSession": {
-       "cost": 2.97,
-       "currency": "EUR",
-       "end": "2026-11-06T03:30:00+00:00",
-       "energy_kwh": 21.4,
-       "soc_change": 35.0,
-       "soc_final": 80.0,
-       "start": "2026-11-05T22:00:00+00:00",
-       "type": "SMART"
-      },
-      "make": "Test",
-      "name": "My Car",
-      "preferenceSetting": null,
-      "preferences": {
-       "mode": "CHARGE",
-       "schedules": [
-        {
-         "dayOfWeek": "MONDAY",
-         "max": 100,
-         "min": 10,
-         "time": "04:00:00"
-        }
-       ]
-      },
-      "provider": "TEST",
-      "status": {
-       "current": "LIVE",
-       "currentState": "SMART_CONTROL_IN_PROGRESS",
-       "isSuspended": false
-      },
-      "vehicleBatterySize": "75.0",
-      "vehicleVariant": {
-       "batterySize": "75.0",
-       "model": "Model X"
-      }
-     }
-    ]
-   }
-  }
+  "sensors": {}
  },
  "devices.preferences = None": {
   "sensors": {
    "OctopusEVChargeStatusSensor": {
-    "available": [
-     {
-      "capabilities": [
-       {
-        "__typename": "FlexTriggerBoostChargeCapability"
-       }
-      ],
-      "chargingSessions": [
-       {
-        "cost": 2.97,
-        "currency": "EUR",
-        "end": "2026-11-06T03:30:00+00:00",
-        "energy_kwh": 21.4,
-        "soc_change": 35.0,
-        "soc_final": 80.0,
-        "start": "2026-11-05T22:00:00+00:00",
-        "type": "SMART"
-       }
-      ],
-      "deviceType": "ELECTRIC_VEHICLES",
-      "id": "00000000-0000-0000-0000-000000000001",
-      "integrationDeviceId": "ext-1",
-      "lastChargingSession": {
-       "cost": 2.97,
-       "currency": "EUR",
-       "end": "2026-11-06T03:30:00+00:00",
-       "energy_kwh": 21.4,
-       "soc_change": 35.0,
-       "soc_final": 80.0,
-       "start": "2026-11-05T22:00:00+00:00",
-       "type": "SMART"
-      },
-      "make": "Test",
-      "name": "My Car",
-      "preferenceSetting": {
-       "scheduleSettings": [
-        {
-         "max": 100,
-         "min": 10,
-         "step": 5,
-         "timeFrom": "04:00",
-         "timeStep": 30,
-         "timeTo": "17:00"
-        }
-       ]
-      },
-      "preferences": null,
-      "provider": "TEST",
-      "status": {
-       "current": "LIVE",
-       "currentState": "SMART_CONTROL_IN_PROGRESS",
-       "isSuspended": false
-      },
-      "vehicleBatterySize": "75.0",
-      "vehicleVariant": {
-       "batterySize": "75.0",
-       "model": "Model X"
-      }
-     }
-    ],
     "extra_state_attributes": {
      "account_number": "A-1B2C3D4E",
      "allow_grid_export": null,
@@ -3212,80 +2542,7 @@
   }
  },
  "devices.provider = None": {
-  "sensors": {
-   "OctopusEVChargeStatusSensor": {
-    "available": [
-     {
-      "capabilities": [
-       {
-        "__typename": "FlexTriggerBoostChargeCapability"
-       }
-      ],
-      "chargingSessions": [
-       {
-        "cost": 2.97,
-        "currency": "EUR",
-        "end": "2026-11-06T03:30:00+00:00",
-        "energy_kwh": 21.4,
-        "soc_change": 35.0,
-        "soc_final": 80.0,
-        "start": "2026-11-05T22:00:00+00:00",
-        "type": "SMART"
-       }
-      ],
-      "deviceType": "ELECTRIC_VEHICLES",
-      "id": "00000000-0000-0000-0000-000000000001",
-      "integrationDeviceId": "ext-1",
-      "lastChargingSession": {
-       "cost": 2.97,
-       "currency": "EUR",
-       "end": "2026-11-06T03:30:00+00:00",
-       "energy_kwh": 21.4,
-       "soc_change": 35.0,
-       "soc_final": 80.0,
-       "start": "2026-11-05T22:00:00+00:00",
-       "type": "SMART"
-      },
-      "make": "Test",
-      "name": "My Car",
-      "preferenceSetting": {
-       "scheduleSettings": [
-        {
-         "max": 100,
-         "min": 10,
-         "step": 5,
-         "timeFrom": "04:00",
-         "timeStep": 30,
-         "timeTo": "17:00"
-        }
-       ]
-      },
-      "preferences": {
-       "mode": "CHARGE",
-       "schedules": [
-        {
-         "dayOfWeek": "MONDAY",
-         "max": 100,
-         "min": 10,
-         "time": "04:00:00"
-        }
-       ]
-      },
-      "provider": null,
-      "status": {
-       "current": "LIVE",
-       "currentState": "SMART_CONTROL_IN_PROGRESS",
-       "isSuspended": false
-      },
-      "vehicleBatterySize": "75.0",
-      "vehicleVariant": {
-       "batterySize": "75.0",
-       "model": "Model X"
-      }
-     }
-    ]
-   }
-  }
+  "sensors": {}
  },
  "devices.status = None": {
   "created": "RAISES AttributeError",
@@ -3296,151 +2553,11 @@
   }
  },
  "devices.vehicleBatterySize = None": {
-  "sensors": {
-   "OctopusEVChargeStatusSensor": {
-    "available": [
-     {
-      "capabilities": [
-       {
-        "__typename": "FlexTriggerBoostChargeCapability"
-       }
-      ],
-      "chargingSessions": [
-       {
-        "cost": 2.97,
-        "currency": "EUR",
-        "end": "2026-11-06T03:30:00+00:00",
-        "energy_kwh": 21.4,
-        "soc_change": 35.0,
-        "soc_final": 80.0,
-        "start": "2026-11-05T22:00:00+00:00",
-        "type": "SMART"
-       }
-      ],
-      "deviceType": "ELECTRIC_VEHICLES",
-      "id": "00000000-0000-0000-0000-000000000001",
-      "integrationDeviceId": "ext-1",
-      "lastChargingSession": {
-       "cost": 2.97,
-       "currency": "EUR",
-       "end": "2026-11-06T03:30:00+00:00",
-       "energy_kwh": 21.4,
-       "soc_change": 35.0,
-       "soc_final": 80.0,
-       "start": "2026-11-05T22:00:00+00:00",
-       "type": "SMART"
-      },
-      "make": "Test",
-      "name": "My Car",
-      "preferenceSetting": {
-       "scheduleSettings": [
-        {
-         "max": 100,
-         "min": 10,
-         "step": 5,
-         "timeFrom": "04:00",
-         "timeStep": 30,
-         "timeTo": "17:00"
-        }
-       ]
-      },
-      "preferences": {
-       "mode": "CHARGE",
-       "schedules": [
-        {
-         "dayOfWeek": "MONDAY",
-         "max": 100,
-         "min": 10,
-         "time": "04:00:00"
-        }
-       ]
-      },
-      "provider": "TEST",
-      "status": {
-       "current": "LIVE",
-       "currentState": "SMART_CONTROL_IN_PROGRESS",
-       "isSuspended": false
-      },
-      "vehicleBatterySize": null,
-      "vehicleVariant": {
-       "batterySize": "75.0",
-       "model": "Model X"
-      }
-     }
-    ]
-   }
-  }
+  "sensors": {}
  },
  "devices.vehicleVariant = None": {
   "sensors": {
    "OctopusEVChargeStatusSensor": {
-    "available": [
-     {
-      "capabilities": [
-       {
-        "__typename": "FlexTriggerBoostChargeCapability"
-       }
-      ],
-      "chargingSessions": [
-       {
-        "cost": 2.97,
-        "currency": "EUR",
-        "end": "2026-11-06T03:30:00+00:00",
-        "energy_kwh": 21.4,
-        "soc_change": 35.0,
-        "soc_final": 80.0,
-        "start": "2026-11-05T22:00:00+00:00",
-        "type": "SMART"
-       }
-      ],
-      "deviceType": "ELECTRIC_VEHICLES",
-      "id": "00000000-0000-0000-0000-000000000001",
-      "integrationDeviceId": "ext-1",
-      "lastChargingSession": {
-       "cost": 2.97,
-       "currency": "EUR",
-       "end": "2026-11-06T03:30:00+00:00",
-       "energy_kwh": 21.4,
-       "soc_change": 35.0,
-       "soc_final": 80.0,
-       "start": "2026-11-05T22:00:00+00:00",
-       "type": "SMART"
-      },
-      "make": "Test",
-      "name": "My Car",
-      "preferenceSetting": {
-       "scheduleSettings": [
-        {
-         "max": 100,
-         "min": 10,
-         "step": 5,
-         "timeFrom": "04:00",
-         "timeStep": 30,
-         "timeTo": "17:00"
-        }
-       ]
-      },
-      "preferences": {
-       "mode": "CHARGE",
-       "schedules": [
-        {
-         "dayOfWeek": "MONDAY",
-         "max": 100,
-         "min": 10,
-         "time": "04:00:00"
-        }
-       ]
-      },
-      "provider": "TEST",
-      "status": {
-       "current": "LIVE",
-       "currentState": "SMART_CONTROL_IN_PROGRESS",
-       "isSuspended": false
-      },
-      "vehicleBatterySize": "75.0",
-      "vehicleVariant": null
-     }
-    ],
     "extra_state_attributes": {
      "account_number": "A-1B2C3D4E",
      "allow_grid_export": null,
@@ -4196,10 +3313,18 @@
   }
  },
  "electricity_annual_standing_charge_units = None": {
-  "sensors": {}
+  "sensors": {
+   "OctopusElectricityStandingChargeSensor": {
+    "native_unit_of_measurement": "\u20ac/anno"
+   }
+  }
  },
  "electricity_annual_standing_charge_units removed": {
-  "sensors": {}
+  "sensors": {
+   "OctopusElectricityStandingChargeSensor": {
+    "native_unit_of_measurement": "\u20ac/anno"
+   }
+  }
  },
  "electricity_balance = None": {
   "created": [
@@ -5410,7 +4535,7 @@
     "native_value": 0.0
    },
    "OctopusEVChargeStatusSensor": {
-    "available": null,
+    "available": false,
     "extra_state_attributes": {
      "account_number": "A-1B2C3D4E",
      "allow_grid_export": null,
@@ -5484,6 +4609,7 @@
    },
    "OctopusElectricityStandingChargeSensor": {
     "available": false,
+    "native_unit_of_measurement": null,
     "native_value": null
    },
    "OctopusEvNextDispatchEndSensor": {
@@ -5534,6 +4660,7 @@
    },
    "OctopusGasStandingChargeSensor": {
     "available": false,
+    "native_unit_of_measurement": null,
     "native_value": null
    },
    "OctopusHeatBalanceSensor": {
@@ -5784,6 +4911,7 @@
     }
    },
    "OctopusElectricityStandingChargeSensor": {
+    "native_unit_of_measurement": "\u20ac/anno",
     "native_value": null
    },
    "OctopusGasBalanceSensor": {
@@ -5937,6 +5065,7 @@
     "native_value": "12_5"
    },
    "OctopusElectricityStandingChargeSensor": {
+    "native_unit_of_measurement": "12.5",
     "native_value": 12.5
    },
    "OctopusGasBalanceSensor": {
@@ -6090,6 +5219,7 @@
     "native_value": "not_a_number"
    },
    "OctopusElectricityStandingChargeSensor": {
+    "native_unit_of_measurement": "not a number",
     "native_value": null
    },
    "OctopusGasBalanceSensor": {
@@ -6218,6 +5348,7 @@
     }
    },
    "OctopusElectricityStandingChargeSensor": {
+    "native_unit_of_measurement": "\u20ac/anno",
     "native_value": 0.0
    },
    "OctopusGasBalanceSensor": {
@@ -6368,6 +5499,7 @@
     "native_value": "true"
    },
    "OctopusElectricityStandingChargeSensor": {
+    "native_unit_of_measurement": true,
     "native_value": null
    },
    "OctopusGasBalanceSensor": {
@@ -6561,6 +5693,9 @@
     "native_value": "1"
    },
    "OctopusElectricityStandingChargeSensor": {
+    "native_unit_of_measurement": [
+     1
+    ],
     "native_value": null
    },
    "OctopusGasBalanceSensor": {
@@ -6782,6 +5917,9 @@
     "native_value": "a_1"
    },
    "OctopusElectricityStandingChargeSensor": {
+    "native_unit_of_measurement": {
+     "a": 1
+    },
     "native_value": null
    },
    "OctopusGasBalanceSensor": {
@@ -8465,30 +7603,37 @@
     "_attr_device_class": "monetary",
     "_attr_entity_category": null,
     "_attr_entity_registry_enabled_default": null,
+    "_attr_icon": "mdi:cash-clock",
     "_attr_native_unit_of_measurement": "\u20ac",
     "_attr_options": null,
     "_attr_state_class": null,
     "_attr_suggested_display_precision": null,
     "_attr_translation_key": "electricity_amount_to_pay",
+    "_unrecorded_attributes": null,
     "available": true,
     "constructor": "ok",
     "extra_state_attributes": {
      "due_date": null,
      "unpaid_bills": []
     },
-    "icon": null,
+    "native_unit_of_measurement": null,
     "native_value": 0,
+    "translation_placeholders": {
+     "account": "A-1B2C3D4E"
+    },
     "unique_id": "octopus_A-1B2C3D4E_electricity_amount_to_pay"
    },
    "OctopusAmountToPaySensor(gas)": {
     "_attr_device_class": "monetary",
     "_attr_entity_category": null,
     "_attr_entity_registry_enabled_default": null,
+    "_attr_icon": "mdi:cash-clock",
     "_attr_native_unit_of_measurement": "\u20ac",
     "_attr_options": null,
     "_attr_state_class": null,
     "_attr_suggested_display_precision": null,
     "_attr_translation_key": "gas_amount_to_pay",
+    "_unrecorded_attributes": null,
     "available": true,
     "constructor": "ok",
     "extra_state_attributes": {
@@ -8497,19 +7642,24 @@
       "KG-26-1B2C3D4E-012"
      ]
     },
-    "icon": null,
+    "native_unit_of_measurement": null,
     "native_value": 19.91,
+    "translation_placeholders": {
+     "account": "A-1B2C3D4E"
+    },
     "unique_id": "octopus_A-1B2C3D4E_gas_amount_to_pay"
    },
    "OctopusBilledPeriodSensor(electricity, last_12_months)": {
     "_attr_device_class": "monetary",
     "_attr_entity_category": null,
     "_attr_entity_registry_enabled_default": null,
+    "_attr_icon": "mdi:calendar-range",
     "_attr_native_unit_of_measurement": "EUR",
     "_attr_options": null,
     "_attr_state_class": null,
     "_attr_suggested_display_precision": null,
     "_attr_translation_key": "electricity_cost_last_12_months",
+    "_unrecorded_attributes": null,
     "available": true,
     "constructor": "ok",
     "extra_state_attributes": {
@@ -8529,19 +7679,24 @@
      "unit": "kWh",
      "unit_price": 0.2027
     },
-    "icon": null,
+    "native_unit_of_measurement": null,
     "native_value": 121.83,
+    "translation_placeholders": {
+     "account": "A-1B2C3D4E"
+    },
     "unique_id": "octopus_A-1B2C3D4E_electricity_cost_last_12_months"
    },
    "OctopusBilledPeriodSensor(electricity, year_to_date)": {
     "_attr_device_class": "monetary",
     "_attr_entity_category": null,
     "_attr_entity_registry_enabled_default": null,
+    "_attr_icon": "mdi:calendar-start",
     "_attr_native_unit_of_measurement": "EUR",
     "_attr_options": null,
     "_attr_state_class": null,
     "_attr_suggested_display_precision": null,
     "_attr_translation_key": "electricity_cost_year_to_date",
+    "_unrecorded_attributes": null,
     "available": true,
     "constructor": "ok",
     "extra_state_attributes": {
@@ -8561,19 +7716,24 @@
      "unit": "kWh",
      "unit_price": 0.2027
     },
-    "icon": null,
+    "native_unit_of_measurement": null,
     "native_value": 121.83,
+    "translation_placeholders": {
+     "account": "A-1B2C3D4E"
+    },
     "unique_id": "octopus_A-1B2C3D4E_electricity_cost_year_to_date"
    },
    "OctopusBilledPeriodSensor(gas, last_12_months)": {
     "_attr_device_class": "monetary",
     "_attr_entity_category": null,
     "_attr_entity_registry_enabled_default": null,
+    "_attr_icon": "mdi:calendar-range",
     "_attr_native_unit_of_measurement": "EUR",
     "_attr_options": null,
     "_attr_state_class": null,
     "_attr_suggested_display_precision": null,
     "_attr_translation_key": "gas_cost_last_12_months",
+    "_unrecorded_attributes": null,
     "available": true,
     "constructor": "ok",
     "extra_state_attributes": {
@@ -8593,19 +7753,24 @@
      "unit": "Smc",
      "unit_price": 0.6536
     },
-    "icon": null,
+    "native_unit_of_measurement": null,
     "native_value": 47.33,
+    "translation_placeholders": {
+     "account": "A-1B2C3D4E"
+    },
     "unique_id": "octopus_A-1B2C3D4E_gas_cost_last_12_months"
    },
    "OctopusBilledPeriodSensor(gas, year_to_date)": {
     "_attr_device_class": "monetary",
     "_attr_entity_category": null,
     "_attr_entity_registry_enabled_default": null,
+    "_attr_icon": "mdi:calendar-start",
     "_attr_native_unit_of_measurement": "EUR",
     "_attr_options": null,
     "_attr_state_class": null,
     "_attr_suggested_display_precision": null,
     "_attr_translation_key": "gas_cost_year_to_date",
+    "_unrecorded_attributes": null,
     "available": true,
     "constructor": "ok",
     "extra_state_attributes": {
@@ -8625,89 +7790,25 @@
      "unit": "Smc",
      "unit_price": 0.6536
     },
-    "icon": null,
+    "native_unit_of_measurement": null,
     "native_value": 47.33,
+    "translation_placeholders": {
+     "account": "A-1B2C3D4E"
+    },
     "unique_id": "octopus_A-1B2C3D4E_gas_cost_year_to_date"
    },
    "OctopusEVChargeStatusSensor": {
     "_attr_device_class": null,
     "_attr_entity_category": null,
     "_attr_entity_registry_enabled_default": null,
+    "_attr_icon": "mdi:ev-station",
     "_attr_native_unit_of_measurement": null,
     "_attr_options": null,
     "_attr_state_class": null,
     "_attr_suggested_display_precision": null,
     "_attr_translation_key": "ev_charge_status",
-    "available": [
-     {
-      "capabilities": [
-       {
-        "__typename": "FlexTriggerBoostChargeCapability"
-       }
-      ],
-      "chargingSessions": [
-       {
-        "cost": 2.97,
-        "currency": "EUR",
-        "end": "2026-11-06T03:30:00+00:00",
-        "energy_kwh": 21.4,
-        "soc_change": 35.0,
-        "soc_final": 80.0,
-        "start": "2026-11-05T22:00:00+00:00",
-        "type": "SMART"
-       }
-      ],
-      "deviceType": "ELECTRIC_VEHICLES",
-      "id": "00000000-0000-0000-0000-000000000001",
-      "integrationDeviceId": "ext-1",
-      "lastChargingSession": {
-       "cost": 2.97,
-       "currency": "EUR",
-       "end": "2026-11-06T03:30:00+00:00",
-       "energy_kwh": 21.4,
-       "soc_change": 35.0,
-       "soc_final": 80.0,
-       "start": "2026-11-05T22:00:00+00:00",
-       "type": "SMART"
-      },
-      "make": "Test",
-      "name": "My Car",
-      "preferenceSetting": {
-       "scheduleSettings": [
-        {
-         "max": 100,
-         "min": 10,
-         "step": 5,
-         "timeFrom": "04:00",
-         "timeStep": 30,
-         "timeTo": "17:00"
-        }
-       ]
-      },
-      "preferences": {
-       "mode": "CHARGE",
-       "schedules": [
-        {
-         "dayOfWeek": "MONDAY",
-         "max": 100,
-         "min": 10,
-         "time": "04:00:00"
-        }
-       ]
-      },
-      "provider": "TEST",
-      "status": {
-       "current": "LIVE",
-       "currentState": "SMART_CONTROL_IN_PROGRESS",
-       "isSuspended": false
-      },
-      "vehicleBatterySize": "75.0",
-      "vehicleVariant": {
-       "batterySize": "75.0",
-       "model": "Model X"
-      }
-     }
-    ],
+    "_unrecorded_attributes": null,
+    "available": true,
     "constructor": "ok",
     "extra_state_attributes": {
      "account_number": "A-1B2C3D4E",
@@ -8737,83 +7838,108 @@
      "target_percentage": 100,
      "target_time": "04:00:00"
     },
-    "icon": null,
+    "native_unit_of_measurement": null,
     "native_value": "smart_control_in_progress",
+    "translation_placeholders": {
+     "account": "A-1B2C3D4E"
+    },
     "unique_id": "octopus_A-1B2C3D4E_ev_charge_status"
    },
    "OctopusElectricityBalanceSensor": {
     "_attr_device_class": "monetary",
     "_attr_entity_category": null,
     "_attr_entity_registry_enabled_default": null,
+    "_attr_icon": "mdi:wallet",
     "_attr_native_unit_of_measurement": "\u20ac",
     "_attr_options": null,
     "_attr_state_class": "total",
     "_attr_suggested_display_precision": null,
     "_attr_translation_key": "electricity_balance",
+    "_unrecorded_attributes": null,
     "available": true,
     "constructor": "ok",
     "extra_state_attributes": null,
-    "icon": null,
+    "native_unit_of_measurement": null,
     "native_value": -42.5,
+    "translation_placeholders": {
+     "account": "A-1B2C3D4E"
+    },
     "unique_id": "octopus_A-1B2C3D4E_electricity_balance"
    },
    "OctopusElectricityContractEndSensor": {
     "_attr_device_class": null,
     "_attr_entity_category": null,
     "_attr_entity_registry_enabled_default": null,
+    "_attr_icon": "mdi:calendar-end",
     "_attr_native_unit_of_measurement": null,
     "_attr_options": null,
     "_attr_state_class": null,
     "_attr_suggested_display_precision": null,
     "_attr_translation_key": "electricity_contract_end",
+    "_unrecorded_attributes": null,
     "available": true,
     "constructor": "ok",
     "extra_state_attributes": null,
-    "icon": null,
+    "native_unit_of_measurement": null,
     "native_value": "30/11/2027",
+    "translation_placeholders": {
+     "account": "A-1B2C3D4E"
+    },
     "unique_id": "octopus_A-1B2C3D4E_electricity_contract_end"
    },
    "OctopusElectricityContractExpiryDaysSensor": {
     "_attr_device_class": "duration",
     "_attr_entity_category": null,
     "_attr_entity_registry_enabled_default": null,
+    "_attr_icon": "mdi:calendar-clock",
     "_attr_native_unit_of_measurement": "d",
     "_attr_options": null,
     "_attr_state_class": "measurement",
     "_attr_suggested_display_precision": null,
     "_attr_translation_key": "electricity_contract_days_until_expiry",
+    "_unrecorded_attributes": null,
     "available": true,
     "constructor": "ok",
     "extra_state_attributes": null,
-    "icon": null,
+    "native_unit_of_measurement": null,
     "native_value": 364,
+    "translation_placeholders": {
+     "account": "A-1B2C3D4E"
+    },
     "unique_id": "octopus_A-1B2C3D4E_electricity_contract_expiry_days"
    },
    "OctopusElectricityContractStartSensor": {
     "_attr_device_class": null,
     "_attr_entity_category": null,
     "_attr_entity_registry_enabled_default": null,
+    "_attr_icon": "mdi:calendar-start",
     "_attr_native_unit_of_measurement": null,
     "_attr_options": null,
     "_attr_state_class": null,
     "_attr_suggested_display_precision": null,
     "_attr_translation_key": "electricity_contract_start",
+    "_unrecorded_attributes": null,
     "available": true,
     "constructor": "ok",
     "extra_state_attributes": null,
-    "icon": null,
+    "native_unit_of_measurement": null,
     "native_value": "01/12/2025",
+    "translation_placeholders": {
+     "account": "A-1B2C3D4E"
+    },
     "unique_id": "octopus_A-1B2C3D4E_electricity_contract_start"
    },
    "OctopusElectricityLastDailyReadingSensor": {
     "_attr_device_class": null,
     "_attr_entity_category": null,
     "_attr_entity_registry_enabled_default": null,
+    "_attr_icon": "mdi:meter-electric",
     "_attr_native_unit_of_measurement": "kWh",
     "_attr_options": null,
     "_attr_state_class": "measurement",
     "_attr_suggested_display_precision": null,
     "_attr_translation_key": "electricity_last_daily_reading",
+    "_unrecorded_attributes": null,
     "available": true,
     "constructor": "ok",
     "extra_state_attributes": {
@@ -8824,35 +7950,45 @@
      "register_start_value": null,
      "unit_of_measurement": "kWh"
     },
-    "icon": null,
+    "native_unit_of_measurement": null,
     "native_value": null,
+    "translation_placeholders": {
+     "account": "A-1B2C3D4E"
+    },
     "unique_id": "octopus_A-1B2C3D4E_electricity_last_daily_reading"
    },
    "OctopusElectricityLastReadingDateSensor": {
     "_attr_device_class": null,
     "_attr_entity_category": null,
     "_attr_entity_registry_enabled_default": null,
+    "_attr_icon": "mdi:calendar-clock",
     "_attr_native_unit_of_measurement": null,
     "_attr_options": null,
     "_attr_state_class": null,
     "_attr_suggested_display_precision": null,
     "_attr_translation_key": "electricity_last_reading_date",
+    "_unrecorded_attributes": null,
     "available": false,
     "constructor": "ok",
     "extra_state_attributes": null,
-    "icon": null,
+    "native_unit_of_measurement": null,
     "native_value": null,
+    "translation_placeholders": {
+     "account": "A-1B2C3D4E"
+    },
     "unique_id": "octopus_A-1B2C3D4E_electricity_last_reading_date"
    },
    "OctopusElectricityLastReadingSensor": {
     "_attr_device_class": "energy",
     "_attr_entity_category": null,
     "_attr_entity_registry_enabled_default": null,
+    "_attr_icon": "mdi:meter-electric",
     "_attr_native_unit_of_measurement": "kWh",
     "_attr_options": null,
     "_attr_state_class": "total_increasing",
     "_attr_suggested_display_precision": null,
     "_attr_translation_key": "electricity_last_reading",
+    "_unrecorded_attributes": null,
     "available": true,
     "constructor": "ok",
     "extra_state_attributes": {
@@ -8863,19 +7999,24 @@
      "register_start_value": null,
      "unit_of_measurement": "kWh"
     },
-    "icon": null,
+    "native_unit_of_measurement": null,
     "native_value": 400.0,
+    "translation_placeholders": {
+     "account": "A-1B2C3D4E"
+    },
     "unique_id": "octopus_A-1B2C3D4E_electricity_last_reading"
    },
    "OctopusElectricityMeterStatusSensor": {
     "_attr_device_class": null,
     "_attr_entity_category": null,
     "_attr_entity_registry_enabled_default": null,
+    "_attr_icon": "mdi:transmission-tower",
     "_attr_native_unit_of_measurement": null,
     "_attr_options": null,
     "_attr_state_class": null,
     "_attr_suggested_display_precision": null,
     "_attr_translation_key": "electricity_meter_status",
+    "_unrecorded_attributes": null,
     "available": true,
     "constructor": "ok",
     "extra_state_attributes": {
@@ -8890,67 +8031,89 @@
      "supply_point_id": "esp-1",
      "supply_started_at": "2024-12-01"
     },
-    "icon": null,
+    "native_unit_of_measurement": null,
     "native_value": "on_supply",
+    "translation_placeholders": {
+     "account": "A-1B2C3D4E"
+    },
     "unique_id": "octopus_A-1B2C3D4E_electricity_meter_status"
    },
    "OctopusElectricityPriceF2Sensor": {
     "_attr_device_class": "monetary",
     "_attr_entity_category": null,
     "_attr_entity_registry_enabled_default": null,
+    "_attr_icon": "mdi:currency-eur",
     "_attr_native_unit_of_measurement": "\u20ac/kWh",
     "_attr_options": null,
     "_attr_state_class": null,
     "_attr_suggested_display_precision": null,
     "_attr_translation_key": "electricity_price_f2",
+    "_unrecorded_attributes": null,
     "available": true,
     "constructor": "ok",
     "extra_state_attributes": null,
-    "icon": null,
+    "native_unit_of_measurement": null,
     "native_value": 0.135,
+    "translation_placeholders": {
+     "account": "A-1B2C3D4E"
+    },
     "unique_id": "octopus_A-1B2C3D4E_electricity_price_f2"
    },
    "OctopusElectricityPriceF3Sensor": {
     "_attr_device_class": "monetary",
     "_attr_entity_category": null,
     "_attr_entity_registry_enabled_default": null,
+    "_attr_icon": "mdi:currency-eur",
     "_attr_native_unit_of_measurement": "\u20ac/kWh",
     "_attr_options": null,
     "_attr_state_class": null,
     "_attr_suggested_display_precision": null,
     "_attr_translation_key": "electricity_price_f3",
+    "_unrecorded_attributes": null,
     "available": true,
     "constructor": "ok",
     "extra_state_attributes": null,
-    "icon": null,
+    "native_unit_of_measurement": null,
     "native_value": 0.115,
+    "translation_placeholders": {
+     "account": "A-1B2C3D4E"
+    },
     "unique_id": "octopus_A-1B2C3D4E_electricity_price_f3"
    },
    "OctopusElectricityPriceSensor": {
     "_attr_device_class": "monetary",
     "_attr_entity_category": null,
     "_attr_entity_registry_enabled_default": null,
+    "_attr_icon": "mdi:currency-eur",
     "_attr_native_unit_of_measurement": "\u20ac/kWh",
     "_attr_options": null,
     "_attr_state_class": null,
     "_attr_suggested_display_precision": null,
     "_attr_translation_key": "electricity_price",
+    "_unrecorded_attributes": null,
     "available": true,
     "constructor": "ok",
     "extra_state_attributes": null,
-    "icon": null,
+    "native_unit_of_measurement": null,
     "native_value": 0.145,
+    "translation_placeholders": {
+     "account": "A-1B2C3D4E"
+    },
     "unique_id": "octopus_A-1B2C3D4E_electricity_price"
    },
    "OctopusElectricityProductInfoSensor": {
     "_attr_device_class": null,
     "_attr_entity_category": null,
     "_attr_entity_registry_enabled_default": null,
+    "_attr_icon": "mdi:tag-text-outline",
     "_attr_native_unit_of_measurement": null,
     "_attr_options": null,
     "_attr_state_class": null,
     "_attr_suggested_display_precision": null,
     "_attr_translation_key": "electricity_product_info",
+    "_unrecorded_attributes": [
+     "terms_url"
+    ],
     "available": true,
     "constructor": "ok",
     "extra_state_attributes": {
@@ -8988,35 +8151,45 @@
      "valid_from": "2025-11-30T23:00:00+00:00",
      "valid_to": "2027-11-30T23:00:00+00:00"
     },
-    "icon": null,
+    "native_unit_of_measurement": null,
     "native_value": "Intelligent",
+    "translation_placeholders": {
+     "account": "A-1B2C3D4E"
+    },
     "unique_id": "octopus_A-1B2C3D4E_electricity_product"
    },
    "OctopusElectricityStandingChargeSensor": {
     "_attr_device_class": "monetary",
     "_attr_entity_category": null,
     "_attr_entity_registry_enabled_default": null,
+    "_attr_icon": "mdi:cash-clock",
     "_attr_native_unit_of_measurement": null,
     "_attr_options": null,
     "_attr_state_class": "total",
     "_attr_suggested_display_precision": null,
     "_attr_translation_key": "electricity_standing_charge",
+    "_unrecorded_attributes": null,
     "available": true,
     "constructor": "ok",
     "extra_state_attributes": null,
-    "icon": null,
+    "native_unit_of_measurement": "EUR/year",
     "native_value": 108.0,
+    "translation_placeholders": {
+     "account": "A-1B2C3D4E"
+    },
     "unique_id": "octopus_A-1B2C3D4E_electricity_standing_charge"
    },
    "OctopusEvNextDispatchEndSensor": {
     "_attr_device_class": "timestamp",
     "_attr_entity_category": null,
     "_attr_entity_registry_enabled_default": null,
+    "_attr_icon": "mdi:lightning-bolt-outline",
     "_attr_native_unit_of_measurement": null,
     "_attr_options": null,
     "_attr_state_class": null,
     "_attr_suggested_display_precision": null,
     "_attr_translation_key": "ev_next_dispatch_end",
+    "_unrecorded_attributes": null,
     "available": true,
     "constructor": "ok",
     "extra_state_attributes": {
@@ -9024,19 +8197,24 @@
      "start": "2026-12-01T22:30:00+00:00",
      "type": "BOOST"
     },
-    "icon": null,
+    "native_unit_of_measurement": null,
     "native_value": "2026-12-01 23:30:00+00:00",
+    "translation_placeholders": {
+     "account": "A-1B2C3D4E"
+    },
     "unique_id": "octopus_A-1B2C3D4E_ev_next_dispatch_end"
    },
    "OctopusEvNextDispatchStartSensor": {
     "_attr_device_class": "timestamp",
     "_attr_entity_category": null,
     "_attr_entity_registry_enabled_default": null,
+    "_attr_icon": "mdi:lightning-bolt-circle",
     "_attr_native_unit_of_measurement": null,
     "_attr_options": null,
     "_attr_state_class": null,
     "_attr_suggested_display_precision": null,
     "_attr_translation_key": "ev_next_dispatch_start",
+    "_unrecorded_attributes": null,
     "available": true,
     "constructor": "ok",
     "extra_state_attributes": {
@@ -9044,19 +8222,24 @@
      "energy_kwh": "3.0",
      "type": "BOOST"
     },
-    "icon": null,
+    "native_unit_of_measurement": null,
     "native_value": "2026-12-01 22:30:00+00:00",
+    "translation_placeholders": {
+     "account": "A-1B2C3D4E"
+    },
     "unique_id": "octopus_A-1B2C3D4E_ev_next_dispatch_start"
    },
    "OctopusEvPlannedDispatchesSensor": {
     "_attr_device_class": null,
     "_attr_entity_category": null,
     "_attr_entity_registry_enabled_default": null,
+    "_attr_icon": "mdi:calendar-clock",
     "_attr_native_unit_of_measurement": null,
     "_attr_options": null,
     "_attr_state_class": "measurement",
     "_attr_suggested_display_precision": null,
     "_attr_translation_key": "ev_planned_dispatches",
+    "_unrecorded_attributes": null,
     "available": true,
     "constructor": "ok",
     "extra_state_attributes": {
@@ -9079,99 +8262,129 @@
       }
      ]
     },
-    "icon": null,
+    "native_unit_of_measurement": null,
     "native_value": 2,
+    "translation_placeholders": {
+     "account": "A-1B2C3D4E"
+    },
     "unique_id": "octopus_A-1B2C3D4E_ev_planned_dispatches"
    },
    "OctopusGasBalanceSensor": {
     "_attr_device_class": "monetary",
     "_attr_entity_category": null,
     "_attr_entity_registry_enabled_default": null,
+    "_attr_icon": "mdi:wallet",
     "_attr_native_unit_of_measurement": "\u20ac",
     "_attr_options": null,
     "_attr_state_class": "total",
     "_attr_suggested_display_precision": null,
     "_attr_translation_key": "gas_balance",
+    "_unrecorded_attributes": null,
     "available": true,
     "constructor": "ok",
     "extra_state_attributes": null,
-    "icon": null,
+    "native_unit_of_measurement": null,
     "native_value": 9.0,
+    "translation_placeholders": {
+     "account": "A-1B2C3D4E"
+    },
     "unique_id": "octopus_A-1B2C3D4E_gas_balance"
    },
    "OctopusGasContractEndSensor": {
     "_attr_device_class": null,
     "_attr_entity_category": null,
     "_attr_entity_registry_enabled_default": null,
+    "_attr_icon": "mdi:calendar-end",
     "_attr_native_unit_of_measurement": null,
     "_attr_options": null,
     "_attr_state_class": null,
     "_attr_suggested_display_precision": null,
     "_attr_translation_key": "gas_contract_end",
+    "_unrecorded_attributes": null,
     "available": false,
     "constructor": "ok",
     "extra_state_attributes": null,
-    "icon": null,
+    "native_unit_of_measurement": null,
     "native_value": null,
+    "translation_placeholders": {
+     "account": "A-1B2C3D4E"
+    },
     "unique_id": "octopus_A-1B2C3D4E_gas_contract_end"
    },
    "OctopusGasContractExpiryDaysSensor": {
     "_attr_device_class": "duration",
     "_attr_entity_category": null,
     "_attr_entity_registry_enabled_default": null,
+    "_attr_icon": "mdi:calendar-clock",
     "_attr_native_unit_of_measurement": "d",
     "_attr_options": null,
     "_attr_state_class": "measurement",
     "_attr_suggested_display_precision": null,
     "_attr_translation_key": "gas_contract_days_until_expiry",
+    "_unrecorded_attributes": null,
     "available": false,
     "constructor": "ok",
     "extra_state_attributes": null,
-    "icon": null,
+    "native_unit_of_measurement": null,
     "native_value": null,
+    "translation_placeholders": {
+     "account": "A-1B2C3D4E"
+    },
     "unique_id": "octopus_A-1B2C3D4E_gas_contract_expiry_days"
    },
    "OctopusGasContractStartSensor": {
     "_attr_device_class": null,
     "_attr_entity_category": null,
     "_attr_entity_registry_enabled_default": null,
+    "_attr_icon": "mdi:calendar-start",
     "_attr_native_unit_of_measurement": null,
     "_attr_options": null,
     "_attr_state_class": null,
     "_attr_suggested_display_precision": null,
     "_attr_translation_key": "gas_contract_start",
+    "_unrecorded_attributes": null,
     "available": true,
     "constructor": "ok",
     "extra_state_attributes": null,
-    "icon": null,
+    "native_unit_of_measurement": null,
     "native_value": "01/12/2024",
+    "translation_placeholders": {
+     "account": "A-1B2C3D4E"
+    },
     "unique_id": "octopus_A-1B2C3D4E_gas_contract_start"
    },
    "OctopusGasLastReadingDateSensor": {
     "_attr_device_class": null,
     "_attr_entity_category": null,
     "_attr_entity_registry_enabled_default": null,
+    "_attr_icon": "mdi:calendar-clock",
     "_attr_native_unit_of_measurement": null,
     "_attr_options": null,
     "_attr_state_class": null,
     "_attr_suggested_display_precision": null,
     "_attr_translation_key": "gas_last_reading_date",
+    "_unrecorded_attributes": null,
     "available": true,
     "constructor": "ok",
     "extra_state_attributes": null,
-    "icon": null,
+    "native_unit_of_measurement": null,
     "native_value": "30/11/2026",
+    "translation_placeholders": {
+     "account": "A-1B2C3D4E"
+    },
     "unique_id": "octopus_A-1B2C3D4E_gas_last_reading_date"
    },
    "OctopusGasLastReadingSensor": {
     "_attr_device_class": "gas",
     "_attr_entity_category": null,
     "_attr_entity_registry_enabled_default": null,
+    "_attr_icon": "mdi:meter-gas",
     "_attr_native_unit_of_measurement": "m\u00b3",
     "_attr_options": null,
     "_attr_state_class": "total_increasing",
     "_attr_suggested_display_precision": null,
     "_attr_translation_key": "gas_last_reading",
+    "_unrecorded_attributes": null,
     "available": true,
     "constructor": "ok",
     "extra_state_attributes": {
@@ -9180,19 +8393,24 @@
      "recorded_at": "2026-11-30",
      "unit_of_measurement": "m3"
     },
-    "icon": null,
+    "native_unit_of_measurement": null,
     "native_value": 1530.0,
+    "translation_placeholders": {
+     "account": "A-1B2C3D4E"
+    },
     "unique_id": "octopus_A-1B2C3D4E_gas_last_reading"
    },
    "OctopusGasMeterStatusSensor": {
     "_attr_device_class": null,
     "_attr_entity_category": null,
     "_attr_entity_registry_enabled_default": null,
+    "_attr_icon": "mdi:gas-burner",
     "_attr_native_unit_of_measurement": null,
     "_attr_options": null,
     "_attr_state_class": null,
     "_attr_suggested_display_precision": null,
     "_attr_translation_key": "gas_meter_status",
+    "_unrecorded_attributes": null,
     "available": true,
     "constructor": "ok",
     "extra_state_attributes": {
@@ -9205,35 +8423,47 @@
      "status_raw": "ON_SUPPLY",
      "supply_started_at": "2024-12-01"
     },
-    "icon": null,
+    "native_unit_of_measurement": null,
     "native_value": "on_supply",
+    "translation_placeholders": {
+     "account": "A-1B2C3D4E"
+    },
     "unique_id": "octopus_A-1B2C3D4E_gas_meter_status"
    },
    "OctopusGasPriceSensor": {
     "_attr_device_class": "monetary",
     "_attr_entity_category": null,
     "_attr_entity_registry_enabled_default": null,
+    "_attr_icon": "mdi:currency-eur",
     "_attr_native_unit_of_measurement": "\u20ac/m\u00b3",
     "_attr_options": null,
     "_attr_state_class": "total",
     "_attr_suggested_display_precision": null,
     "_attr_translation_key": "gas_price",
+    "_unrecorded_attributes": null,
     "available": true,
     "constructor": "ok",
     "extra_state_attributes": null,
-    "icon": null,
+    "native_unit_of_measurement": null,
     "native_value": 0.45,
+    "translation_placeholders": {
+     "account": "A-1B2C3D4E"
+    },
     "unique_id": "octopus_A-1B2C3D4E_gas_price"
    },
    "OctopusGasProductInfoSensor": {
     "_attr_device_class": null,
     "_attr_entity_category": null,
     "_attr_entity_registry_enabled_default": null,
+    "_attr_icon": "mdi:tag-text-outline",
     "_attr_native_unit_of_measurement": null,
     "_attr_options": null,
     "_attr_state_class": null,
     "_attr_suggested_display_precision": null,
     "_attr_translation_key": "gas_product_info",
+    "_unrecorded_attributes": [
+     "terms_url"
+    ],
     "available": true,
     "constructor": "ok",
     "extra_state_attributes": {
@@ -9260,83 +8490,198 @@
      "valid_from": "2024-11-30T23:00:00+00:00",
      "valid_to": null
     },
-    "icon": null,
+    "native_unit_of_measurement": null,
     "native_value": "Fissa Gas",
+    "translation_placeholders": {
+     "account": "A-1B2C3D4E"
+    },
     "unique_id": "octopus_A-1B2C3D4E_gas_product"
    },
    "OctopusGasStandingChargeSensor": {
     "_attr_device_class": "monetary",
     "_attr_entity_category": null,
     "_attr_entity_registry_enabled_default": null,
+    "_attr_icon": "mdi:cash-clock",
     "_attr_native_unit_of_measurement": null,
     "_attr_options": null,
     "_attr_state_class": "total",
     "_attr_suggested_display_precision": null,
     "_attr_translation_key": "gas_standing_charge",
+    "_unrecorded_attributes": null,
     "available": true,
     "constructor": "ok",
     "extra_state_attributes": null,
-    "icon": null,
+    "native_unit_of_measurement": "\u20ac/anno",
     "native_value": 84.0,
+    "translation_placeholders": {
+     "account": "A-1B2C3D4E"
+    },
     "unique_id": "octopus_A-1B2C3D4E_gas_standing_charge"
    },
    "OctopusHeatBalanceSensor": {
     "_attr_device_class": "monetary",
     "_attr_entity_category": null,
     "_attr_entity_registry_enabled_default": null,
+    "_attr_icon": "mdi:radiator",
     "_attr_native_unit_of_measurement": "\u20ac",
     "_attr_options": null,
     "_attr_state_class": "total",
     "_attr_suggested_display_precision": null,
     "_attr_translation_key": "heat_balance",
+    "_unrecorded_attributes": null,
     "available": true,
     "constructor": "ok",
     "extra_state_attributes": null,
-    "icon": null,
+    "native_unit_of_measurement": null,
     "native_value": 0.0,
+    "translation_placeholders": {
+     "account": "A-1B2C3D4E"
+    },
     "unique_id": "octopus_A-1B2C3D4E_heat_balance"
    },
    "OctopusLastBillSensor(electricity)": {
     "_attr_device_class": "monetary",
     "_attr_entity_category": null,
     "_attr_entity_registry_enabled_default": null,
+    "_attr_icon": "mdi:receipt-text",
     "_attr_native_unit_of_measurement": "\u20ac",
     "_attr_options": null,
     "_attr_state_class": null,
     "_attr_suggested_display_precision": null,
     "_attr_translation_key": "electricity_last_bill",
+    "_unrecorded_attributes": [
+     "pdf_url",
+     "recent_bills"
+    ],
     "available": true,
     "constructor": "ok",
-    "extra_state_attributes": null,
-    "icon": null,
+    "extra_state_attributes": {
+     "amount_remaining": 0.0,
+     "charges": 130.83,
+     "consumption": 499.0,
+     "credits": 30.0,
+     "due_date": "2026-12-07",
+     "energy_cost": 101.13,
+     "fixed_cost": 8.71,
+     "issued_date": "2026-11-17",
+     "number": "KE-26-1B2C3D4E-011",
+     "pdf_url": null,
+     "period_end": "2026-10-31",
+     "period_start": "2026-10-01",
+     "recent_bills": [
+      {
+       "amount": 100.83,
+       "amount_remaining": 0.0,
+       "consumption": 499.0,
+       "due_date": "2026-12-07",
+       "issued_date": "2026-11-17",
+       "number": "KE-26-1B2C3D4E-011",
+       "pdf_url": null,
+       "period_end": "2026-10-31",
+       "period_start": "2026-10-01",
+       "unit": "kWh"
+      }
+     ],
+     "unit": "kWh",
+     "unit_price": 0.2397,
+     "vat": 10.88
+    },
+    "native_unit_of_measurement": null,
     "native_value": 100.83,
+    "translation_placeholders": {
+     "account": "A-1B2C3D4E"
+    },
     "unique_id": "octopus_A-1B2C3D4E_electricity_last_bill"
    },
    "OctopusLastBillSensor(gas)": {
     "_attr_device_class": "monetary",
     "_attr_entity_category": null,
     "_attr_entity_registry_enabled_default": null,
+    "_attr_icon": "mdi:receipt-text",
     "_attr_native_unit_of_measurement": "\u20ac",
     "_attr_options": null,
     "_attr_state_class": null,
     "_attr_suggested_display_precision": null,
     "_attr_translation_key": "gas_last_bill",
+    "_unrecorded_attributes": [
+     "pdf_url",
+     "recent_bills"
+    ],
     "available": true,
     "constructor": "ok",
-    "extra_state_attributes": null,
-    "icon": null,
+    "extra_state_attributes": {
+     "amount_remaining": 19.91,
+     "charges": 34.01,
+     "consumption": 9.0,
+     "credits": 14.1,
+     "due_date": "2026-12-31",
+     "energy_cost": 5.69,
+     "fixed_cost": 13.32,
+     "issued_date": "2026-12-11",
+     "number": "KG-26-1B2C3D4E-012",
+     "pdf_url": null,
+     "period_end": "2026-11-30",
+     "period_start": "2026-11-01",
+     "recent_bills": [
+      {
+       "amount": 19.91,
+       "amount_remaining": 19.91,
+       "consumption": 9.0,
+       "due_date": "2026-12-31",
+       "issued_date": "2026-12-11",
+       "number": "KG-26-1B2C3D4E-012",
+       "pdf_url": null,
+       "period_end": "2026-11-30",
+       "period_start": "2026-11-01",
+       "unit": "Smc"
+      },
+      {
+       "amount": 14.1,
+       "amount_remaining": 0.0,
+       "consumption": 1.0,
+       "due_date": "2026-12-01",
+       "issued_date": "2026-11-11",
+       "number": "KG-26-1B2C3D4E-011",
+       "pdf_url": null,
+       "period_end": "2026-10-31",
+       "period_start": "2026-10-01",
+       "unit": "Smc"
+      },
+      {
+       "amount": 13.32,
+       "amount_remaining": 0.0,
+       "consumption": 0.0,
+       "due_date": "2026-11-01",
+       "issued_date": "2026-10-10",
+       "number": "KG-26-1B2C3D4E-010",
+       "pdf_url": null,
+       "period_end": "2026-09-30",
+       "period_start": "2026-09-01",
+       "unit": "Smc"
+      }
+     ],
+     "unit": "Smc",
+     "unit_price": 2.1122,
+     "vat": 5.41
+    },
+    "native_unit_of_measurement": null,
     "native_value": 19.91,
+    "translation_placeholders": {
+     "account": "A-1B2C3D4E"
+    },
     "unique_id": "octopus_A-1B2C3D4E_gas_last_bill"
    },
    "OctopusLastChargingSessionSensor(device)": {
     "_attr_device_class": "energy",
     "_attr_entity_category": null,
     "_attr_entity_registry_enabled_default": null,
+    "_attr_icon": "mdi:ev-station",
     "_attr_native_unit_of_measurement": "kWh",
     "_attr_options": null,
     "_attr_state_class": null,
     "_attr_suggested_display_precision": null,
     "_attr_translation_key": "last_charging_session",
+    "_unrecorded_attributes": null,
     "available": true,
     "constructor": "ok",
     "extra_state_attributes": {
@@ -9349,19 +8694,24 @@
      "state_of_charge_change": 35.0,
      "state_of_charge_final": 80.0
     },
-    "icon": null,
+    "native_unit_of_measurement": null,
     "native_value": 21.4,
+    "translation_placeholders": {
+     "account": "A-1B2C3D4E"
+    },
     "unique_id": "octopus_A-1B2C3D4E_00000000-0000-0000-0000-000000000001_last_charging_session"
    },
    "OctopusLastChargingSessionSensor(no-device)": {
     "_attr_device_class": "energy",
     "_attr_entity_category": null,
     "_attr_entity_registry_enabled_default": null,
+    "_attr_icon": "mdi:ev-station",
     "_attr_native_unit_of_measurement": "kWh",
     "_attr_options": null,
     "_attr_state_class": null,
     "_attr_suggested_display_precision": null,
     "_attr_translation_key": "last_charging_session",
+    "_unrecorded_attributes": null,
     "available": true,
     "constructor": "ok",
     "extra_state_attributes": {
@@ -9374,115 +8724,154 @@
      "state_of_charge_change": null,
      "state_of_charge_final": null
     },
-    "icon": null,
+    "native_unit_of_measurement": null,
     "native_value": null,
+    "translation_placeholders": {
+     "account": "A-1B2C3D4E"
+    },
     "unique_id": "octopus_A-1B2C3D4E_no-device_last_charging_session"
    },
    "OctopusLastUpdatedSensor(account)": {
     "_attr_device_class": "timestamp",
     "_attr_entity_category": "diagnostic",
     "_attr_entity_registry_enabled_default": false,
+    "_attr_icon": "mdi:account-clock",
     "_attr_native_unit_of_measurement": null,
     "_attr_options": null,
     "_attr_state_class": null,
     "_attr_suggested_display_precision": null,
     "_attr_translation_key": "account_last_updated",
+    "_unrecorded_attributes": null,
     "available": true,
     "constructor": "ok",
     "extra_state_attributes": null,
-    "icon": null,
+    "native_unit_of_measurement": null,
     "native_value": "2026-12-01 23:00:00+00:00",
+    "translation_placeholders": {
+     "account": "A-1B2C3D4E"
+    },
     "unique_id": "octopus_A-1B2C3D4E_account_last_updated"
    },
    "OctopusLastUpdatedSensor(bills)": {
     "_attr_device_class": "timestamp",
     "_attr_entity_category": "diagnostic",
     "_attr_entity_registry_enabled_default": false,
+    "_attr_icon": "mdi:receipt-clock",
     "_attr_native_unit_of_measurement": null,
     "_attr_options": null,
     "_attr_state_class": null,
     "_attr_suggested_display_precision": null,
     "_attr_translation_key": "bills_last_updated",
+    "_unrecorded_attributes": null,
     "available": true,
     "constructor": "ok",
     "extra_state_attributes": null,
-    "icon": null,
+    "native_unit_of_measurement": null,
     "native_value": "2026-12-01 23:00:00+00:00",
+    "translation_placeholders": {
+     "account": "A-1B2C3D4E"
+    },
     "unique_id": "octopus_A-1B2C3D4E_bills_last_updated"
    },
    "OctopusLastUpdatedSensor(charging_sessions)": {
     "_attr_device_class": "timestamp",
     "_attr_entity_category": "diagnostic",
     "_attr_entity_registry_enabled_default": false,
+    "_attr_icon": "mdi:ev-station",
     "_attr_native_unit_of_measurement": null,
     "_attr_options": null,
     "_attr_state_class": null,
     "_attr_suggested_display_precision": null,
     "_attr_translation_key": "charging_sessions_last_updated",
+    "_unrecorded_attributes": null,
     "available": true,
     "constructor": "ok",
     "extra_state_attributes": null,
-    "icon": null,
+    "native_unit_of_measurement": null,
     "native_value": "2026-12-01 23:00:00+00:00",
+    "translation_placeholders": {
+     "account": "A-1B2C3D4E"
+    },
     "unique_id": "octopus_A-1B2C3D4E_charging_sessions_last_updated"
    },
    "OctopusLastUpdatedSensor(readings)": {
     "_attr_device_class": "timestamp",
     "_attr_entity_category": "diagnostic",
     "_attr_entity_registry_enabled_default": false,
+    "_attr_icon": "mdi:counter",
     "_attr_native_unit_of_measurement": null,
     "_attr_options": null,
     "_attr_state_class": null,
     "_attr_suggested_display_precision": null,
     "_attr_translation_key": "readings_last_updated",
+    "_unrecorded_attributes": null,
     "available": true,
     "constructor": "ok",
     "extra_state_attributes": null,
-    "icon": null,
+    "native_unit_of_measurement": null,
     "native_value": "2026-12-01 23:00:00+00:00",
+    "translation_placeholders": {
+     "account": "A-1B2C3D4E"
+    },
     "unique_id": "octopus_A-1B2C3D4E_readings_last_updated"
    },
    "OctopusLedgerBalanceSensor(IT_TV_FEE)": {
     "_attr_device_class": "monetary",
     "_attr_entity_category": null,
     "_attr_entity_registry_enabled_default": null,
+    "_attr_icon": "mdi:cash-multiple",
     "_attr_native_unit_of_measurement": "\u20ac",
     "_attr_options": null,
     "_attr_state_class": "total",
     "_attr_suggested_display_precision": null,
     "_attr_translation_key": "ledger_balance",
+    "_unrecorded_attributes": null,
     "available": true,
     "constructor": "ok",
     "extra_state_attributes": null,
-    "icon": null,
+    "native_unit_of_measurement": null,
     "native_value": 18.0,
+    "translation_placeholders": {
+     "account": "A-1B2C3D4E",
+     "ledger": "It Tv Fee"
+    },
     "unique_id": "octopus_A-1B2C3D4E_it_tv_fee_balance"
    },
    "OctopusLedgerBalanceSensor(UNKNOWN_LEDGER)": {
     "_attr_device_class": "monetary",
     "_attr_entity_category": null,
     "_attr_entity_registry_enabled_default": null,
+    "_attr_icon": "mdi:cash-multiple",
     "_attr_native_unit_of_measurement": "\u20ac",
     "_attr_options": null,
     "_attr_state_class": "total",
     "_attr_suggested_display_precision": null,
     "_attr_translation_key": "ledger_balance",
+    "_unrecorded_attributes": null,
     "available": true,
     "constructor": "ok",
     "extra_state_attributes": null,
-    "icon": null,
+    "native_unit_of_measurement": null,
     "native_value": 0.0,
+    "translation_placeholders": {
+     "account": "A-1B2C3D4E",
+     "ledger": "Unknown"
+    },
     "unique_id": "octopus_A-1B2C3D4E_unknown_ledger_balance"
    },
    "OctopusOfferComparisonSensor(electricity)": {
     "_attr_device_class": "monetary",
     "_attr_entity_category": null,
     "_attr_entity_registry_enabled_default": null,
+    "_attr_icon": "mdi:scale-balance",
     "_attr_native_unit_of_measurement": "EUR",
     "_attr_options": null,
     "_attr_state_class": null,
     "_attr_suggested_display_precision": null,
     "_attr_translation_key": "electricity_offer_comparison",
+    "_unrecorded_attributes": [
+     "offers"
+    ],
     "available": true,
     "constructor": "ok",
     "extra_state_attributes": {
@@ -9506,19 +8895,26 @@
      "period_end": "2026-11-02",
      "period_start": "2026-11-01"
     },
-    "icon": null,
+    "native_unit_of_measurement": null,
     "native_value": 0.28,
+    "translation_placeholders": {
+     "account": "A-1B2C3D4E"
+    },
     "unique_id": "octopus_A-1B2C3D4E_electricity_offer_comparison"
    },
    "OctopusOfferComparisonSensor(gas)": {
     "_attr_device_class": "monetary",
     "_attr_entity_category": null,
     "_attr_entity_registry_enabled_default": null,
+    "_attr_icon": "mdi:scale-balance",
     "_attr_native_unit_of_measurement": "EUR",
     "_attr_options": null,
     "_attr_state_class": null,
     "_attr_suggested_display_precision": null,
     "_attr_translation_key": "gas_offer_comparison",
+    "_unrecorded_attributes": [
+     "offers"
+    ],
     "available": true,
     "constructor": "ok",
     "extra_state_attributes": {
@@ -9539,19 +8935,24 @@
      "period_end": "2026-11-01",
      "period_start": "2026-09-01"
     },
-    "icon": null,
+    "native_unit_of_measurement": null,
     "native_value": 1.54,
+    "translation_placeholders": {
+     "account": "A-1B2C3D4E"
+    },
     "unique_id": "octopus_A-1B2C3D4E_gas_offer_comparison"
    },
    "OctopusVehicleBatterySizeSensor": {
     "_attr_device_class": "energy_storage",
     "_attr_entity_category": null,
     "_attr_entity_registry_enabled_default": null,
+    "_attr_icon": "mdi:car-battery",
     "_attr_native_unit_of_measurement": "kWh",
     "_attr_options": null,
     "_attr_state_class": null,
     "_attr_suggested_display_precision": null,
     "_attr_translation_key": "vehicle_battery_size",
+    "_unrecorded_attributes": null,
     "available": true,
     "constructor": "ok",
     "extra_state_attributes": {
@@ -9560,8 +8961,11 @@
      "device_name": "My Car",
      "vehicle_model": "Test Model X"
     },
-    "icon": null,
+    "native_unit_of_measurement": null,
     "native_value": 75.0,
+    "translation_placeholders": {
+     "account": "A-1B2C3D4E"
+    },
     "unique_id": "octopus_A-1B2C3D4E_vehicle_battery_size"
    }
   }
@@ -9759,6 +9163,7 @@
    },
    "OctopusElectricityStandingChargeSensor": {
     "available": false,
+    "native_unit_of_measurement": null,
     "native_value": null
    },
    "OctopusEvNextDispatchEndSensor": {
@@ -9811,6 +9216,7 @@
    },
    "OctopusGasStandingChargeSensor": {
     "available": false,
+    "native_unit_of_measurement": null,
     "native_value": null
    },
    "OctopusHeatBalanceSensor": {
@@ -9955,10 +9361,10 @@
   ],
   "sensors": {
    "OctopusLedgerBalanceSensor(IT_TV_FEE)": {
-    "native_value": null
+    "native_value": "RAISES AttributeError"
    },
    "OctopusLedgerBalanceSensor(UNKNOWN_LEDGER)": {
-    "native_value": null
+    "native_value": "RAISES AttributeError"
    }
   }
  },

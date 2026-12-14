@@ -41,8 +41,17 @@ _STATIC = (
     "_attr_suggested_display_precision",
     "_attr_entity_registry_enabled_default",
     "_attr_options",
+    "_attr_icon",
+    "_unrecorded_attributes",
 )
-_DYNAMIC = ("native_value", "available", "extra_state_attributes", "icon")
+_DYNAMIC = (
+    "native_value",
+    "available",
+    "extra_state_attributes",
+    "native_unit_of_measurement",
+    "translation_placeholders",
+)
+_MISSING = object()
 
 PUBLIC_PRODUCTS = {
     "electricity": [
@@ -77,9 +86,10 @@ def _factories() -> dict:
     public = SimpleNamespace(data=PUBLIC_PRODUCTS)
     factories = {
         cls.__name__: cls
-        for _name, cls in inspect.getmembers(sensor_mod, inspect.isclass)
+        for name, cls in inspect.getmembers(sensor_mod, inspect.isclass)
         if cls.__module__ == sensor_mod.__name__
         and issubclass(cls, OctopusCoordinatorEntity)
+        and not name.startswith("_")
         and len(inspect.signature(cls.__init__).parameters) == 3
     }
 
@@ -108,8 +118,11 @@ def _factories() -> dict:
 
 
 def _read(sensor, name):
+    # getattr with a default would hide an AttributeError raised in a property.
+    if inspect.getattr_static(sensor, name, _MISSING) is _MISSING:
+        return None
     try:
-        return getattr(sensor, name, None)
+        return getattr(sensor, name)
     except Exception as err:
         return f"RAISES {type(err).__name__}"
 
@@ -123,6 +136,7 @@ def _report(coordinator) -> dict:
         except Exception as err:
             report[label] = {"constructor": f"RAISES {type(err).__name__}"}
             continue
+        sensor.hass = None  # not added to Home Assistant: no signed PDF link
         entry = {"constructor": "ok", "unique_id": sensor._attr_unique_id}
         entry.update({name: _read(sensor, name) for name in (*_STATIC, *_DYNAMIC)})
         report[label] = entry
@@ -211,8 +225,14 @@ def _cases(data: dict) -> dict:
     return cases
 
 
+def _json(value):
+    if isinstance(value, (set, frozenset)):
+        return sorted(value)
+    return str(value)
+
+
 def _plain(value):
-    return json.loads(json.dumps(value, default=str, sort_keys=True))
+    return json.loads(json.dumps(value, default=_json, sort_keys=True))
 
 
 async def _snapshot() -> dict:
@@ -250,9 +270,10 @@ async def _snapshot() -> dict:
 def test_every_account_sensor_class_is_pinned():
     classes = {
         cls.__name__
-        for _name, cls in inspect.getmembers(sensor_mod, inspect.isclass)
+        for name, cls in inspect.getmembers(sensor_mod, inspect.isclass)
         if cls.__module__ == sensor_mod.__name__
         and issubclass(cls, OctopusCoordinatorEntity)
+        and not name.startswith("_")
     }
     assert classes == {label.split("(")[0] for label in _factories()}
 

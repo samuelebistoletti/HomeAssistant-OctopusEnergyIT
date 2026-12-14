@@ -189,6 +189,18 @@ The PDF URL (`attachments.temporaryUrl`; the bill-level `temporaryUrl` is deprec
 
 All entities expose `_attr_translation_key`. Translation files are at `translations/it.json` and `translations/en.json`. The helper functions `_normalize_supply_status` and `_normalize_ev_status` convert raw Kraken backend states into human-readable slugs.
 
+### Account sensors
+
+Coordinator entities read their account through `OctopusCoordinatorEntity.account` (None while the coordinator has no data for it). In `sensor.py` the sensors that show one value of the account derive from `_AccountSensor`, which owns:
+
+- the `unique_id`: `octopus_<account>_<_suffix>`, the suffix written literally in each class (some are irregular: `electricity_contract_expiry_days` reads the key `electricity_contract_days_until_expiry`);
+- the state: `_value(account)`, called only with account data that is not empty; by default the account key `_required`;
+- one availability rule: the last update succeeded, the account is in the coordinator data and `_has_data(account)` holds. By default that means the key `_required` has a value; with `_needs_value` it means the sensor has a state (prices, reading dates, dispatch window); the balances are available with any account data and show 0 for a ledger the account does not have.
+
+Electricity and gas share one class per kind of sensor (`_BalanceSensor`, `_StandingChargeSensor`, `_ContractDateSensor`, `_ContractExpiryDaysSensor`, `_MeterStatusSensor`, `_ProductInfoSensor`, `_LastReadingDateSensor`, `_ReadingSensor`); the public classes only set the class-level `_attr_*`, the suffix and the keys they read. The bill, offer-comparison, last-charging-session and "last updated" sensors derive from `OctopusCoordinatorEntity` directly: they stay available (with an unknown state) when their data is missing.
+
+`tests/test_sensor_pin.py` pins the state, availability, attributes, class attributes and `unique_id` of every account sensor, and the list of sensors the platform creates, against `tests/fixtures/account_sensors_snapshot.json`: over the test account, the same account damaged one key at a time, no data, a failed update and values that must be parsed.
+
 ### Switch: Unique ID and Availability
 
 Switch entities include `<device_id>` in their `unique_id` to correctly support multiple devices (e.g. two EVs) on the same account:
@@ -276,7 +288,8 @@ Tests live in `tests/` and do not require a real Home Assistant installation —
 - `test_regressions_*.py`: one test per defect found, each docstring describing the defect before the fix;
 - `test_graphql_schema.py`: every query and mutation validated against the saved Kraken schema;
 - `test_api_budget.py`: the polling cost and rate-limit budget;
-- `test_entity_icons.py`, `test_sensor_classes.py`: checks over every entity class.
+- `test_entity_icons.py`, `test_sensor_classes.py`: checks over every entity class;
+- `test_account_pipeline.py`, `test_sensor_pin.py`: snapshots of the whole account data and of what every account sensor reports (regenerate with `UPDATE_SNAPSHOT=1` after a deliberate change and review the diff).
 
 ### Running Tests
 

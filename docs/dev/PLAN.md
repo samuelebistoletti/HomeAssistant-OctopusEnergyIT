@@ -83,7 +83,7 @@ when the owner asks.
 - [x] Step 4, #59 (2026-12-14)
 - [x] Step 5, #57 (2026-12-14)
 - [x] Step 6, #58 (2026-12-14)
-- [ ] Step 7, #56
+- [x] Step 7, #56 (2026-12-14)
 - [ ] Security audit, #63
 - [ ] Open bugs, #52 to #55
 - [ ] Release 1.4.0

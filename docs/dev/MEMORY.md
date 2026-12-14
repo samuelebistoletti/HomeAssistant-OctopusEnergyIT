@@ -72,6 +72,12 @@ personal data, credentials, account numbers or machine paths. "Now" is rewritten
     False/None on failure, so the user still sees a generic error: surfacing the Kraken code needs new
     translated messages. The three pagination loops and the double check of the ready-by window (translated in
     the service, last guard in the client) were left as they are.
+  - Step 7 (#56): entities read their account through `OctopusCoordinatorEntity.account`; the account sensors
+    derive from `_AccountSensor` (`sensor.py`), which owns the `unique_id`, the state lookup and the one
+    availability rule, and electricity and gas share one class per kind of sensor. `tests/test_sensor_pin.py`
+    pins every account sensor against a snapshot (regenerate with `UPDATE_SNAPSHOT=1`). Found and left as it
+    is: the charge-status sensor raises in its constructor when a device has `status: null`, which would stop
+    the whole sensor platform from loading.
 - Read-only API probe on a real IT account (2026-12-13):
   - `account.bills` returns every bill (`PeriodBasedDocumentType`, `billType: STATEMENT`, identifiers `KE-`/`KG-`).
     It includes `attachments` (PDF), totals in cents, transactions whose `BillCharge.consumption` carries

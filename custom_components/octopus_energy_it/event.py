@@ -84,7 +84,7 @@ class OctopusNewBillEvent(OctopusCoordinatorEntity, EventEntity):
 
     @callback
     def _check_new_bills(self) -> None:
-        bills = _all_bills(get_account_data(self.coordinator, self._account_number))
+        bills = _all_bills(self.account)
         if not bills:
             return  # bills not read yet: keep waiting for a baseline
         if self._known is None:

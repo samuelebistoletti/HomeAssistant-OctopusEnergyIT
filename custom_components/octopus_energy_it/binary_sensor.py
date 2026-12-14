@@ -7,7 +7,7 @@ from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
-from .entity import OctopusCoordinatorEntity, get_account_data, resolve_account_numbers
+from .entity import OctopusCoordinatorEntity, resolve_account_numbers
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -79,7 +79,7 @@ class OctopusIntelligentDispatchingBinarySensor(
         The processor works the plan out at every coordinator update
         (``current_start``), so the state is at most one poll old.
         """
-        account_data = get_account_data(self.coordinator, self._account_number)
+        account_data = self.account
         return bool(account_data) and account_data.get("current_start") is not None
 
     @property

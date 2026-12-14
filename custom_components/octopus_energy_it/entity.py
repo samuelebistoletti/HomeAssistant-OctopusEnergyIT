@@ -161,6 +161,11 @@ class OctopusCoordinatorEntity(OctopusEntityMixin, CoordinatorEntity):
         OctopusEntityMixin.__init__(self, account_number)
         CoordinatorEntity.__init__(self, coordinator)
 
+    @property
+    def account(self) -> dict[str, Any] | None:
+        """Return the entity's account data, None while the coordinator has none."""
+        return get_account_data(self.coordinator, self._account_number)
+
 
 PENDING_STATE_TIMEOUT = timedelta(minutes=5)
 
