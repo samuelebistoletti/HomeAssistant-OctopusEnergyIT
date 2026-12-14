@@ -629,20 +629,17 @@ class OctopusEnergyIT:
                 self.auth_failed = True
                 return False, True, next_delay
 
-            if error_code == "KT-CT-1199":  # Rate limit
-                _LOGGER.warning(
-                    "Rate limit hit. Retrying in %ss... (attempt %s of %s)",
-                    delay,
-                    attempt,
-                    retries,
-                )
-            else:
-                _LOGGER.error(
-                    "Login failed with code %s (attempt %s of %s)",
-                    error_code,
-                    attempt,
-                    retries,
-                )
+            if error_code == "KT-CT-1199":
+                # Kraken allows 3 logins a minute: more attempts now would
+                # keep the limit up, and the login lock with it.
+                _LOGGER.warning("Login rate limited by Octopus; trying again later")
+                return False, True, next_delay
+            _LOGGER.error(
+                "Login failed with code %s (attempt %s of %s)",
+                error_code,
+                attempt,
+                retries,
+            )
 
             await asyncio.sleep(delay)
             return False, False, next_delay
@@ -768,7 +765,8 @@ class OctopusEnergyIT:
                         return False
                     if abort:
                         if not self.auth_failed:
-                            # No answer: the credentials were not judged.
+                            # No answer or a rate limit: the credentials
+                            # were not judged.
                             self._login_blocked_until = (
                                 time.monotonic() + LOGIN_RETRY_WAIT
                             )

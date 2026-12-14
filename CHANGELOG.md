@@ -52,7 +52,7 @@
 
 - One failed request to Octopus no longer makes every entity unavailable for that update: the last known account, devices and planned charges are kept for up to 5 minutes after the last answer; a longer outage shows as before (#55).
 - An account added to your Octopus login after the integration was set up (a second contract, a house move) is now found at the next restart or reload of the integration and added after the ones already there; before, only removing and adding the integration again showed it. An account that left the login stays, as before (#55).
-- With Octopus unreachable, a login no longer blocks the start of the integration and every command for several minutes: it gives up after one attempt and is tried again a minute later. A rate limit on the renewal of the session no longer sends the password again (#55).
+- With Octopus unreachable, a login no longer blocks the start of the integration and every command for several minutes: it gives up after one attempt and is tried again a minute later. A rate limit on the renewal of the session no longer sends the password again (#55), and a login that Octopus rate limits is tried again a minute later instead of five times in a row (#76).
 - While the Octopus website is down at start, the public tariffs are asked again every 5 minutes, not every 30 seconds (#55).
 - The setup, reauthentication and reconfiguration forms use a connection without cookies, like the integration itself (see 1.3.x, #22) (#55).
 - A gas bill whose consumption is in `cubicMetres` is recognised as gas whatever its number (#55).

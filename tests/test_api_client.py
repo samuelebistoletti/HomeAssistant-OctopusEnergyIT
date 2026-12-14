@@ -187,50 +187,37 @@ class TestLogin:
         assert result is False
         assert call_count == 1  # Must not retry
 
-    async def test_login_rate_limit_retries_with_backoff(self):
-        """KT-CT-1199 should trigger retries until attempts are exhausted."""
+    async def test_login_rate_limit_gives_up_and_waits(self):
+        """#76: five attempts inside the login lock kept the limit up."""
         api = _make_api()
-        call_count = 0
-
-        async def _mock_execute(*args, **kwargs):
-            nonlocal call_count
-            call_count += 1
-            return _error_response("KT-CT-1199", "Too many requests")
-
+        execute = AsyncMock(
+            return_value=_error_response("KT-CT-1199", "Too many requests")
+        )
+        sleep = AsyncMock()
         with (
-            patch.object(api, "_execute_graphql", new=_mock_execute),
-            patch("asyncio.sleep", new=AsyncMock()),
+            patch.object(api, "_execute_graphql", new=execute),
+            patch("asyncio.sleep", new=sleep),
         ):
-            result = await api.login()
+            assert await api.login() is False
+            # No new attempt until LOGIN_RETRY_WAIT is over.
+            assert await api.login() is False
 
-        assert result is False
-        # 5 retries configured in the real implementation
-        assert call_count == 5
+        execute.assert_awaited_once()
+        sleep.assert_not_awaited()
+        assert api.auth_failed is False
 
-    async def test_login_rate_limit_succeeds_on_later_attempt(self):
-        """After rate limit errors the client should succeed when a good response arrives."""
+    async def test_login_after_the_rate_limit_wait_succeeds(self):
         api = _make_api()
-        attempts = [
-            _error_response("KT-CT-1199", "Too many requests"),
-            _error_response("KT-CT-1199", "Too many requests"),
-            _success_login_response(),
-        ]
-        call_count = 0
-
-        async def _mock_execute(*args, **kwargs):
-            nonlocal call_count
-            resp = attempts[min(call_count, len(attempts) - 1)]
-            call_count += 1
-            return resp
-
-        with (
-            patch.object(api, "_execute_graphql", new=_mock_execute),
-            patch("asyncio.sleep", new=AsyncMock()),
-        ):
-            result = await api.login()
-
-        assert result is True
-        assert call_count == 3
+        execute = AsyncMock(
+            side_effect=[
+                _error_response("KT-CT-1199", "Too many requests"),
+                _success_login_response(),
+            ]
+        )
+        with patch.object(api, "_execute_graphql", new=execute):
+            assert await api.login() is False
+            api._login_blocked_until = 0.0  # the wait is over
+            assert await api.login() is True
 
     async def test_login_network_error_returns_false(self):
         """A raised exception during the GraphQL call should result in False."""
