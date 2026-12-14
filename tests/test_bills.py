@@ -26,6 +26,7 @@ from custom_components.octopus_energy_it.bills import (
 )
 from custom_components.octopus_energy_it.cache import TimedCache
 from custom_components.octopus_energy_it.event import OctopusNewBillEvent
+from custom_components.octopus_energy_it.memory import EntryMemory
 from custom_components.octopus_energy_it.octopus_energy_it import (
     OctopusEnergyIT,
     OctopusEnergyITConnectionError,
@@ -445,6 +446,7 @@ def _coordinator(raw_bills=RAW_BILLS):
         data={ACCOUNT: {"bills": process_bills(raw_bills)}},
         last_update_success=True,
         config_entry=SimpleNamespace(entry_id="entry-1"),
+        memory=EntryMemory(None, "entry-1"),
     )
 
 
@@ -569,6 +571,54 @@ class TestNewBillEvent:
             "KE-26-1B2C3D4E-011",
             "KG-26-1B2C3D4E-012",
         ]
+
+    async def _added(self, event):
+        with patch(
+            "homeassistant.helpers.update_coordinator.CoordinatorEntity.async_added_to_hass",
+            new=AsyncMock(),
+            create=True,
+        ):
+            await event.async_added_to_hass()
+        return [attrs["number"] for _type, attrs in getattr(event, "triggered", [])]
+
+    async def test_the_bills_announced_are_remembered_across_a_restart(self):
+        """#80: only the date of the last one was, so a bill could be missed."""
+        event, coordinator = self._event([GAS_OCT, GAS_SEP])
+        assert await self._added(event) == []
+        assert coordinator.memory.section("bills")[ACCOUNT] == ["101", "102"]
+
+        # Two bills are issued while Home Assistant is off.
+        last = SimpleNamespace(attributes={"issued_date": "2026-11-11"})
+        restarted, _ = self._event(RAW_BILLS, last_state=last)
+        restarted.coordinator.memory = coordinator.memory
+
+        assert await self._added(restarted) == [
+            "KE-26-1B2C3D4E-011",
+            "KG-26-1B2C3D4E-012",
+        ]
+        assert await self._added(restarted) == [
+            "KE-26-1B2C3D4E-011",
+            "KG-26-1B2C3D4E-012",
+        ]
+
+    async def test_a_bill_published_after_a_newer_one_fires_once(self):
+        event, coordinator = self._event([GAS_NOV, GAS_SEP])
+        assert await self._added(event) == []
+
+        restarted, _ = self._event([GAS_NOV, GAS_OCT, GAS_SEP])
+        restarted.coordinator.memory = coordinator.memory
+
+        assert await self._added(restarted) == ["KG-26-1B2C3D4E-011"]
+
+    def test_a_bill_with_an_id_too_long_to_keep_is_ignored(self):
+        event, coordinator = self._event([GAS_SEP])
+        event._check_new_bills()
+        coordinator.data[ACCOUNT]["bills"] = process_bills(
+            [{**GAS_OCT, "id": "9" * 65}, GAS_SEP]
+        )
+        event._check_new_bills()
+        assert getattr(event, "triggered", []) == []
+        assert coordinator.memory.section("bills")[ACCOUNT] == ["101"]
 
     def test_no_bills_yet_waits(self):
         event, coordinator = self._event([])

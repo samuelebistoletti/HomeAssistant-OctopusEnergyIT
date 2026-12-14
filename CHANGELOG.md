@@ -6,7 +6,7 @@
 - Bills, read from Octopus every 6 hours, for each supply (electricity, gas) that has any:
   - **Last electricity/gas bill** sensor: the amount of the latest bill, with its number, dates, period, due date, amount still to pay, charges, credits, VAT, consumption, energy and fixed costs, average price per unit and the latest 12 bills as attributes. The `pdf_url` attribute opens the bill PDF: a link signed by Home Assistant, valid for 24 hours, that also works without logging in.
   - **Electricity/Gas amount to pay** sensor: what is left to pay on the bills, with the nearest due date. Unlike the balance, it does not count consumption already charged but not billed yet (see #38).
-  - **New bill** event entity, fired when Octopus issues a bill, for notification automations. Bills issued while Home Assistant was off fire after the restart.
+  - **New bill** event entity, fired when Octopus issues a bill, for notification automations. Bills issued while Home Assistant was off fire after the restart, and each bill fires once (#80).
   - Monthly **billed consumption and cost** statistics for the whole bill history (`<account>_electricity_billed_cost`, `_gas_billed_cost`, and the matching `_billed_consumption`). They give the real cost of gas and of time-of-use tariffs, and are rewritten when Octopus re-bills a month.
   - New action `octopus_energy_it.get_bill_pdf`: returns a temporary link to the PDF of the latest bill, or of a given bill number.
   - Each of the latest 12 bills in the `recent_bills` attribute has its own `pdf_url`.

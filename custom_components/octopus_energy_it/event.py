@@ -12,6 +12,11 @@ from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from .entity import OctopusCoordinatorEntity, get_account_data, resolve_account_numbers
 
 EVENT_NEW_BILL = "new_bill"
+# Section of the entry memory: account number -> ids of the bills announced.
+_BILLS = "bills"
+# Bills remembered per account; a home gets one or two a month.
+MAX_KNOWN = 2000
+MAX_ID = 64
 
 _EVENT_ATTRIBUTES = (
     "number",
@@ -55,9 +60,11 @@ def _all_bills(account_data: dict[str, Any] | None) -> list[dict[str, Any]]:
 class OctopusNewBillEvent(OctopusCoordinatorEntity, EventEntity):
     """Fires ``new_bill`` when Octopus issues a bill, for automations.
 
-    The first time, the bills already issued are taken as known. After a
-    restart, the bills issued after the last event (restored with the entity
-    state) fire, so a bill issued while Home Assistant was off is not missed.
+    The first time, the bills already issued are taken as known. The bills
+    announced are remembered across restarts, so each bill fires once: also
+    one issued while Home Assistant was off, or published after a newer one.
+    An entity that has no such memory yet (it was added before the memory
+    existed) starts from the issue date of its last event.
     """
 
     _attr_translation_key = "new_bill"
@@ -87,15 +94,22 @@ class OctopusNewBillEvent(OctopusCoordinatorEntity, EventEntity):
         bills = _all_bills(self.account)
         if not bills:
             return  # bills not read yet: keep waiting for a baseline
+        memory = self.coordinator.memory
         if self._known is None:
+            remembered = memory.section(_BILLS).get(self._account_number)
             last = self._last_issued
-            self._known = {
-                bill["id"]
-                for bill in bills
-                if last is None or (bill["issued_date"] or "") <= last
-            }
+            self._known = (
+                {str(bill_id)[:MAX_ID] for bill_id in remembered[:MAX_KNOWN]}
+                if isinstance(remembered, list)
+                else {
+                    bill["id"]
+                    for bill in bills
+                    if last is None or (bill["issued_date"] or "") <= last
+                }
+            )
         for bill in bills:
-            if bill["id"] in self._known:
+            # An id that long is not one, and every id is kept on disk.
+            if bill["id"] in self._known or len(bill["id"]) > MAX_ID:
                 continue
             self._known.add(bill["id"])
             self._trigger_event(
@@ -103,3 +117,6 @@ class OctopusNewBillEvent(OctopusCoordinatorEntity, EventEntity):
             )
             if self.hass is not None:
                 self.async_write_ha_state()
+        if len(self._known) > MAX_KNOWN:
+            self._known = {bill["id"] for bill in bills[-MAX_KNOWN:]}
+        memory.remember(_BILLS, self._account_number, sorted(self._known))
