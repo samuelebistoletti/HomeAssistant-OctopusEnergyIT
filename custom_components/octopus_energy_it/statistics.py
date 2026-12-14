@@ -23,7 +23,7 @@ are not in the answer any more (only the latest few are read).
 from __future__ import annotations
 
 from collections import defaultdict
-from collections.abc import Iterable
+from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 import itertools
@@ -49,6 +49,7 @@ from homeassistant.util import dt as dt_util
 from .bills import previous_year_months
 from .const import DOMAIN
 from .data_processor import product_valid_at
+from .memory import EntryMemory
 from .tariff_comparison import is_indexed as _is_indexed
 from .util import parse_utc
 
@@ -106,6 +107,9 @@ _SESSION_TYPES = {SMART_CHARGING: "SMART", BOOST_CHARGING: "BOOST"}
 _HOUR = timedelta(hours=1)
 # Start of the row "before the first one" of a series that begins at zero.
 _BEFORE_ALL = datetime.min.replace(tzinfo=UTC)
+# Section of the entry memory: statistic ID -> register of its last row.
+_REGISTERS = "registers"
+_UNKNOWN = object()
 # Series whose cursor is remembered: an account has about ten.
 MAX_SERIES = 200
 # No charge lasts a week: a longer session has a wrong start, and its energy
@@ -514,9 +518,14 @@ def readings_to_points(
 class StatisticsImporter:
     """Import the statistics of one config entry, remembering each cursor."""
 
-    def __init__(self, hass: HomeAssistant) -> None:
-        """Start with no cached cursors; they are read from the recorder once."""
+    def __init__(self, hass: HomeAssistant, memory: EntryMemory | None = None) -> None:
+        """Start with no cached cursors; they are read from the recorder once.
+
+        *memory* keeps the register of each series of readings across
+        restarts; without it a change of register is only seen while running.
+        """
         self._hass = hass
+        self._memory = memory
         self._cursors: dict[str, Cursor] = {}
         # statistic ID -> end of the last charging session imported
         self._session_ends: dict[str, datetime] = {}
@@ -592,6 +601,15 @@ class StatisticsImporter:
             and cursor.start == register.start
         ):
             cursor = Cursor(cursor.start, cursor.sum, register.value, register.read_at)
+        if stat_id not in self._registers:
+            if stat_id in self._stored_registers():
+                # After a restart: the register of the last row written.
+                self._registers[stat_id] = self._stored_registers()[stat_id]
+            elif self._memory is not None:
+                # A series older than the memory: its last row is taken as
+                # a reading of this register, and remembered as such now,
+                # so that a change before the next row is not missed.
+                self._memory.remember(_REGISTERS, stat_id, register_id)
         if self._registers.setdefault(stat_id, register_id) != register_id:
             self._registers[stat_id] = register_id
             # Kept also when this import writes no row.
@@ -603,7 +621,7 @@ class StatisticsImporter:
         # The cost series is also written from the daily consumption: its
         # latest rows are read again if that takes over.
         self._tails.pop(stat_id, None)
-        return self._write(
+        written = self._write(
             stat_id,
             _NAMES[kind].format(account=account_number),
             rows,
@@ -611,6 +629,15 @@ class StatisticsImporter:
             unit=unit,
             unit_class=unit_class,
         )
+        if written and self._memory is not None:
+            # With the rows: the state of the last one is a reading of this
+            # register, and that is what the next start continues from.
+            self._memory.remember(_REGISTERS, stat_id, register_id)
+        return written
+
+    def _stored_registers(self) -> Mapping[str, Any]:
+        """Return the register of each series, as remembered on disk."""
+        return self._memory.section(_REGISTERS) if self._memory is not None else {}
 
     def _write(
         self,
@@ -742,11 +769,17 @@ class StatisticsImporter:
         register = None
         readings = account.get("electricity_readings") or []
         register_id = readings[-1].get("registerId") if readings else None
+        if register_id is not None:
+            register_id = str(register_id)[:64]
         if electricity:
-            # Where the consumption series stood before this import.
-            register = await self._cursor(
-                statistic_id(account_number, ELECTRICITY), register=True
+            # Where the consumption series stood before this import. Not
+            # when its register has changed: that reading is of the old one.
+            consumption_id = statistic_id(account_number, ELECTRICITY)
+            known = self._registers.get(
+                consumption_id, self._stored_registers().get(consumption_id, _UNKNOWN)
             )
+            if known is _UNKNOWN or known == register_id:
+                register = await self._cursor(consumption_id, register=True)
             await self.async_import(
                 account_number,
                 ELECTRICITY,

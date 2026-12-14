@@ -25,6 +25,7 @@ from .const import (
 )
 from .data_processor import planned_dispatches, process_api_data
 from .dispatch_history import DispatchHistory
+from .memory import EntryMemory
 from .octopus_energy_it import OctopusEnergyIT
 from .statistics import StatisticsImporter
 from .tariff_scraper import fetch_public_tariffs
@@ -172,7 +173,8 @@ class OctopusEnergyITDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]
         self.api = api
         self.account_numbers = account_numbers
         self.public_products_coordinator = public_products_coordinator
-        self.statistics = StatisticsImporter(hass)
+        self.memory = EntryMemory(hass, entry.entry_id)
+        self.statistics = StatisticsImporter(hass, self.memory)
         self.dispatch_history = DispatchHistory(hass, entry.entry_id)
         # When each smart device was first seen with a lost connection.
         self._lost_connection_since: dict[str, datetime] = {}

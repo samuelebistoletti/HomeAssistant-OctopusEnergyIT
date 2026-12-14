@@ -28,6 +28,7 @@ from .coordinator import (
     async_release_public_products,
 )
 from .dispatch_history import DispatchHistory
+from .memory import EntryMemory
 from .octopus_energy_it import (
     OctopusEnergyIT,
     OctopusEnergyITAuthError,
@@ -160,6 +161,7 @@ async def async_setup_entry(
     coordinator = OctopusEnergyITDataUpdateCoordinator(
         hass, entry, api, account_numbers, public_products_coordinator
     )
+    await coordinator.memory.async_load()
     await coordinator.dispatch_history.async_load()
     await coordinator.async_config_entry_first_refresh()
 
@@ -211,5 +213,6 @@ async def async_unload_entry(
 async def async_remove_entry(
     hass: HomeAssistant, entry: OctopusEnergyITConfigEntry
 ) -> None:
-    """Delete the stored dispatch history of a removed entry."""
+    """Delete what was stored for a removed entry."""
     await DispatchHistory(hass, entry.entry_id).async_remove()
+    await EntryMemory(hass, entry.entry_id).async_remove()

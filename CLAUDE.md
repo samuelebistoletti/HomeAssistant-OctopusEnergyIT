@@ -27,7 +27,7 @@ uv run --with aiohttp scripts/dev-bootstrap  # first start: dev user + ha-mcp to
 
 - `custom_components/octopus_energy_it/`: the integration
   - `octopus_energy_it.py`: GraphQL API client and `TokenManager`
-  - `queries.py`: the GraphQL documents; `cache.py`: `TimedCache` for the client's caches
+  - `queries.py`: the GraphQL documents; `cache.py`: `TimedCache` for the client's caches; `memory.py`: `EntryMemory`, what an entry remembers across restarts
   - `__init__.py`: setup and unload
   - `coordinator.py`: account coordinator, shared public-tariffs coordinator, `OctopusEnergyITRuntimeData`
   - `services.py`: service actions (registered once in `async_setup`)

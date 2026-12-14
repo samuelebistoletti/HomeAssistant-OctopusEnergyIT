@@ -582,4 +582,7 @@ def make_coordinator(account_data=None, *, account: str = ACCOUNT_NUMBER) -> Mag
     coordinator.data = {account: account_data if account_data is not None else {}}
     coordinator.last_update_success = True
     coordinator.async_request_refresh = AsyncMock()
+    from custom_components.octopus_energy_it.memory import EntryMemory
+
+    coordinator.memory = EntryMemory(None, "test")
     return coordinator

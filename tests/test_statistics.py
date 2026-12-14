@@ -10,6 +10,7 @@ from zoneinfo import ZoneInfo
 import pytest
 
 from custom_components.octopus_energy_it import statistics as stats_mod
+from custom_components.octopus_energy_it.memory import EntryMemory
 from custom_components.octopus_energy_it.statistics import (
     Cursor,
     StatisticsImporter,
@@ -267,6 +268,136 @@ class TestRegisterCursor:
         )
 
         assert _last_sum(recorder, stat_id) == pytest.approx(10.0 + 12.0)
+
+    async def test_a_register_that_changed_while_home_assistant_was_off_is_seen(
+        self, recorder
+    ):
+        """#75: the register id was only kept while running."""
+        stat_id = "octopus_energy_it:a_1_electricity_consumption"
+        memory = EntryMemory(None, "entry-1")
+
+        def _readings(register, *values, start_day):
+            return {
+                "electricity_readings": [
+                    {
+                        "readAt": point.isoformat(),
+                        "value": value,
+                        "registerId": register,
+                    }
+                    for point, value in _points(*values, start_day=start_day)
+                ]
+            }
+
+        await StatisticsImporter(_hass(), memory).async_import_account(
+            "A-1", _readings("1", 100.0, 110.0, start_day=1)
+        )
+        assert memory.section("registers")[stat_id] == "1"
+        # Restart: the cursor comes from the recorder, the register from disk.
+        recorder.last = {
+            stat_id: [
+                {
+                    "start": _local_midnight(2026, 11, 1).timestamp(),
+                    "sum": 10.0,
+                    "state": 110.0,
+                }
+            ]
+        }
+        restarted = StatisticsImporter(_hass(), memory)
+
+        # 500 is a difference that MAX_DAILY would let through.
+        await restarted.async_import_account(
+            "A-1", _readings("2", 500.0, 505.0, start_day=3)
+        )
+
+        assert _last_sum(recorder, stat_id) == pytest.approx(10.0 + 5.0)
+        assert memory.section("registers")[stat_id] == "2"
+
+    async def test_a_series_older_than_the_memory_is_remembered_at_its_first_import(
+        self, recorder
+    ):
+        """Else a change before the next row written was missed."""
+        stat_id = "octopus_energy_it:a_1_electricity_consumption"
+        memory = EntryMemory(None, "entry-1")
+        last = {
+            "start": _local_midnight(2026, 11, 1).timestamp(),
+            "sum": 10.0,
+            "state": 110.0,
+        }
+        recorder.last = {stat_id: [last]}
+
+        def _readings(register, *values, start_day):
+            return {
+                "electricity_readings": [
+                    {
+                        "readAt": point.isoformat(),
+                        "value": value,
+                        "registerId": register,
+                    }
+                    for point, value in _points(*values, start_day=start_day)
+                ]
+            }
+
+        # Nothing new: no row, but the register is known from now on.
+        await StatisticsImporter(_hass(), memory).async_import_account(
+            "A-1", _readings("1", 110.0, start_day=2)
+        )
+        assert recorder.added == []
+        assert memory.section("registers")[stat_id] == "1"
+
+        await StatisticsImporter(_hass(), memory).async_import_account(
+            "A-1", _readings("2", 500.0, 505.0, start_day=3)
+        )
+
+        assert _last_sum(recorder, stat_id) == pytest.approx(10.0 + 5.0)
+
+    async def test_the_cost_does_not_take_a_reading_of_the_register_before(
+        self, recorder
+    ):
+        """The cost series had no register of its own to compare with."""
+        start = _local_midnight(2026, 11, 1).timestamp()
+        consumption = "octopus_energy_it:a_1_electricity_consumption"
+        cost = "octopus_energy_it:a_1_electricity_cost"
+        recorder.last = {
+            consumption: [{"start": start, "sum": 10.0, "state": 110.0}],
+            cost: [{"start": start, "sum": 5.0, "state": 5.0}],
+        }
+        memory = EntryMemory(None, "entry-1")
+        memory.remember("registers", consumption, "1")
+
+        await StatisticsImporter(_hass(), memory).async_import_account(
+            "A-1",
+            {
+                "electricity_readings": [
+                    {"readAt": point.isoformat(), "value": value, "registerId": "2"}
+                    for point, value in _points(500.0, 505.0, start_day=3)
+                ],
+                "electricity_consumption_charge": 0.5,
+                "current_electricity_product": {"isTimeOfUse": False},
+            },
+        )
+
+        assert _last_sum(recorder, consumption) == pytest.approx(10.0 + 5.0)
+        assert _last_sum(recorder, cost) == pytest.approx(5.0 + 2.5)
+
+    async def test_the_same_register_after_a_restart_books_the_gap(self, recorder):
+        stat_id = "octopus_energy_it:a_1_electricity_consumption"
+        memory = EntryMemory(None, "entry-1")
+        memory.remember("registers", stat_id, None)  # a meter without register ids
+        recorder.last = {
+            stat_id: [
+                {
+                    "start": _local_midnight(2026, 11, 1).timestamp(),
+                    "sum": 10.0,
+                    "state": 110.0,
+                }
+            ]
+        }
+
+        await StatisticsImporter(_hass(), memory).async_import_account(
+            "A-1", {"electricity_readings": _electricity(130.0, 135.0)}
+        )
+
+        assert _last_sum(recorder, stat_id) == pytest.approx(10.0 + 25.0)
 
     def test_a_wrong_reading_is_not_the_base_of_a_huge_difference(self):
         """A reading of 0 for one poll, then the real register again."""

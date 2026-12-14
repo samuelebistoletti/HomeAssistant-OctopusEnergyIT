@@ -363,6 +363,29 @@ class TestSetupEntry:
         assert entry.runtime_data.owns_public_products is False
 
 
+class TestRemoveEntry:
+    async def test_the_stored_files_are_removed(self):
+        removed = []
+
+        class _Store:
+            def __init__(self, hass, version, key, **_kw):
+                self.key = key
+
+            async def async_remove(self):
+                removed.append(self.key)
+
+        with (
+            patch("custom_components.octopus_energy_it.dispatch_history.Store", _Store),
+            patch("custom_components.octopus_energy_it.memory.Store", _Store),
+        ):
+            await init_mod.async_remove_entry(_hass(), _entry())
+
+        assert removed == [
+            "octopus_energy_it.entry-1.dispatches",
+            "octopus_energy_it.entry-1.memory",
+        ]
+
+
 class TestUnloadEntry:
     def _loaded(self, entry_id="entry-1"):
         entry = _entry(entry_id)
