@@ -21,6 +21,7 @@ from .entity import (
     find_device,
     resolve_account_numbers,
 )
+from .util import mask, mask_all
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -44,7 +45,7 @@ async def async_setup_entry(
 
     account_numbers = resolve_account_numbers(config_entry, coordinator, account_number)
 
-    _LOGGER.debug("Creating switches for accounts: %s", account_numbers)
+    _LOGGER.debug("Creating switches for accounts: %s", mask_all(account_numbers))
 
     switches = []
 
@@ -52,7 +53,7 @@ async def async_setup_entry(
         if acc_num not in coordinator.data:
             _LOGGER.info(
                 "No data for account %s in coordinator, skipping switches",
-                acc_num,
+                mask(acc_num),
             )
             continue
 
@@ -62,14 +63,16 @@ async def async_setup_entry(
 
         if not devices:
             _LOGGER.info(
-                "No devices found for account %s, not creating switches", acc_num
+                "No devices found for account %s, not creating switches", mask(acc_num)
             )
             continue
 
         # Only create switches if we have valid devices
         for device in devices:
             if "id" not in device:
-                _LOGGER.warning("Device missing ID field: %s", device)
+                _LOGGER.warning(
+                    "Device without an id, with the fields %s", sorted(device)
+                )
                 continue
             if device_supports(device, CAPABILITY_SUSPEND) is False:
                 continue

@@ -311,6 +311,7 @@ bash scripts/lint
 ## Risoluzione problemi
 
 - Verifica **Strumenti per sviluppatori → Log** per messaggi di errore o avviso.
-- Imposta `LOG_API_RESPONSES` o `LOG_TOKEN_RESPONSES` su `True` in `custom_components/octopus_energy_it/const.py` per log estesi (solo per debug temporaneo).
+- Imposta `LOG_API_RESPONSES` o `LOG_TOKEN_RESPONSES` su `True` in `custom_components/octopus_energy_it/const.py` per log estesi (solo per debug temporaneo). **Attenzione:** questi log contengono le risposte complete di Octopus (numero cliente, POD/PDR, indirizzo, saldi): non pubblicarli così come sono.
+- Nei log normali numero cliente, POD e PDR compaiono mascherati (solo le ultime 4 cifre). Prima di allegare un log a una segnalazione pubblica controlla comunque che non contenga dati personali; per le segnalazioni è preferibile il file di **diagnostica** dell'integrazione (Impostazioni → Dispositivi e servizi → Octopus Energy Italy → Scarica diagnostica), che è già oscurato.
 - Se non compaiono entità, assicurati che almeno un POD o PDR sia attivo nell'area clienti Octopus Energy.
 - Se le entità degli switch risultano non disponibili dopo un aggiornamento, eliminale dall'**Entity Registry** (filtro "non disponibili") — i nuovi ID includono `<device_id>` per supportare più dispositivi per account.

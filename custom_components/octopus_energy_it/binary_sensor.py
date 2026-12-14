@@ -8,6 +8,7 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
 from .entity import OctopusCoordinatorEntity, resolve_account_numbers
+from .util import mask, mask_all
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -20,7 +21,7 @@ async def async_setup_entry(
     account_number = entry.runtime_data.account_number
 
     account_numbers = resolve_account_numbers(entry, coordinator, account_number)
-    _LOGGER.debug("Creating binary sensors for accounts: %s", account_numbers)
+    _LOGGER.debug("Creating binary sensors for accounts: %s", mask_all(account_numbers))
 
     entities = []
 
@@ -35,11 +36,12 @@ async def async_setup_entry(
                 OctopusIntelligentDispatchingBinarySensor(acc_num, coordinator)
             )
             _LOGGER.debug(
-                "Added intelligent dispatching binary sensor for account %s", acc_num
+                "Added intelligent dispatching binary sensor for account %s",
+                mask(acc_num),
             )
             _LOGGER.debug(
                 "Available keys in coordinator for %s: %s",
-                acc_num,
+                mask(acc_num),
                 list(coordinator.data[acc_num].keys()),
             )
             if "planned_dispatches" in coordinator.data[acc_num]:
@@ -50,7 +52,7 @@ async def async_setup_entry(
         else:
             _LOGGER.info(
                 "No devices data for account %s, skipping intelligent dispatch sensor",
-                acc_num,
+                mask(acc_num),
             )
 
     if entities:

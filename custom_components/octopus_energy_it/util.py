@@ -1,4 +1,4 @@
-"""Small parsing helpers shared by the client, the processors and the entities."""
+"""Small parsing and log-masking helpers shared by the whole integration."""
 
 from __future__ import annotations
 
@@ -28,3 +28,18 @@ def parse_utc(value: Any) -> datetime | None:
         return None
     parsed = dt_util.parse_datetime(value)
     return dt_util.as_utc(parsed) if parsed is not None else None
+
+
+def mask(value: Any) -> str:
+    """Return *value* for a log line, with only its last 4 characters readable.
+
+    Account numbers, PODs and PDRs identify a customer and logs end up in
+    public bug reports: a log line shows just enough to tell two apart.
+    """
+    text = "" if value is None else str(value)
+    return f"***{text[-4:]}" if len(text) > 4 else "***"
+
+
+def mask_all(values: Any) -> list[str]:
+    """Return every item of *values* masked, for a log line."""
+    return [mask(value) for value in values or []]

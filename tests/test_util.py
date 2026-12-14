@@ -4,7 +4,7 @@ from datetime import UTC, datetime
 
 import pytest
 
-from custom_components.octopus_energy_it.util import parse_utc, to_float
+from custom_components.octopus_energy_it.util import mask, mask_all, parse_utc, to_float
 
 
 @pytest.mark.parametrize(
@@ -42,3 +42,24 @@ def test_parse_utc_converts_offsets_to_utc():
 
 def test_parse_utc_reads_a_naive_timestamp_as_local_time():
     assert parse_utc("2026-07-01T12:00:00") == datetime(2026, 7, 1, 10, tzinfo=UTC)
+
+
+@pytest.mark.parametrize(
+    ("value", "masked"),
+    [
+        ("A-1B2C3D4E", "***3D4E"),
+        ("IT001E12345678", "***5678"),
+        ("1234", "***"),
+        ("", "***"),
+        (None, "***"),
+        (12345678, "***5678"),
+    ],
+)
+def test_mask_keeps_only_the_last_four_characters(value, masked):
+    assert mask(value) == masked
+
+
+def test_mask_all_masks_every_item():
+    assert mask_all(None) == []
+    assert mask_all(["A-1B2C3D4E", None]) == ["***3D4E", "***"]
+    assert mask_all({"A-1B2C3D4E": {}}) == ["***3D4E"]

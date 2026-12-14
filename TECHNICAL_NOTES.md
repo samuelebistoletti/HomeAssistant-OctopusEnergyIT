@@ -332,7 +332,8 @@ Tests explicitly cover:
 ## Security
 
 - Tokens are stored **in memory only**, never persisted
-- Email and password are read from the config entry and never logged
+- Email and password are read from the config entry and never logged; a failed login is logged by its Kraken code, not by its message
+- Account numbers, PODs, PDRs and bill numbers reach the log only through `util.mask` (last 4 characters), and the coordinator name holds the masked account number; whole API objects are logged by type or field names
 - All API communication uses HTTPS (official Kraken endpoint)
 
 ---

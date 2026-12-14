@@ -32,7 +32,7 @@ from .entity import (
     resolve_account_numbers,
 )
 from .tariff_comparison import compare_offers, electricity_usage, gas_usage
-from .util import to_float
+from .util import mask, mask_all, to_float
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -167,7 +167,7 @@ def _build_sensors_for_account(  # noqa: C901 - flat list of optional sensors
         if products:
             _LOGGER.debug(
                 "Creating electricity price sensor for account %s with %d products",
-                account_number,
+                mask(account_number),
                 len(products),
             )
             sensors.append(OctopusElectricityPriceSensor(account_number, coordinator))
@@ -231,7 +231,7 @@ def _build_sensors_for_account(  # noqa: C901 - flat list of optional sensors
         if gas_products:
             _LOGGER.debug(
                 "Creating gas sensors for account %s with %d gas products",
-                account_number,
+                mask(account_number),
                 len(gas_products),
             )
 
@@ -265,7 +265,7 @@ def _build_sensors_for_account(  # noqa: C901 - flat list of optional sensors
     if devices:
         _LOGGER.debug(
             "Creating device status sensor for account %s with %d devices",
-            account_number,
+            mask(account_number),
             len(devices),
         )
         sensors.append(OctopusEVChargeStatusSensor(account_number, coordinator))
@@ -333,7 +333,7 @@ def _build_sensors_for_account(  # noqa: C901 - flat list of optional sensors
         if not public_products_coordinator:
             _LOGGER.warning(
                 "Public tariffs requested but coordinator missing for account %s",
-                account_number,
+                mask(account_number),
             )
             return sensors
         available_products = public_products_coordinator.data or {}
@@ -385,7 +385,7 @@ async def async_setup_entry(
 
     # Debug log to see the complete data structure
     if coordinator.data:
-        _LOGGER.debug("Coordinator data keys: %s", coordinator.data.keys())
+        _LOGGER.debug("Coordinator data keys: %s", mask_all(coordinator.data))
 
     # Initialize entities list
     entities = []
@@ -393,7 +393,7 @@ async def async_setup_entry(
     # Get all account numbers from entry data or coordinator data
     account_numbers = resolve_account_numbers(entry, coordinator, account_number)
 
-    _LOGGER.debug("Creating sensors for accounts: %s", account_numbers)
+    _LOGGER.debug("Creating sensors for accounts: %s", mask_all(account_numbers))
 
     # Create sensors for each account
     owns_public_products = runtime.owns_public_products
@@ -417,11 +417,11 @@ async def async_setup_entry(
         if coordinator.data is None:
             _LOGGER.error("No coordinator data available")
         elif isinstance(coordinator.data, dict) and acc_num not in coordinator.data:
-            _LOGGER.warning("Account %s missing from coordinator data", acc_num)
+            _LOGGER.warning("Account %s missing from coordinator data", mask(acc_num))
         else:
             _LOGGER.warning(
                 "Unable to create sensors for account %s due to missing data",
-                acc_num,
+                mask(acc_num),
             )
     # Only add entities if we have any
     if entities:

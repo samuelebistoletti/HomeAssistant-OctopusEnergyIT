@@ -99,6 +99,8 @@ body:
       render: text
       description: >
         Attach relevant log output. See https://github.com/samuelebistoletti/HomeAssistant-OctopusEnergyIT/blob/main/README.md#debugging for instructions.
+        This issue is public: before you paste a log, remove any account number, POD/PDR, address, email and token.
+        The integration's diagnostics download (Settings → Devices & services → Octopus Energy Italy → Download diagnostics) is already redacted and is the safest thing to attach.
 
   - type: input
     attributes:

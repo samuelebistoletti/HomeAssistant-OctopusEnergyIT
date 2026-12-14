@@ -13,7 +13,7 @@ import logging
 from typing import Any
 
 from .bills import process_bills
-from .util import parse_utc, to_float
+from .util import mask, parse_utc, to_float
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -83,7 +83,7 @@ def build_electricity_reading(
                 "Negative electricity delta (%.2f kWh) for account %s on register "
                 "%s: start=%.2f end=%.2f; discarded",
                 delta,
-                account_number,
+                mask(account_number),
                 latest.get("registerId"),
                 previous["value"],
                 latest["value"],
@@ -527,7 +527,9 @@ def process_api_data(
     result = _empty_account(account_number)
     account = bundle.get("account")
     if not account or not isinstance(account, dict):
-        _LOGGER.warning("Account data is missing or invalid: %s", account)
+        _LOGGER.warning(
+            "Account data is missing or invalid: %s", type(account).__name__
+        )
         return result
 
     result["account"] = account
@@ -582,7 +584,7 @@ def process_api_data(
         _LOGGER.info(
             "No electricity products for account %s "
             "(expected during onboarding or supplier transition)",
-            account_number,
+            mask(account_number),
         )
     result["products"] = products
     result["has_electricity_tariff"] = bool(products)

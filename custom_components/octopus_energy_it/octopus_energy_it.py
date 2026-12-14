@@ -45,7 +45,7 @@ from .queries import (
     SET_DEVICE_PREFERENCES_MUTATION,
     SUBMIT_GAS_SELF_READING_MUTATION,
 )
-from .util import parse_utc, to_float
+from .util import mask, parse_utc, to_float
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -570,20 +570,24 @@ class OctopusEnergyIT:
 
         if not isinstance(response, dict):
             _LOGGER.error(
-                "Unexpected login response type at attempt %s: %s", attempt, response
+                "Unexpected login response type at attempt %s: %s",
+                attempt,
+                type(response).__name__,
             )
             await asyncio.sleep(delay)
             return False, False, next_delay
 
         if "errors" in response:
             first_error = response["errors"][0]
+            # Only the code is logged: Kraken writes the message, and it
+            # answers a request that carried the email and the password.
             error_code = first_error.get("extensions", {}).get("errorCode")
-            error_message = first_error.get("message", "Unknown error")
 
             if error_code == "KT-CT-1138":  # Invalid credentials - no point retrying
                 _LOGGER.error(
-                    "Login failed: %s (attempt %s/%s). Invalid credentials; aborting.",
-                    error_message,
+                    "Login failed with code %s (attempt %s/%s). Invalid credentials;"
+                    " aborting.",
+                    error_code,
                     attempt,
                     retries,
                 )
@@ -599,8 +603,8 @@ class OctopusEnergyIT:
                 )
             else:
                 _LOGGER.error(
-                    "Login failed: %s (attempt %s of %s)",
-                    error_message,
+                    "Login failed with code %s (attempt %s of %s)",
+                    error_code,
                     attempt,
                     retries,
                 )
@@ -620,7 +624,9 @@ class OctopusEnergyIT:
             )
         else:
             _LOGGER.error(
-                "Unexpected API response format at attempt %s: %s", attempt, response
+                "Unexpected login response at attempt %s, with the fields %s",
+                attempt,
+                sorted(response),
             )
 
         await asyncio.sleep(delay)
@@ -749,7 +755,9 @@ class OctopusEnergyIT:
 
         viewer = (data or {}).get("viewer")
         if not isinstance(viewer, dict):
-            _LOGGER.error("Could not fetch the accounts: %s", errors or data)
+            _LOGGER.error(
+                "Could not fetch the accounts: %s", errors or type(data).__name__
+            )
             raise OctopusEnergyITConnectionError("Unable to fetch the accounts")
 
         accounts = viewer.get("accounts") or []
@@ -808,7 +816,7 @@ class OctopusEnergyIT:
         try:
             _LOGGER.debug(
                 "Making API request to fetch_all_data for account %s (%s)",
-                account_number,
+                mask(account_number),
                 "devices only" if devices_only else "full",
             )
             data, errors = await self._request_partial(
@@ -846,7 +854,7 @@ class OctopusEnergyIT:
                 _LOGGER.warning(
                     "Could not refresh the devices of account %s, keeping "
                     "the last known ones",
-                    account_number,
+                    mask(account_number),
                 )
                 result["devices"] = self._last_devices.get(account_number, [])
             else:
@@ -908,7 +916,7 @@ class OctopusEnergyIT:
                             "No devices/dispatches for"
                             " account %s (expected without"
                             " smart devices): %s",
-                            account_number,
+                            mask(account_number),
                             no_device_errors,
                         )
                     else:
@@ -916,7 +924,7 @@ class OctopusEnergyIT:
                             "Still no devices/dispatches for"
                             " account %s (expected without"
                             " smart devices)",
-                            account_number,
+                            mask(account_number),
                         )
 
                 if other_errors:
@@ -1231,11 +1239,11 @@ class OctopusEnergyIT:
                     },
                 )
             except OctopusEnergyITError as err:
-                _LOGGER.debug("No daily consumption for %s: %s", pod, err)
+                _LOGGER.debug("No daily consumption for %s: %s", mask(pod), err)
                 break
             connection = (data.get("property") or {}).get("measurements")
             if not isinstance(connection, dict):
-                _LOGGER.debug("No daily consumption for %s", pod)
+                _LOGGER.debug("No daily consumption for %s", mask(pod))
                 break
             for edge in connection.get("edges") or []:
                 if day := self._daily_entry((edge or {}).get("node")):
@@ -1323,8 +1331,8 @@ class OctopusEnergyIT:
             "Fetching gas readings: account=%s,"
             " PDR=%s (first=%s, last=%s,"
             " from=%s, to=%s)",
-            account_number,
-            pdr,
+            mask(account_number),
+            mask(pdr),
             first,
             last,
             date_from,
@@ -1336,8 +1344,8 @@ class OctopusEnergyIT:
         except OctopusEnergyITError as err:
             _LOGGER.error(
                 "Could not read the gas meter readings of account %s, PDR %s: %s",
-                account_number,
-                pdr,
+                mask(account_number),
+                mask(pdr),
                 err.errors or err,
             )
             return []
@@ -1346,8 +1354,8 @@ class OctopusEnergyIT:
         if not readings_data:
             _LOGGER.debug(
                 "No gas meter readings returned for account %s, PDR %s",
-                account_number,
-                pdr,
+                mask(account_number),
+                mask(pdr),
             )
             return []
 
@@ -1430,7 +1438,7 @@ class OctopusEnergyIT:
             " property=%s, POD=%s (first=%s,"
             " last=%s, start=%s, end=%s)",
             property_id,
-            pod,
+            mask(pod),
             first,
             last,
             start_on,
@@ -1489,7 +1497,7 @@ class OctopusEnergyIT:
             _LOGGER.debug(
                 "No electricity measurements found for property %s, POD %s",
                 property_id,
-                pod,
+                mask(pod),
             )
 
         return measurements
@@ -1601,7 +1609,7 @@ class OctopusEnergyIT:
             if not isinstance(connection, dict):
                 _LOGGER.warning(
                     "Could not read the bills of account %s: %s",
-                    account_number,
+                    mask(account_number),
                     errors or None,
                 )
                 # Keep the bills already read and try again sooner than a
@@ -1613,7 +1621,7 @@ class OctopusEnergyIT:
                 # keep the others.
                 _LOGGER.debug(
                     "Partial errors reading bills of %s: %s",
-                    account_number,
+                    mask(account_number),
                     errors[:3],
                 )
             bills.extend(

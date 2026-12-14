@@ -22,6 +22,7 @@ from homeassistant.core import HomeAssistant, callback
 from .bills import find_bill_by_id
 from .const import DOMAIN
 from .octopus_energy_it import OctopusEnergyITError
+from .util import mask
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -77,7 +78,7 @@ class OctopusBillPdfView(HomeAssistantView):
             )
         except OctopusEnergyITError as err:
             _LOGGER.warning(
-                "Could not read the PDF of bill %s: %s", bill["number"], err
+                "Could not read the PDF of bill %s: %s", mask(bill["number"]), err
             )
             return self.json_message(
                 "Octopus did not return the PDF", HTTPStatus.BAD_GATEWAY

@@ -8,13 +8,23 @@ integration must stay up, and keep what it knows to itself.
 from __future__ import annotations
 
 import json
+import logging
 import time
-from unittest.mock import MagicMock
+from types import SimpleNamespace
+from unittest.mock import AsyncMock, MagicMock, patch
 
+from homeassistant.helpers.update_coordinator import UpdateFailed
 import pytest
 
 from custom_components.octopus_energy_it import tariff_scraper
-from custom_components.octopus_energy_it.data_processor import _balances
+from custom_components.octopus_energy_it.coordinator import (
+    OctopusEnergyITDataUpdateCoordinator,
+)
+from custom_components.octopus_energy_it.data_processor import (
+    _balances,
+    process_api_data,
+)
+from custom_components.octopus_energy_it.octopus_energy_it import OctopusEnergyIT
 from custom_components.octopus_energy_it.sensor import (
     OctopusEVChargeStatusSensor,
     _build_sensors_for_account,
@@ -181,3 +191,80 @@ def test_a_placet_block_is_capped_when_the_page_has_no_end_marker_nearby():
     block = tariff_scraper._slice_html_block(html, "PLACET Fissa Domestico")
 
     assert len(block) == tariff_scraper.MAX_BLOCK_CHARS
+
+
+# ---------------------------------------------------------------------------
+# #66: account number, POD, PDR and credentials stay out of the log
+# ---------------------------------------------------------------------------
+
+
+async def test_the_client_logs_a_failed_account_without_its_identifiers(caplog):
+    """The client logged the account number and the PDR of a failed request whole."""
+    api = OctopusEnergyIT("user@example.com", "s3cret-pw")
+    with (
+        patch.object(api, "_request_partial", AsyncMock(return_value=(None, []))),
+        patch.object(api, "ensure_token", AsyncMock(return_value=True)),
+        caplog.at_level(logging.DEBUG),
+    ):
+        await api.fetch_all_data(ACCOUNT_NUMBER)
+        await api.fetch_gas_meter_readings(ACCOUNT_NUMBER, "00881234567890")
+
+    assert ACCOUNT_NUMBER[-4:] in caplog.text
+    assert ACCOUNT_NUMBER not in caplog.text
+    assert "00881234567890" not in caplog.text
+
+
+async def test_the_coordinator_logs_and_names_itself_without_the_account_number(
+    caplog,
+):
+    """``Failed to fetch data for account A-...`` was a WARNING, and the name held it."""
+    api = MagicMock(
+        auth_failed=False, fetch_account_bundle=AsyncMock(return_value=None)
+    )
+    coordinator = OctopusEnergyITDataUpdateCoordinator(
+        MagicMock(),
+        MagicMock(),
+        api,
+        [ACCOUNT_NUMBER],
+        SimpleNamespace(data={}, async_request_refresh=AsyncMock()),
+    )
+
+    with caplog.at_level(logging.DEBUG), pytest.raises(UpdateFailed):
+        await coordinator._async_update_data()
+
+    assert "Failed to fetch data for account" in caplog.text
+    assert ACCOUNT_NUMBER not in caplog.text
+    assert ACCOUNT_NUMBER not in coordinator.name
+
+
+def test_an_invalid_account_payload_is_logged_by_type_only(caplog):
+    """The whole payload was logged when it was not a dictionary."""
+    with caplog.at_level(logging.WARNING):
+        process_api_data(
+            {"account": ["IT001E12345678", "Via Roma 1"]}, ACCOUNT_NUMBER, MagicMock()
+        )
+
+    assert "Via Roma" not in caplog.text
+    assert "IT001E12345678" not in caplog.text
+
+
+async def test_a_login_error_that_quotes_the_credentials_is_scrubbed(caplog):
+    """The Kraken message of a failed login was logged unchanged at ERROR."""
+    api = OctopusEnergyIT("user@example.com", "s3cret-pw")
+    answer = {
+        "errors": [
+            {
+                "message": "No user user@example.com with password s3cret-pw",
+                "extensions": {"errorCode": "KT-CT-1138"},
+            }
+        ]
+    }
+    with (
+        patch.object(api, "_execute_graphql", AsyncMock(return_value=answer)),
+        caplog.at_level(logging.DEBUG),
+    ):
+        assert await api.login() is False
+
+    assert "Login failed with code KT-CT-1138" in caplog.text
+    assert "s3cret-pw" not in caplog.text
+    assert "user@example.com" not in caplog.text

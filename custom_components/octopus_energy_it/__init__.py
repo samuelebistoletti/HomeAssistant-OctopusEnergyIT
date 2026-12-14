@@ -33,6 +33,7 @@ from .octopus_energy_it import (
     OctopusEnergyITConnectionError,
 )
 from .services import async_setup_services
+from .util import mask_all
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -76,7 +77,9 @@ async def _async_account_numbers(
             translation_domain=DOMAIN, translation_key="no_accounts"
         )
     account_numbers = [account["number"] for account in accounts]
-    _LOGGER.info("Found %d accounts: %s", len(account_numbers), account_numbers)
+    _LOGGER.info(
+        "Found %d accounts: %s", len(account_numbers), mask_all(account_numbers)
+    )
     hass.config_entries.async_update_entry(
         entry,
         data={

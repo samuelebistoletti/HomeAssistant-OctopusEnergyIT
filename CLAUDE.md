@@ -33,7 +33,7 @@ uv run --with aiohttp scripts/dev-bootstrap  # first start: dev user + ha-mcp to
   - `services.py`: service actions (registered once in `async_setup`)
   - `data_processor.py`: turns raw API data into coordinator data (pure, testable)
   - `tariff_scraper.py`: public tariff HTML scraping
-  - `util.py`: shared parsers (`to_float`, `parse_utc`); use them in new code instead of a local copy
+  - `util.py`: shared parsers (`to_float`, `parse_utc`) and the log masks (`mask`, `mask_all`); use them in new code instead of a local copy
   - `sensor.py`, `binary_sensor.py`, `switch.py`, `number.py`, `select.py`, `entity.py`: platforms
   - `strings.json`, `translations/en.json`, `translations/it.json`: user-facing text
 - `tests/`: pytest + pytest-asyncio; `conftest.py` stubs Home Assistant in `sys.modules`
@@ -42,7 +42,7 @@ uv run --with aiohttp scripts/dev-bootstrap  # first start: dev user + ha-mcp to
 ## Rules
 
 - One shared coordinator and API client per entry, from `entry.runtime_data` (`OctopusEnergyITRuntimeData`). Never create per-platform coordinators or GraphQL clients, and never call `_get_graphql_client()` from platform code. `hass.data[DOMAIN]` only holds state shared by all entries (the public-tariffs coordinator).
-- Tokens live in memory only. Never log credentials; token logging is masked to the first 8 characters.
+- Tokens live in memory only. Never log credentials; token logging is masked to the first 8 characters. A log line shows an account number, a POD, a PDR or a bill number only through `mask()` (last 4 characters), and never a whole API object: logs end up in public bug reports.
 - Datetimes: use HA `parse_datetime` then `as_utc`, not `datetime.fromisoformat` or string comparison. `parse_datetime` returns `None` for a string it cannot read and `as_utc(None)` raises: check the result before `as_utc`.
 - Parallel per-device API calls use `asyncio.gather(..., return_exceptions=True)` and log per-device failures as warnings.
 - All user-facing strings, including exception messages, go through translation keys in `strings.json` and both translation files. Code, comments and docstrings are in English.

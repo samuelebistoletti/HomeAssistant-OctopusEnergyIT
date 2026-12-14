@@ -22,6 +22,7 @@
 - The integration now depends on Home Assistant's `http` component (always loaded) to serve the bill PDF link.
 
 ### Fixed
+- Log lines no longer show the account number, the POD or the PDR in full: only their last 4 characters. A failed login no longer logs anything Octopus might quote from the credentials. The bug report form and the README now say what to remove from a log before posting it (#66).
 - The public tariff page is now read and parsed within fixed limits (size, number of offers, parsing time), so that a broken or altered page cannot slow Home Assistant down (#65).
 - A smart device that Octopus returns without a status, or a ledger without a readable type, no longer stops every sensor of the integration from loading (#64).
 - The "smart device needs to be reconnected" repair no longer stays open on devices that work (#37). It was raised whenever Kraken reported `reAuthenticationState.isEligible`, which only says that the device *supports* re-authentication. The repair now follows the device state: it is raised when authentication failed, when the connection has been lost for over an hour (a short loss often fixes itself), or when the device was unlinked (`PENDING_RETIREMENT`, `RETIRED`). The text says whether to reconnect the device in the Octopus app or to remove it and add it again. A repair opened by mistake closes at the next update.

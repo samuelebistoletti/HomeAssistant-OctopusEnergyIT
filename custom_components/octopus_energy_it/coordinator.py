@@ -28,6 +28,7 @@ from .dispatch_history import DispatchHistory
 from .octopus_energy_it import OctopusEnergyIT
 from .statistics import StatisticsImporter
 from .tariff_scraper import fetch_public_tariffs
+from .util import mask
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -155,7 +156,8 @@ class OctopusEnergyITDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]
             hass,
             _LOGGER,
             config_entry=entry,
-            name=f"{DOMAIN}_{primary}",
+            # Home Assistant prints the name in its own log lines.
+            name=f"{DOMAIN}_{mask(primary)}",
             update_interval=timedelta(seconds=UPDATE_INTERVAL),
         )
         self.api = api
@@ -209,7 +211,7 @@ class OctopusEnergyITDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]
                 bundle = await self.api.fetch_account_bundle(account_number)
                 if not bundle:
                     _LOGGER.warning(
-                        "Failed to fetch data for account %s", account_number
+                        "Failed to fetch data for account %s", mask(account_number)
                     )
                     continue
                 now = utcnow()
@@ -225,7 +227,9 @@ class OctopusEnergyITDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]
                     min_dispatch_duration=self.min_dispatch_duration,
                 )
             except Exception:
-                _LOGGER.exception("Error fetching data for account %s", account_number)
+                _LOGGER.exception(
+                    "Error fetching data for account %s", mask(account_number)
+                )
                 continue
 
             all_accounts_data[account_number] = processed
@@ -253,7 +257,7 @@ class OctopusEnergyITDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]
             except Exception:
                 # Statistics are a best-effort extra: never fail the update.
                 _LOGGER.exception(
-                    "Failed to import statistics for account %s", account_number
+                    "Failed to import statistics for account %s", mask(account_number)
                 )
 
         if self.api.auth_failed:
