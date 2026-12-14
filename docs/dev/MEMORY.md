@@ -60,9 +60,7 @@ personal data, credentials, account numbers or machine paths. "Now" is rewritten
     without a value, `RETRY_AFTER_FAILURE`). A first daily history read in part gives no days: the statistics
     continue from their latest day, so part of a history would leave the rest out for good.
   - #52: the register statistics continue from the last reading used (`Cursor.value`, read back from the `state`
-    of the last row). Left open: the register id is kept in memory only, so a change of register across a
-    restart is not seen; `MAX_DAILY` limits what is booked then. The owner's meter has one register (no
-    `registerId` in the answers).
+    of the last row). The owner's meter has one register (no `registerId` in the answers).
   - #53: the daily series write their last 15 days again when Octopus corrects them or publishes a day late.
     Checked live before the fix: the 14 days read again matched what was stored, so how often Kraken corrects a
     day is still not known.
@@ -70,17 +68,9 @@ personal data, credentials, account numbers or machine paths. "Now" is rewritten
     Seen on the way, not filed: the first gas bill (period of one day, 30 September) has no consumption in the
     last-bill data while the monthly series gives its month 6 Smc.
   - #55: of 21 suspicions 9 were fixed, 2 were already fixed, 2 are not bugs and 4 are negligible; the comment on
-    the issue lists each. Left for the owner to decide, because they change a meaning: gas price 0 instead of
-    unknown without a price, `electricity_last_reading_date` being the previous reading's date, the new-bill
-    event after a restart when bills are published out of order, entities created only if their data was there at
-    the first refresh.
+    the issue lists each.
   - The stored accounts of an entry are never dropped or reordered (the first one carries the public tariff
     sensors, the first with a smart device the two per-login numbers, whose `unique_id` holds its number).
-  - A rate limit on the password login is still retried with backoff inside the login lock (about 30 seconds at
-    most): changing it would change behaviour that tests pin.
-  - Not filed: when the cost history was made from sparse readings (the fallback), the daily data adds its days
-    on top of the lump booked on the last reading day; and a daily day dated in the future was the last row for
-    good before the filter of #53.
   - Live test in the dev stack after the last push: the 59 entities kept their entity IDs, `unique_id`s, units
     and classes; only the five names of the smart device changed (device name at the end); no repair, no error of
     the integration in the log; the daily and register statistics have no new or changed row. No command was
@@ -88,6 +78,19 @@ personal data, credentials, account numbers or machine paths. "Now" is rewritten
   - Review habit, again: commit locally, reviewers in the background (quality, security diff review), fix with
     `git commit --fixup` and `git rebase --autosquash`, then push. A reviewer's probe file can sit in `tests/`
     while it works: check `git status` before `git add -A`.
+  - After the session the owner decided the points left open, each with its issue, done the same day:
+    #75 (the register of each statistic is kept in `EntryMemory`, `memory.py`, a `Store` per entry), #76 (a rate
+    limited login gives up and waits a minute), #77 (the device of an account that left the login can be
+    deleted; the login is asked again at that moment), #78 (gas price not 0 without a price), #79 (last
+    electricity reading date is the last reading's), #80 (the new-bill event remembers the bill ids in the same
+    memory). Live test: same 59 entities, the reading date moved by one reading, the memory holds the 47 bills
+    and no event fired.
+  - Still open: #81 (entities created only if their data was there at the first refresh; after 1.4.0, owner's
+    decision), #82 (first gas bill without consumption in the last-bill data), #83 (daily cost added on top of
+    a lump booked from sparse readings), #73.
+  - Left as they are, from the reviews: the wait after a rate limited login is on the client, so the retries of
+    a failed setup (a new client each) do not keep it; a login refused with another error code is still
+    retried 5 times with backoff and sets no wait; the config flow session is closed only at shutdown.
 - Session 2, the security audit (#63), was done on 2026-12-14.
   - The audit read the whole integration, the workflows and the dependencies (no known advisory): no critical
     finding. Its files, with the full report and the baseline for the next diff reviews, are kept by the owner
