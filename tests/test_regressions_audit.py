@@ -21,7 +21,9 @@ import pytest
 
 from custom_components.octopus_energy_it import tariff_scraper
 from custom_components.octopus_energy_it.coordinator import (
+    MAX_LOST_DEVICES,
     OctopusEnergyITDataUpdateCoordinator,
+    update_device_reauth_issues,
 )
 from custom_components.octopus_energy_it.data_processor import (
     _balances,
@@ -30,8 +32,15 @@ from custom_components.octopus_energy_it.data_processor import (
 from custom_components.octopus_energy_it.diagnostics import (
     async_get_config_entry_diagnostics,
 )
+from custom_components.octopus_energy_it.dispatch_history import (
+    MAX_AHEAD,
+    MAX_DISPATCHES,
+    DispatchHistory,
+)
 from custom_components.octopus_energy_it.octopus_energy_it import (
     MAX_ANSWER_BYTES,
+    MAX_DEVICES,
+    MAX_PLANNED_DISPATCHES,
     OctopusEnergyIT,
     _GraphQLClient,
 )
@@ -39,6 +48,7 @@ from custom_components.octopus_energy_it.sensor import (
     OctopusEVChargeStatusSensor,
     _build_sensors_for_account,
 )
+from custom_components.octopus_energy_it.statistics import MAX_SESSION, session_hours
 
 from .conftest import ACCOUNT_NUMBER, make_coordinator
 
@@ -490,3 +500,185 @@ async def test_an_answer_at_the_size_limit_is_read():
     client, _session = _client(answer)
 
     assert await client.execute_async("query { ok }") == {"data": {"ok": 1}}
+
+
+# ---------------------------------------------------------------------------
+# #70: sizes taken from an API answer have a limit
+# ---------------------------------------------------------------------------
+
+_NOW = datetime(2026, 12, 14, 12, 0, tzinfo=UTC)
+
+
+def _charge(start: datetime, end: datetime) -> dict:
+    return {
+        "start": start.isoformat(),
+        "end": end.isoformat(),
+        "energy_kwh": 10.0,
+        "type": "SMART",
+    }
+
+
+def test_a_charging_session_of_years_is_booked_on_its_last_week():
+    """A session that started in year 1 made one loop step per hour: millions."""
+    endless = _charge(datetime(1, 1, 2, tzinfo=UTC), _NOW - timedelta(hours=1))
+
+    hours = session_hours([endless], "SMART", None, now=_NOW)
+
+    assert len(hours) == MAX_SESSION // timedelta(hours=1)
+    assert sum(hours.values()) == pytest.approx(10.0)
+
+
+def _planned(device: str, start: datetime, end: datetime) -> dict:
+    return {
+        "start": start.isoformat(),
+        "end": end.isoformat(),
+        "type": "SMART",
+        "deltaKwh": -1.0,
+        "meta": {"deviceId": device},
+    }
+
+
+def test_a_dispatch_that_ends_far_ahead_is_not_recorded():
+    """A dispatch ending in year 9999 was stored and never old enough to drop."""
+    history = DispatchHistory(MagicMock(), "entry-1")
+    far = _planned("dev-1", _NOW, _NOW + MAX_AHEAD + timedelta(seconds=1))
+    near = _planned("dev-1", _NOW + timedelta(hours=1), _NOW + MAX_AHEAD)
+
+    history.record([far, near], _NOW)
+
+    stored = history.query("dev-1", _NOW, _NOW + timedelta(days=4000))
+    assert [item["start"] for item in stored] == [near["start"]]
+
+
+def test_a_full_dispatch_history_records_nothing_new():
+    """The history grew by every dispatch of every answer, with no limit."""
+    history = DispatchHistory(MagicMock(), "entry-1")
+    earlier = _NOW - timedelta(hours=1)
+    real = _planned("dev-1", earlier, _NOW)
+    history.record([real], earlier)
+    flood = [
+        _planned("dev-2", _NOW + timedelta(seconds=n), _NOW + timedelta(hours=1))
+        for n in range(MAX_DISPATCHES + 50)
+    ]
+
+    history.record(flood, _NOW)
+    assert history.record(flood, _NOW) is False  # nothing to save again
+
+    window = (_NOW - timedelta(days=1), _NOW + timedelta(days=1))
+    assert len(history.query("dev-1", *window)) == 1
+    assert len(history.query("dev-2", *window)) == MAX_DISPATCHES - 1
+
+
+async def test_a_stored_dispatch_that_ends_far_ahead_is_dropped():
+    """A dispatch ending in year 9999, once stored, was never old enough to drop."""
+    history = DispatchHistory(MagicMock(), "entry-1")
+    far = (_NOW + MAX_AHEAD + timedelta(days=1)).isoformat()
+    stored = {"device_id": "dev-1", "start": _NOW.isoformat(), "end": far}
+    history._store.async_load = AsyncMock(return_value={"dispatches": [stored]})
+    await history.async_load()
+
+    assert history.record([], _NOW) is True
+
+    assert history.query("dev-1", _NOW, _NOW + timedelta(days=4000)) == []
+
+
+async def test_the_planned_dispatches_of_a_device_are_cut():
+    """Every dispatch of an answer was kept and shown, whatever their number."""
+    api = OctopusEnergyIT("user@example.com", "s3cret-pw")
+    plan = [{"start": f"s{n}"} for n in range(MAX_PLANNED_DISPATCHES + 5)]
+    answer = {"flexPlannedDispatches": plan}
+    with patch.object(api, "_request", AsyncMock(return_value=answer)):
+        dispatches = await api.fetch_flex_planned_dispatches("dev-1")
+
+    assert dispatches == plan[:MAX_PLANNED_DISPATCHES]
+
+
+def test_lost_connection_times_are_kept_for_a_number_of_devices():
+    """A device that left while its connection was lost stayed in the map for good."""
+    lost_since = {
+        f"gone-{n}": _NOW - timedelta(days=n + 1) for n in range(MAX_LOST_DEVICES)
+    }
+    device = {"id": "dev-1", "status": {"currentState": "LOST_CONNECTION"}}
+
+    update_device_reauth_issues(MagicMock(), [device], lost_since, _NOW)
+
+    assert len(lost_since) == MAX_LOST_DEVICES
+    assert "dev-1" in lost_since
+    assert f"gone-{MAX_LOST_DEVICES - 1}" not in lost_since  # the oldest
+
+
+def _devices_answer(count: int) -> dict:
+    return {"data": {"devices": [{"id": f"dev-{n}"} for n in range(count)]}}
+
+
+async def test_the_device_list_of_an_answer_is_cut(caplog):
+    """Every device of the answer cost a burst of requests, whatever their number."""
+    api = OctopusEnergyIT("user@example.com", "s3cret-pw")
+    dispatches = AsyncMock(return_value=[])
+    with (
+        patch.object(
+            api,
+            "_execute_graphql",
+            AsyncMock(return_value=_devices_answer(MAX_DEVICES + 30)),
+        ),
+        patch.object(api, "fetch_flex_planned_dispatches", dispatches),
+        caplog.at_level(logging.WARNING),
+    ):
+        result = await api.fetch_all_data(ACCOUNT_NUMBER)
+
+    assert len(result["devices"]) == MAX_DEVICES
+    assert dispatches.await_count == MAX_DEVICES
+    assert f"only the first {MAX_DEVICES} are used" in caplog.text
+    assert ACCOUNT_NUMBER not in caplog.text
+
+
+async def test_the_state_of_a_device_that_left_is_dropped():
+    """Dispatches, request times and sessions stayed for every device id ever seen."""
+    api = OctopusEnergyIT("user@example.com", "s3cret-pw")
+    for device_id in ("dev-0", "gone"):
+        api._last_dispatches[device_id] = [{"start": "x"}]
+        api._dispatches_requested_at[device_id] = 1.0
+        api._charging_sessions.store(device_id, [{"id": 1}])
+        api._sessions_backfilled.add(device_id)
+    with (
+        patch.object(
+            api, "_execute_graphql", AsyncMock(return_value=_devices_answer(1))
+        ),
+        patch.object(api, "fetch_flex_planned_dispatches", AsyncMock(return_value=[])),
+    ):
+        await api.fetch_all_data(ACCOUNT_NUMBER)
+
+    assert set(api._last_dispatches) == {"dev-0"}
+    assert set(api._dispatches_requested_at) == {"dev-0"}
+    assert api._sessions_backfilled == {"dev-0"}
+    assert api._charging_sessions.last("gone") is None
+    assert api._charging_sessions.last("dev-0") == [{"id": 1}]
+
+
+async def test_an_answer_without_devices_keeps_the_state_of_the_known_ones():
+    """Guard of the drop: one empty answer must not start the session history again."""
+    api = OctopusEnergyIT("user@example.com", "s3cret-pw")
+    api._charging_sessions.store("dev-0", [{"id": 1}])
+    api._sessions_backfilled.add("dev-0")
+    with patch.object(
+        api, "_execute_graphql", AsyncMock(return_value=_devices_answer(0))
+    ):
+        result = await api.fetch_all_data(ACCOUNT_NUMBER)
+
+    assert result["devices"] == []
+    assert api._sessions_backfilled == {"dev-0"}
+    assert api._charging_sessions.last("dev-0") == [{"id": 1}]
+
+
+async def test_a_device_id_that_is_not_text_does_not_fail_the_account():
+    """Guard of the drop: an odd id is one bad device, not a failed update."""
+    api = OctopusEnergyIT("user@example.com", "s3cret-pw")
+    answer = {"data": {"devices": [{"id": ["x"]}, {"id": "dev-0"}]}}
+    with (
+        patch.object(api, "_execute_graphql", AsyncMock(return_value=answer)),
+        patch.object(api, "fetch_flex_planned_dispatches", AsyncMock(return_value=[])),
+    ):
+        result = await api.fetch_all_data(ACCOUNT_NUMBER)
+
+    assert result is not None
+    assert len(result["devices"]) == 2

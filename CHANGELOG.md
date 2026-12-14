@@ -22,6 +22,7 @@
 - The integration now depends on Home Assistant's `http` component (always loaded) to serve the bill PDF link.
 
 ### Fixed
+- A wrong answer from Octopus (a huge list of devices or planned charges, a charging session years long) can no longer slow Home Assistant down or fill its memory (#70).
 - The connection to Octopus no longer follows redirects, which could have sent the login details to another address, and gives up an answer larger than 10 MB (#69).
 - The bill PDF link opens only a secure (https) address, and a link opened several times in a few minutes no longer asks Octopus for the PDF each time (#68).
 - The diagnostics download no longer contains the Kraken identifiers of the account, its properties, devices and contracts, the names given to the devices, or the link to the contract terms (#67).

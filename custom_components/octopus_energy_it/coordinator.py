@@ -55,6 +55,10 @@ class OctopusEnergyITRuntimeData:
 type OctopusEnergyITConfigEntry = ConfigEntry[OctopusEnergyITRuntimeData]
 
 
+# Devices remembered as having lost their connection.
+MAX_LOST_DEVICES = 100
+
+
 def update_electricity_tariff_issue(
     hass: HomeAssistant, account_number: str, has_tariff: bool
 ) -> None:
@@ -136,6 +140,9 @@ def update_device_reauth_issues(
             raised.add(issue_id)
         else:
             ir.async_delete_issue(hass, DOMAIN, issue_id)
+    # A device that leaves while its connection is lost stays in the map.
+    while len(lost_since) > MAX_LOST_DEVICES:
+        del lost_since[min(lost_since, key=lost_since.__getitem__)]
     return raised
 
 

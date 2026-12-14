@@ -98,6 +98,10 @@ CHARGING_SESSION_MAX_PAGES = 10
 
 # Bills are monthly: read them again at most this often.
 BILLS_REFRESH = 6 * 60 * 60  # seconds
+# Smart devices used per account: a home has one or two.
+MAX_DEVICES = 20
+# Planned dispatches used per device: Kraken plans a day or two, a few each.
+MAX_PLANNED_DISPATCHES = 100
 # The largest answer read: a page of 1000 days of consumption is well under 1 MB.
 MAX_ANSWER_BYTES = 10_000_000
 # A bill PDF link lives about an hour: one request serves this many seconds,
@@ -878,8 +882,9 @@ class OctopusEnergyIT:
                 )
                 result["devices"] = self._last_devices.get(account_number, [])
             else:
-                result["devices"] = data.get("devices") or []
-                self._last_devices[account_number] = result["devices"]
+                result["devices"] = self._remember_devices(
+                    account_number, data.get("devices")
+                )
 
             # Planned dispatches of every device, in parallel.
             device_ids = [d["id"] for d in result["devices"] if d.get("id")]
@@ -954,6 +959,41 @@ class OctopusEnergyIT:
             _LOGGER.error("Error fetching all data: %s", e)
             return None
         return result
+
+    def _remember_devices(self, account_number: str, answer: object) -> list[dict]:
+        """Store and return the devices of a successful answer, up to ``MAX_DEVICES``.
+
+        Every device costs requests at each update and leaves state behind:
+        the list is cut, and the state of a device that no account names any
+        more is dropped.
+        """
+        listed = answer if isinstance(answer, list) else []
+        devices = [device for device in listed if isinstance(device, dict)]
+        if len(devices) > MAX_DEVICES:
+            _LOGGER.warning(
+                "Account %s has %d smart devices: only the first %d are used",
+                mask(account_number),
+                len(devices),
+                MAX_DEVICES,
+            )
+            devices = devices[:MAX_DEVICES]
+        self._last_devices[account_number] = devices
+        if not devices:
+            # "No devices" for one answer: when they are back, their sessions
+            # must not be read again from the first page.
+            return devices
+        known = {
+            device["id"]
+            for account_devices in self._last_devices.values()
+            for device in account_devices
+            if isinstance(device.get("id"), str)
+        }
+        for per_device in (self._last_dispatches, self._dispatches_requested_at):
+            for device_id in [key for key in per_device if key not in known]:
+                del per_device[device_id]
+        self._charging_sessions.forget_all_but(known)
+        self._sessions_backfilled &= known
+        return devices
 
     async def _attach_charging_sessions(
         self, account_number: str, devices: list[dict]
@@ -1147,7 +1187,10 @@ class OctopusEnergyIT:
             )
             return self._last_dispatches.get(device_id)
 
-        dispatches = data.get("flexPlannedDispatches") or []
+        planned = data.get("flexPlannedDispatches")
+        dispatches = (planned if isinstance(planned, list) else [])[
+            :MAX_PLANNED_DISPATCHES
+        ]
         self._last_dispatches[device_id] = dispatches
         _LOGGER.debug(
             "Fetched %d flex planned dispatches for device %s",

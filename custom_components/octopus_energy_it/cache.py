@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable, Hashable
+from collections.abc import Callable, Collection, Hashable
 import time
 from typing import Any
 
@@ -13,7 +13,8 @@ class TimedCache:
     A reader asks ``fresh`` first and skips its request while the value is
     fresh. When the value is stale it requests a new one and stores it; if
     the request fails it falls back to ``last``, the stored value whatever
-    its age. Nothing is ever dropped: a stale value is better than none.
+    its age. A value is never dropped for its age: a stale value is better
+    than none. Only ``forget_all_but`` drops values, by key.
 
     None is not a value: both lookups return it for a key never stored.
     """
@@ -43,6 +44,15 @@ class TimedCache:
         """Store *value* as the fresh value of *key* and return it."""
         self._entries[key] = (self._clock() + self._ttl, value)
         return value
+
+    def forget_all_but(self, keys: Collection[Hashable]) -> None:
+        """Drop the value of every key that is not in *keys*.
+
+        For a cache whose keys come from an API answer: a key that the API
+        no longer names would stay for as long as Home Assistant runs.
+        """
+        for key in [key for key in self._entries if key not in keys]:
+            del self._entries[key]
 
     def expire(self, key: Hashable) -> None:
         """Make the value of *key* stale; ``last`` still returns it."""

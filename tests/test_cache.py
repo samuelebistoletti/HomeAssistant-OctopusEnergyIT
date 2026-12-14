@@ -95,3 +95,14 @@ def test_default_clock_is_monotonic_time():
     cache = TimedCache(60)
     cache.store("a", 1)
     assert cache.fresh("a") == 1
+
+
+def test_a_timed_cache_forgets_the_keys_that_are_not_named():
+    cache = TimedCache(60)
+    cache.store("a", 1)
+    cache.store("b", 2)
+
+    cache.forget_all_but({"a"})
+
+    assert cache.last("a") == 1
+    assert cache.last("b") is None

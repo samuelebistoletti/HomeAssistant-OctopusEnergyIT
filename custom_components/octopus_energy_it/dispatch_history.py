@@ -21,6 +21,12 @@ from .util import parse_utc
 
 STORAGE_VERSION = 1
 RETENTION = timedelta(days=7)
+# Kraken plans a day or two ahead: a dispatch that ends later than this is
+# not a plan, and would never be old enough to be dropped.
+MAX_AHEAD = timedelta(days=7)
+# A week holds a few dozen dispatches per device. When the history is full
+# no new dispatch is recorded until old ones are dropped.
+MAX_DISPATCHES = 1000
 # Writes are batched: the plan is polled every 30 seconds.
 SAVE_DELAY = 60  # seconds
 
@@ -71,6 +77,11 @@ class DispatchHistory:
             if not device_id or start is None or end is None:
                 continue
             key = f"{device_id}|{start.isoformat()}"
+            if end > now + MAX_AHEAD:
+                continue
+            if key not in self._dispatches and len(self._dispatches) >= MAX_DISPATCHES:
+                # Full: what is stored stays, an answer cannot push it out.
+                continue
             entry = self._dispatches.get(key)
             update = {
                 "device_id": device_id,
@@ -95,7 +106,7 @@ class DispatchHistory:
         for key in [
             key
             for key, item in self._dispatches.items()
-            if (parse_utc(item.get("end")) or now) < cutoff
+            if not cutoff <= (parse_utc(item.get("end")) or now) <= now + MAX_AHEAD
         ]:
             del self._dispatches[key]
             changed = True

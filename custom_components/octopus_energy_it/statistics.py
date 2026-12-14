@@ -96,6 +96,11 @@ _NAMES = {
 _SESSION_TYPES = {SMART_CHARGING: "SMART", BOOST_CHARGING: "BOOST"}
 
 _HOUR = timedelta(hours=1)
+# Series whose cursor is remembered: an account has about ten.
+MAX_SERIES = 200
+# No charge lasts a week: a longer session has a wrong start, and its energy
+# is spread over its last week.
+MAX_SESSION = timedelta(days=7)
 
 
 @dataclass(frozen=True)
@@ -153,6 +158,9 @@ def session_hours(
         if start is None or end is None or energy is None or end > now:
             continue
         start, end = dt_util.as_utc(start), dt_util.as_utc(end)
+        # One step per hour follows: a wrong start must not make millions.
+        # The energy is kept, on the last hours of the session.
+        start = max(start, end - MAX_SESSION)
         last_hour = _floor_hour(max(start, end - timedelta(microseconds=1)))
         if imported_until is not None:
             if end <= imported_until:
@@ -350,6 +358,11 @@ class StatisticsImporter:
         if rows:
             row = rows[0]
             cursor = Cursor(dt_util.utc_from_timestamp(row["start"]), row["sum"] or 0.0)
+        if len(self._cursors) >= MAX_SERIES:
+            # Both are read again when needed: device ids that keep changing
+            # must not leave a cursor each for as long as Home Assistant runs.
+            self._cursors.clear()
+            self._session_ends.clear()
         self._cursors[stat_id] = cursor
         return cursor
 
