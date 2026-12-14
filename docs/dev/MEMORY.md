@@ -53,9 +53,33 @@ personal data, credentials, account numbers or machine paths. "Now" is rewritten
     why a feature never works deserves a check against the live page.
   - This machine has no Python environment: run the tests and the linter through `uv` (commands in
     `docs/dev/PLAN.md`).
-- Session 1 of `docs/dev/PLAN.md` (the refactor, #56 to #62) is done, every step audited and green in CI. Next:
-  session 2, the security audit (#63), then the open bugs and the 1.4.0 release with everything under
-  `[Unreleased]`.
+- Session 1 of `docs/dev/PLAN.md` (the refactor, #56 to #62) is done, every step audited and green in CI.
+- Session 2, the security audit (#63), is done on 2026-12-14. Next: session 3, the open bugs (#52 to #55 need the
+  owner's decisions, #74 does not), then the 1.4.0 release with everything under `[Unreleased]`.
+  - The audit read the whole integration, the workflows and the dependencies (no known advisory): no critical
+    finding. Its files, with the full report and the baseline for the next diff reviews, are kept by the owner
+    outside the repository. The threat model the audit used is a draft the owner has not read yet.
+  - Fixed, one commit and one issue each, with tests in `tests/test_regressions_audit.py`: #64 a null device
+    status or ledger type stopped the sensors; #65 bounds on the public tariff page; #66 identifiers and
+    credentials in the log; #67 diagnostics redaction; #68 the bill PDF redirect and its cache; #69 no redirect
+    and a size cap in the API client; #70 limits on what an answer can make the integration do or keep; #71 API
+    text in repairs and the terms link; #72 `submit_gas_reading` and `get_bill_pdf` are for administrators.
+  - #73 (the Claude agent workflows) is open: the `mention` job now refuses a pull request from a fork; the
+    rest needs the owner's decisions (a job that runs the agent without the write token, hashed test
+    dependencies, a pinned review plugin).
+  - Left to the owner, written in `TECHNICAL_NOTES.md` "Security": the signed `pdf_url` attribute of the bill
+    sensors can be read by every user who sees the entity; the redirect of the PDF view goes to any https host
+    the API names. Not written there yet: the Kraken `errors` of a failed request (other than the login) and
+    the device ids are still logged whole; a Kraken error text could quote a request variable such as the
+    account number. Logging only the error codes would lose detail in bug reports.
+  - Rules that came out of it, now in `CLAUDE.md`: identifiers reach the log only through `util.mask`, a link
+    from outside goes through `util.web_url`, a repair placeholder through `util.plain_text`, an HTTP body
+    through `util.read_capped`. A statistic's name and id both hold the account number.
+  - Live test in the dev stack after the fixes: 59 entities, none unavailable, no error of the integration in
+    the log, no account number, POD or PDR in the log or in the diagnostics download, `get_bill_pdf` and the
+    signed PDF link working. Nothing was changed on the car and no gas reading was sent.
+  - Review habit that worked: commit locally, three reviewers in the background on the commit (standards,
+    spec, security diff review), fix by amending, then push.
   - Live test in the dev stack on 2026-12-14, after the last step: the 57 entities kept their entity IDs,
     `unique_id`s, units and classes; no repair, no error or warning of the integration in the log. The ready-by
     select, the target number, the smart control switch and the boost switch worked on the car, and its settings
@@ -84,9 +108,7 @@ personal data, credentials, account numbers or machine paths. "Now" is rewritten
   - Step 7 (#56): entities read their account through `OctopusCoordinatorEntity.account`; the account sensors
     derive from `_AccountSensor` (`sensor.py`), which owns the `unique_id`, the state lookup and the one
     availability rule, and electricity and gas share one class per kind of sensor. `tests/test_sensor_pin.py`
-    pins every account sensor against a snapshot (regenerate with `UPDATE_SNAPSHOT=1`). Found and left as it
-    is: the charge-status sensor raises in its constructor when a device has `status: null`, which would stop
-    the whole sensor platform from loading.
+    pins every account sensor against a snapshot (regenerate with `UPDATE_SNAPSHOT=1`).
 - Read-only API probe on a real IT account (2026-12-13):
   - `account.bills` returns every bill (`PeriodBasedDocumentType`, `billType: STATEMENT`, identifiers `KE-`/`KG-`).
     It includes `attachments` (PDF), totals in cents, transactions whose `BillCharge.consumption` carries

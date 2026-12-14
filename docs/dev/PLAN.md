@@ -60,7 +60,7 @@ Notes:
 Run it after the refactor, on the final code. The owner's approvals and the way to start the reviewers are in the
 issue. Open one issue per confirmed finding, fix with tests, and keep the audit files outside the repository.
 
-## Session 3: open bugs (#52, #53, #54, #55)
+## Session 3: open bugs (#52, #53, #54, #55, #74)
 
 These need the owner's decisions first; ask them at the start of the session.
 
@@ -68,6 +68,8 @@ These need the owner's decisions first; ask them at the start of the session.
 - #53 A corrected day keeps its first value: possibly a deliberate trade-off.
 - #54 A month billed in two lines: needs a real bill with that shape.
 - #55 Suspicions without a failing test: pick the ones worth proving.
+- #74 Empty or failed readings, bills and sessions are asked again every 30 seconds: found by the audit, no
+  decision needed, only a fix with tests.
 
 ## Session 4: release 1.4.0
 
@@ -84,6 +86,7 @@ when the owner asks.
 - [x] Step 5, #57 (2026-12-14)
 - [x] Step 6, #58 (2026-12-14)
 - [x] Step 7, #56 (2026-12-14)
-- [ ] Security audit, #63
+- [x] Security audit, #63: fixes #64 to #72, and the fork check of #73 (2026-12-14). #73 stays open for the
+  owner's decisions; #74 (a bug, not a security one) joins session 3
 - [ ] Open bugs, #52 to #55
 - [ ] Release 1.4.0
