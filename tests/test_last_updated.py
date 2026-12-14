@@ -68,6 +68,7 @@ class TestLastFetched:
     def test_readings_recorded_only_when_not_empty(self):
         api = _api()
         api._store_readings(("gas", ACCOUNT, PDR, None, None, 5, None), [])
+        api._store_readings(("gas", ACCOUNT, PDR, None, None, 5, None), None)
         assert api.last_fetched("readings", PDR) is None
         api._store_readings(
             ("gas", ACCOUNT, PDR, None, None, 5, None), [{"readingValue": 1}]

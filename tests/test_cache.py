@@ -83,12 +83,52 @@ def test_keep_for_sets_when_a_failed_refresh_is_retried():
     assert cache.last("bills") == ["b"]
 
 
-def test_keep_for_and_expire_ignore_a_key_never_stored():
-    cache, _clock = _cache()
+def test_keep_for_a_key_never_stored_sets_when_it_is_asked_again():
+    """#74: a failed first request was repeated at every poll."""
+    cache, clock = _cache()
+    assert cache.due("a")
     cache.keep_for("a", 100)
-    cache.expire("a")
+    assert not cache.due("a")
     assert cache.fresh("a") is None
     assert cache.last("a") is None
+    clock.now += 100
+    assert cache.due("a")
+
+
+def test_due_follows_the_freshness_of_a_stored_value():
+    cache, clock = _cache(ttl=60)
+    cache.store("a", [])
+    assert not cache.due("a")
+    clock.now += 60
+    assert cache.due("a")
+    cache.keep_for("a", 10)
+    assert not cache.due("a")
+    cache.expire("a")
+    assert cache.due("a")
+
+
+def test_expire_ignores_a_key_never_stored():
+    cache, _clock = _cache()
+    cache.expire("a")
+    assert cache.due("a")
+    assert cache.last("a") is None
+
+
+def test_expire_all_makes_every_key_due_and_keeps_the_values():
+    cache, _clock = _cache()
+    cache.store("a", 1)
+    cache.keep_for("b", 100)
+    cache.expire_all()
+    assert cache.due("a")
+    assert cache.due("b")
+    assert cache.last("a") == 1
+
+
+def test_a_key_that_only_waits_is_forgotten_like_a_value():
+    cache, _clock = _cache()
+    cache.keep_for("a", 100)
+    cache.forget_all_but(set())
+    assert cache.due("a")
 
 
 def test_default_clock_is_monotonic_time():

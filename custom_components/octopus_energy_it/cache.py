@@ -13,10 +13,13 @@ class TimedCache:
     A reader asks ``fresh`` first and skips its request while the value is
     fresh. When the value is stale it requests a new one and stores it; if
     the request fails it falls back to ``last``, the stored value whatever
-    its age. A value is never dropped for its age: a stale value is better
-    than none. Only ``forget_all_but`` drops values, by key.
+    its age, and sets with ``keep_for`` when to try again. A value is never
+    dropped for its age: a stale value is better than none. Only
+    ``forget_all_but`` drops values, by key.
 
-    None is not a value: both lookups return it for a key never stored.
+    None is not a value: both lookups return it for a key never stored. A
+    reader whose first request can fail asks ``due`` instead of ``fresh``:
+    a key without a value can still be waiting for its next request.
     """
 
     def __init__(
@@ -34,6 +37,15 @@ class TimedCache:
         if entry is not None and self._clock() < entry[0]:
             return entry[1]
         return None
+
+    def due(self, key: Hashable) -> bool:
+        """Return True when it is time to request *key* (again).
+
+        False while its value is fresh, and during the wait that ``keep_for``
+        set after a request that gave no value.
+        """
+        entry = self._entries.get(key)
+        return entry is None or self._clock() >= entry[0]
 
     def last(self, key: Hashable) -> Any | None:
         """Return the value last stored for *key*, fresh or not."""
@@ -55,15 +67,23 @@ class TimedCache:
             del self._entries[key]
 
     def expire(self, key: Hashable) -> None:
-        """Make the value of *key* stale; ``last`` still returns it."""
-        self.keep_for(key, 0)
+        """Make *key* due now; ``last`` still returns its value."""
+        if key in self._entries:
+            self.keep_for(key, 0)
+
+    def expire_all(self) -> None:
+        """Make every key due now, keeping the values for ``last``."""
+        for key in self._entries:
+            self.keep_for(key, 0)
 
     def keep_for(self, key: Hashable, seconds: float) -> None:
-        """Treat the stored value of *key* as fresh for *seconds* from now.
+        """Make *key* due in *seconds*, keeping the value it has.
 
         After a failed refresh this sets when the next one is tried, without
-        waiting a whole *ttl*. A key never stored stays unknown.
+        waiting a whole *ttl*. A key never stored still has no value, but it
+        is not due until then: a request that keeps failing is not repeated
+        at every poll.
         """
         entry = self._entries.get(key)
-        if entry is not None:
-            self._entries[key] = (self._clock() + seconds, entry[1])
+        value = entry[1] if entry is not None else None
+        self._entries[key] = (self._clock() + seconds, value)

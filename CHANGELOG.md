@@ -22,6 +22,7 @@
 - The integration now depends on Home Assistant's `http` component (always loaded) to serve the bill PDF link.
 
 ### Fixed
+- Meter readings, daily consumption, bills and charging sessions that Octopus answers with an error, or that a supply does not have, are no longer asked again every 30 seconds: a failed request is tried again after 5 minutes (30 for bills already read once), and a supply without readings is asked every 30 minutes like any other. When a refresh of the readings fails, the readings already known are kept instead of leaving the sensors without a value (#74).
 - A device name or a terms link sent by Octopus is shown as plain text and as a web address only: it can no longer put a link, an image or a script address in a repair or in the `terms_url` attribute (#71).
 - A wrong answer from Octopus (a huge list of devices or planned charges, a charging session years long) can no longer slow Home Assistant down or fill its memory (#70).
 - The connection to Octopus no longer follows redirects, which could have sent the login details to another address, and gives up an answer larger than 10 MB (#69).

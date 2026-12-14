@@ -89,6 +89,7 @@ class TestFetchElectricityDaily:
         )
         with patch.object(api, "_execute_graphql", new=execute):
             assert await api.fetch_electricity_daily("prop-1", POD) == []
+            api._daily.expire(POD)  # the pause after a failure is over
             days = await api.fetch_electricity_daily("prop-1", POD)
         assert len(days) == 1
         assert execute.await_args_list[1].kwargs["variables"]["startOn"] is None

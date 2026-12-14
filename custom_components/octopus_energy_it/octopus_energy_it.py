@@ -57,6 +57,9 @@ TRANSPORT_RETRY_DELAY = 2  # seconds
 # do not try to log in again for this long: retrying at every 30-second update
 # only adds load while the block lasts.
 LOGIN_BLOCKED_COOLDOWN = 5 * 60  # seconds
+# After readings, daily consumption or charging sessions could not be read,
+# ask again after this long, not at every 30-second update.
+RETRY_AFTER_FAILURE = 5 * 60  # seconds
 
 
 # Two-speed polling: account, balances, tariffs and contracts change rarely,
@@ -1263,9 +1266,18 @@ class OctopusEnergyIT:
         ]
         return max(times, default=None)
 
-    def _store_readings(self, key: tuple, readings: list[dict]) -> list[dict]:
-        if readings:  # never cache an empty or failed answer
-            self._readings_cache.store(key, readings)
+    def _store_readings(self, key: tuple, readings: list[dict] | None) -> list[dict]:
+        """Cache the *readings* of a request; None is a request that failed.
+
+        A supply without readings is a valid answer, asked again like any
+        other. After a failure the readings already known are kept and the
+        request is tried again after ``RETRY_AFTER_FAILURE``.
+        """
+        if readings is None:
+            self._readings_cache.keep_for(key, RETRY_AFTER_FAILURE)
+            return self._readings_cache.last(key) or []
+        self._readings_cache.store(key, readings)
+        if readings:
             self._mark_fetched("readings", key[2])
         return readings
 
@@ -1275,12 +1287,15 @@ class OctopusEnergyIT:
         Cached ``READINGS_REFRESH``. The first successful call reads the whole
         history; later calls the last ``DAILY_RECENT_DAYS`` days, merged into
         it. Each day is ``{"start", "end", "total", "bands": {"F1": kWh, ...}}``.
-        On an error the days already read are returned.
+        On an error the days already read are returned. A first history that
+        could not be read whole gives no days at all, and is read again after
+        ``RETRY_AFTER_FAILURE``: the statistics continue from the latest day
+        they hold, so part of a history would leave the rest out for good.
         """
-        if (fresh := self._daily.fresh(pod)) is not None:
-            return list(fresh.values())
-
         cached = self._daily.last(pod)
+        if not self._daily.due(pod):
+            return list((cached or {}).values())
+
         days = dict(cached) if cached else {}
         start_on = None
         if cached is not None:
@@ -1319,9 +1334,11 @@ class OctopusEnergyIT:
 
         ordered = dict(sorted(days.items(), key=lambda item: _parse_day(item[0])))
         if complete or cached is not None:
-            # A failed history read is retried at the next refresh.
             self._daily.store(pod, ordered)
-        return list(ordered.values())
+            return list(ordered.values())
+        # Nothing is stored, so the whole history is read again.
+        self._daily.keep_for(pod, RETRY_AFTER_FAILURE)
+        return []
 
     @staticmethod
     def _daily_entry(node: dict | None) -> dict | None:
@@ -1357,8 +1374,8 @@ class OctopusEnergyIT:
     ) -> list[dict]:
         """Fetch gas meter readings for the specified PDR (cached for 30 minutes)."""
         key = ("gas", account_number, pdr, date_from, date_to, first, last)
-        if (cached := self._readings_cache.fresh(key)) is not None:
-            return cached
+        if not self._readings_cache.due(key):
+            return self._readings_cache.last(key) or []
         return self._store_readings(
             key,
             await self._fetch_gas_meter_readings(
@@ -1380,7 +1397,8 @@ class OctopusEnergyIT:
         date_to: str | None = None,
         first: int | None = None,
         last: int | None = None,
-    ) -> list[dict]:
+    ) -> list[dict] | None:
+        """Return the gas readings, newest first; None when the request failed."""
         variables = {
             "accountNumber": account_number,
             "pdr": pdr,
@@ -1411,16 +1429,17 @@ class OctopusEnergyIT:
                 mask(pdr),
                 err.errors or err,
             )
-            return []
+            return None
 
         readings_data = data.get("gasMeterReadings")
-        if not readings_data:
+        if not isinstance(readings_data, dict):
+            # Not "no readings", which is an empty list of edges.
             _LOGGER.debug(
                 "No gas meter readings returned for account %s, PDR %s",
                 mask(account_number),
                 mask(pdr),
             )
-            return []
+            return None
 
         edges = readings_data.get("edges") or []
         readings: list[dict] = []
@@ -1463,8 +1482,8 @@ class OctopusEnergyIT:
     ) -> list[dict]:
         """Fetch electricity measurements for the property/POD (cached for 30 minutes)."""
         key = ("electricity", property_id, pod, start_on, end_on, first, last)
-        if (cached := self._readings_cache.fresh(key)) is not None:
-            return cached
+        if not self._readings_cache.due(key):
+            return self._readings_cache.last(key) or []
         return self._store_readings(
             key,
             await self._fetch_electricity_measurements(
@@ -1486,7 +1505,8 @@ class OctopusEnergyIT:
         end_on: str | None = None,
         first: int | None = None,
         last: int | None = None,
-    ) -> list[dict]:
+    ) -> list[dict] | None:
+        """Return the register readings; None when the request failed."""
         variables = {
             "propertyId": property_id,
             "pod": pod,
@@ -1518,10 +1538,13 @@ class OctopusEnergyIT:
                 property_id,
                 err.errors or err,
             )
-            return []
+            return None
 
-        property_data = data.get("property") or {}
-        measurements_data = property_data.get("measurements") or {}
+        measurements_data = (data.get("property") or {}).get("measurements")
+        if not isinstance(measurements_data, dict):
+            # Not "no readings", which is an empty list of edges.
+            _LOGGER.debug("No electricity measurements returned for POD %s", mask(pod))
+            return None
         edges = measurements_data.get("edges") or []
 
         measurements: list[dict] = []
@@ -1573,10 +1596,11 @@ class OctopusEnergyIT:
         The first call for a device reads its whole history in pages; later
         calls only the latest ``CHARGING_SESSION_RECENT`` sessions. Each session
         is flattened by ``_flatten_charging_session``. On an error the cached
-        sessions are returned.
+        sessions are returned and the request is tried again after
+        ``RETRY_AFTER_FAILURE``.
         """
-        if (fresh := self._charging_sessions.fresh(device_id)) is not None:
-            return fresh
+        if not self._charging_sessions.due(device_id):
+            return self._charging_sessions.last(device_id) or []
 
         backfill = device_id not in self._sessions_backfilled
         nodes: list[dict] = []
@@ -1597,6 +1621,7 @@ class OctopusEnergyIT:
             except OctopusEnergyITError as err:
                 _LOGGER.debug("No charging sessions for device %s: %s", device_id, err)
                 if not nodes:
+                    self._charging_sessions.keep_for(device_id, RETRY_AFTER_FAILURE)
                     return self._charging_sessions.last(device_id) or []
                 backfill = False  # keep what was read, retry the history later
                 break
@@ -1649,10 +1674,11 @@ class OctopusEnergyIT:
         The whole history is read in pages each time: it is a few requests
         every few hours, and Octopus re-bills past months. On an error the
         cached bills are returned (None if there are none) and the request is
-        retried after ``READINGS_REFRESH``.
+        retried after ``READINGS_REFRESH``, or ``RETRY_AFTER_FAILURE`` when no
+        bill was read yet.
         """
-        if (fresh := self._bills.fresh(account_number)) is not None:
-            return fresh
+        if not self._bills.due(account_number):
+            return self._bills.last(account_number)
 
         bills: list[dict] = []
         after = None
@@ -1676,9 +1702,13 @@ class OctopusEnergyIT:
                     errors or None,
                 )
                 # Keep the bills already read and try again sooner than a
-                # whole BILLS_REFRESH.
-                self._bills.keep_for(account_number, READINGS_REFRESH)
-                return self._bills.last(account_number)
+                # whole BILLS_REFRESH; sooner still when there are none yet.
+                known = self._bills.last(account_number)
+                self._bills.keep_for(
+                    account_number,
+                    RETRY_AFTER_FAILURE if known is None else READINGS_REFRESH,
+                )
+                return known
             if errors:
                 # A single malformed bill comes back as null with an error;
                 # keep the others.
@@ -1777,6 +1807,8 @@ class OctopusEnergyIT:
         result = (data or {}).get("submitGasSelfReading") or {}
         if not result.get("submitted"):
             raise OctopusEnergyITRequestError(None, "Gas reading not accepted")
+        # The refresh that follows must read the new reading, not the cache.
+        self._readings_cache.expire_all()
 
     async def fetch_rate_limit_info(self) -> dict | None:
         """Return the hourly points allowance of the logged-in user, if available."""
