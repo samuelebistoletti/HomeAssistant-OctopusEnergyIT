@@ -995,7 +995,7 @@ class OctopusEVChargeStatusSensor(_AccountSensor):
             return "unknown"
 
         device = devices[0]
-        status = device.get("status", {})
+        status = device.get("status") or {}
         return _normalize_ev_status(status.get("currentState"))
 
     def _update_attributes(self) -> None:
@@ -1037,7 +1037,7 @@ class OctopusEVChargeStatusSensor(_AccountSensor):
         schedules = preferences.get("schedules") or []
         schedule = schedules[0] if schedules else None
 
-        status = device.get("status", {})
+        status = device.get("status") or {}
         current_state = status.get("currentState", "")
         is_suspended = status.get("isSuspended", False)
         boost_charge_active, boost_charge_available = boost_flags(device)

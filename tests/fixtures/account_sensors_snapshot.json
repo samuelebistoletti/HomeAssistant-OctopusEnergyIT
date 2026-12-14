@@ -2545,10 +2545,37 @@
   "sensors": {}
  },
  "devices.status = None": {
-  "created": "RAISES AttributeError",
   "sensors": {
    "OctopusEVChargeStatusSensor": {
-    "constructor": "RAISES AttributeError"
+    "extra_state_attributes": {
+     "account_number": "A-1B2C3D4E",
+     "allow_grid_export": null,
+     "battery_capacity_kwh": 75.0,
+     "boost_active": false,
+     "boost_available": false,
+     "device_id": "00000000-0000-0000-0000-000000000001",
+     "device_model": "Test Model X",
+     "device_name": "My Car",
+     "preferences_mode": "CHARGE",
+     "preferences_target_type": null,
+     "preferences_unit": null,
+     "schedules": [
+      {
+       "dayOfWeek": "MONDAY",
+       "max": 100,
+       "min": 10,
+       "time": "04:00:00"
+      }
+     ],
+     "status_current_state": "",
+     "status_is_suspended": false,
+     "status_normalized": "unknown",
+     "status_raw": null,
+     "target_day_of_week": "MONDAY",
+     "target_percentage": 100,
+     "target_time": "04:00:00"
+    },
+    "native_value": "unknown"
    }
   }
  },

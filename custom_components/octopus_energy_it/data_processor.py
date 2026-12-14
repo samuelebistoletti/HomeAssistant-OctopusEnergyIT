@@ -417,10 +417,14 @@ def _balances(ledgers: list[dict[str, Any]] | None) -> dict[str, Any]:
     }
     other_ledgers: dict[str, float] = {}
     for ledger in ledgers or []:
+        if not isinstance(ledger, dict):
+            continue
         ledger_type = ledger.get("ledgerType")
+        if not isinstance(ledger_type, str) or not ledger_type:
+            continue  # a ledger without a type cannot be named: no sensor
         minor_units = (ledger.get("balanceDetails") or {}).get("amountAsMinorUnits")
         balance = int(minor_units or 0) / 100
-        normalised_type = (ledger_type or "").upper()
+        normalised_type = ledger_type.upper()
         for supply in ("electricity", "gas", "heat"):
             if normalised_type.endswith(f"{supply.upper()}_LEDGER"):
                 balances[f"{supply}_balance"] = balance
