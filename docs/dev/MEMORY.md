@@ -46,15 +46,24 @@ personal data, credentials, account numbers or machine paths. "Now" is rewritten
 - Kraken deprecated the OCPP onboarding API (removal from 2027-01-23): do not build on it.
 - Later still on 2026-12-13, a bug hunt and an architecture review:
   - 19 defects fixed with regression tests (`tests/test_regressions_*.py`): #49 API client and coordinator, #50
-    PLACET scraping and statistics, #51 platforms. Not tested live yet: do it at the start of the next session.
+    PLACET scraping and statistics, #51 platforms. Tested live with session 1 (below).
   - Open, waiting for the owner's decision: #52 and #53 (statistics), #54 (bills), #55 (unproven suspicions).
   - Refactors planned as #56 to #62, security audit as #63. The order and the rules are in `docs/dev/PLAN.md`.
   - The "intentional" comment on the PLACET gas regex was a typo that tests had pinned: a comment that explains
     why a feature never works deserves a check against the live page.
   - This machine has no Python environment: run the tests and the linter through `uv` (commands in
     `docs/dev/PLAN.md`).
-- Session 1 of `docs/dev/PLAN.md` (the refactor) is in progress: its "Progress" list says which steps are done.
-  After it come the security audit, the open bugs and the 1.4.0 release with everything under `[Unreleased]`.
+- Session 1 of `docs/dev/PLAN.md` (the refactor, #56 to #62) is done, every step audited and green in CI. Next:
+  session 2, the security audit (#63), then the open bugs and the 1.4.0 release with everything under
+  `[Unreleased]`.
+  - Live test in the dev stack on 2026-12-14, after the last step: the 57 entities kept their entity IDs,
+    `unique_id`s, units and classes; no repair, no error or warning of the integration in the log. The ready-by
+    select, the target number, the smart control switch and the boost switch worked on the car, and its settings
+    were restored. `get_dispatch_history`, `get_bill_pdf`, diagnostics and a refused ready-by time answered as
+    expected. Seen from the bug-hunt fixes: the contract start dates moved to the local day, `last_synced_at` is
+    gone from the charge-status sensor, and the two PLACET gas tariff sensors now exist.
+  - A boost makes Kraken drop the dispatch plan: the next-dispatch sensors are unavailable for a few minutes
+    until it plans again.
   - Step 1 (#61): `tests/conftest.py` is the only stub seam and its `dt` stubs raise like Home Assistant. That
     exposed three paths that passed an unparseable timestamp to `as_utc` (fixed, `tests/test_regressions_datetimes.py`).
   - Step 2 (#62): `util.py` holds the shared `to_float` and `parse_utc` (some inline parsing remains in
