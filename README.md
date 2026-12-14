@@ -150,7 +150,7 @@ Si installa e si aggiorna con l'integrazione e trova da sola account e forniture
     type: custom:octopus-energy-it-bills
   ```
 
-Con più account ogni account ha la sua vista; per mostrarne uno solo aggiungi `account: A-1234ABCD` sotto `type`. I testi sono in italiano, in inglese se Home Assistant usa un'altra lingua. Se dopo un aggiornamento dell'integrazione la dashboard non compare nell'elenco, ricarica la pagina del browser.
+Con più account ogni account ha la sua vista; per mostrarne uno solo aggiungi `account: A-1234ABCD` sotto `type`. I testi sono in italiano, in inglese se Home Assistant usa un'altra lingua. Se dopo un aggiornamento dell'integrazione la dashboard non compare nell'elenco, ricarica la pagina del browser forzando la cache (Ctrl+Shift+R, su Mac Cmd+Shift+R): il browser può tenere la pagina salvata prima dell'aggiornamento.
 
 Per modificarla premi la matita (*Modifica la plancia*) e conferma *Prendi il controllo*: diventa una plancia normale, che però non segue più gli aggiornamenti dell'integrazione.
 
