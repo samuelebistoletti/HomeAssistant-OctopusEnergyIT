@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock, patch
 from zoneinfo import ZoneInfo
@@ -56,7 +56,9 @@ class TestPeriodRows:
         ]
         assert [row["sum"] for row in rows] == [10.0, 25.0]
         assert [row["state"] for row in rows] == [110.0, 125.0]
-        assert cursor == Cursor(_local_midnight(2026, 11, 2), 25.0)
+        assert cursor == Cursor(
+            _local_midnight(2026, 11, 2), 25.0, 125.0, _local_midnight(2026, 11, 3)
+        )
 
     def test_continues_after_cursor_without_rewriting_old_days(self):
         cursor = Cursor(_local_midnight(2026, 11, 1), 500.0)
@@ -107,6 +109,331 @@ class TestPeriodRows:
 
         assert rows[0]["start"] == _local_midnight(2026, 10, 25)
         assert rows[0]["start"].astimezone(ROME).hour == 0
+
+
+def _noon(day):
+    return datetime(2026, 11, day, 12, tzinfo=ROME).astimezone(UTC)
+
+
+class TestRegisterCursor:
+    """#52: the series continue from the last reading used, not from a day."""
+
+    def test_reading_pair_starting_on_the_cursor_day_is_not_lost(self):
+        """Two readings on one day, seen in different polls, lost consumption.
+
+        Poll 1 sees 00:00 and 12:00 of 1 Nov and books 4 kWh on 1 Nov. Poll 2
+        also sees 00:00 of 2 Nov: the 12:00 -> 00:00 pair starts on 1 Nov,
+        the cursor's day, and its 6 kWh were skipped for good.
+        """
+        first = [(_local_midnight(2026, 11, 1), 100.0), (_noon(1), 104.0)]
+        _rows, cursor = period_rows(first, Cursor())
+        assert cursor.sum == 4.0
+
+        second = [*first, (_local_midnight(2026, 11, 2), 110.0)]
+        rows, cursor = period_rows(second, cursor)
+
+        # The last row of the series is written again with the whole day.
+        assert rows == [
+            {"start": _local_midnight(2026, 11, 1), "sum": 10.0, "state": 110.0}
+        ]
+        assert cursor.sum == pytest.approx(10.0)  # 110 - 100
+
+    def test_the_same_pair_after_a_restart_is_found_by_the_register_value(self):
+        cursor = Cursor(_local_midnight(2026, 11, 1), 4.0, 104.0)
+        points = [
+            (_local_midnight(2026, 11, 1), 100.0),
+            (_noon(1), 104.0),
+            (_local_midnight(2026, 11, 2), 110.0),
+            (_local_midnight(2026, 11, 3), 115.0),
+        ]
+
+        rows, cursor = period_rows(points, cursor)
+
+        assert [(row["start"], row["sum"]) for row in rows] == [
+            (_local_midnight(2026, 11, 1), 10.0),
+            (_local_midnight(2026, 11, 2), 15.0),
+        ]
+        assert cursor.value == 115.0
+
+    def test_readings_already_used_are_not_booked_again(self):
+        cursor = Cursor(_local_midnight(2026, 11, 2), 25.0, 125.0)
+
+        rows, same = period_rows(_points(100.0, 110.0, 125.0), cursor)
+
+        assert rows == []
+        assert same == cursor
+
+    def test_gap_after_a_restart_is_booked_on_the_day_after_the_last_row(self):
+        """The window no longer holds the cursor's reading: 125 -> 160 was lost."""
+        cursor = Cursor(_local_midnight(2026, 11, 2), 25.0, 125.0)
+
+        rows, cursor = period_rows(_points(160.0, 170.0, start_day=6), cursor)
+
+        assert [(row["start"], row["sum"], row["state"]) for row in rows] == [
+            (_local_midnight(2026, 11, 3), 60.0, 160.0),
+            (_local_midnight(2026, 11, 6), 70.0, 170.0),
+        ]
+        assert cursor == Cursor(
+            _local_midnight(2026, 11, 6), 70.0, 170.0, _local_midnight(2026, 11, 7)
+        )
+
+    def test_gap_after_a_restart_with_the_next_reading_on_the_next_day(self):
+        """Cursor row 1 Nov from the 12:00 reading; only 2 Nov 00:00 is left."""
+        cursor = Cursor(_local_midnight(2026, 11, 1), 4.0, 104.0)
+
+        rows, _cursor = period_rows(_points(110.0, 118.0, start_day=2), cursor)
+
+        assert [(row["start"], row["sum"]) for row in rows] == [
+            (_local_midnight(2026, 11, 2), 18.0)
+        ]
+
+    def test_a_single_new_reading_books_the_gap(self):
+        cursor = Cursor(_local_midnight(2026, 11, 2), 25.0, 125.0)
+
+        rows, cursor = period_rows(_points(160.0, start_day=6), cursor)
+
+        assert [(row["start"], row["sum"]) for row in rows] == [
+            (_local_midnight(2026, 11, 3), 60.0)
+        ]
+        assert cursor.value == 160.0
+
+    def test_a_replaced_meter_books_nothing_for_the_gap(self):
+        cursor = Cursor(_local_midnight(2026, 11, 2), 25.0, 9000.0)
+
+        rows, cursor = period_rows(_points(3.0, 8.0, start_day=6), cursor)
+
+        assert [row["sum"] for row in rows] == [25.0, 30.0]
+        assert cursor.value == 8.0
+
+    def test_a_cursor_without_a_register_value_continues_by_day(self):
+        """A cost series after a restart: its state is the cost, not the register."""
+        cursor = Cursor(_local_midnight(2026, 11, 2), 5.0)
+
+        rows, cursor = period_rows(
+            _points(160.0, 170.0, 190.0, start_day=2), cursor, multiplier=0.5
+        )
+
+        assert [(row["start"], row["sum"]) for row in rows] == [
+            (_local_midnight(2026, 11, 3), 15.0)
+        ]
+        assert cursor.value == 190.0
+
+    async def test_gap_between_polled_windows_is_not_lost(self, recorder):
+        """Only the latest few readings are polled: after a pause 35 kWh were lost."""
+        stat_id = "octopus_energy_it:a_1_electricity_consumption"
+        importer = StatisticsImporter(_hass())
+        await importer.async_import_account(
+            "A-1", {"electricity_readings": _electricity(100.0, 110.0, 125.0)}
+        )
+        assert _last_sum(recorder, stat_id) == 25.0
+
+        await importer.async_import_account(
+            "A-1",
+            {
+                "electricity_readings": [
+                    {"readAt": point.isoformat(), "value": value}
+                    for point, value in _points(160.0, 170.0, start_day=6)
+                ]
+            },
+        )
+
+        assert _last_sum(recorder, stat_id) == pytest.approx(70.0)  # 170 - 100
+
+    async def test_readings_of_another_register_do_not_book_the_difference(
+        self, recorder
+    ):
+        """The series follows the register of the latest reading, which can change."""
+        stat_id = "octopus_energy_it:a_1_electricity_consumption"
+        importer = StatisticsImporter(_hass())
+
+        def _readings(register, *values, start_day):
+            return {
+                "electricity_readings": [
+                    {
+                        "readAt": point.isoformat(),
+                        "value": value,
+                        "registerId": register,
+                    }
+                    for point, value in _points(*values, start_day=start_day)
+                ]
+            }
+
+        await importer.async_import_account(
+            "A-1", _readings("1", 100.0, 110.0, start_day=1)
+        )
+        await importer.async_import_account(
+            "A-1", _readings("2", 9000.0, 9005.0, 9012.0, start_day=2)
+        )
+
+        assert _last_sum(recorder, stat_id) == pytest.approx(10.0 + 12.0)
+
+    def test_a_wrong_reading_is_not_the_base_of_a_huge_difference(self):
+        """A reading of 0 for one poll, then the real register again."""
+        cursor = Cursor(_local_midnight(2026, 11, 2), 25.0, 5000.0)
+        rows, cursor = period_rows(_points(0.0, start_day=4), cursor, max_daily=2000.0)
+        assert [row["sum"] for row in rows] == [25.0]
+
+        rows, cursor = period_rows(
+            _points(5010.0, start_day=5), cursor, max_daily=2000.0
+        )
+
+        assert [row["sum"] for row in rows] == [25.0]
+        assert cursor.value == 5010.0
+
+    def test_the_limit_grows_with_the_days_between_two_readings(self):
+        cursor = Cursor(_local_midnight(2026, 11, 2), 25.0, 5000.0)
+
+        rows, _cursor = period_rows(
+            _points(5300.0, start_day=6), cursor, max_daily=100.0
+        )
+
+        assert [row["sum"] for row in rows] == [325.0]  # 3 days, up to 300
+
+    def test_readings_in_the_future_or_not_finite_are_left_out(self):
+        now = datetime.now(UTC)
+        readings = [
+            {"readAt": (now - timedelta(days=1)).isoformat(), "value": 10.0},
+            {"readAt": (now + timedelta(days=3)).isoformat(), "value": 11.0},
+            {"readAt": now.isoformat(), "value": float("nan")},
+            {"readAt": now.isoformat(), "value": float("inf")},
+            {"readAt": now.isoformat(), "value": "x"},
+        ]
+
+        assert [
+            value for _at, value in readings_to_points(readings, date_key="readAt")
+        ] == [10.0]
+
+    async def test_a_register_change_is_remembered_when_no_row_is_written(
+        self, recorder
+    ):
+        """The change was forgotten, and the next poll booked 9012 - 110."""
+        stat_id = "octopus_energy_it:a_1_electricity_consumption"
+        importer = StatisticsImporter(_hass())
+
+        def _readings(register, *values):
+            return {
+                "electricity_readings": [
+                    {
+                        "readAt": point.isoformat(),
+                        "value": value,
+                        "registerId": register,
+                    }
+                    for point, value in _points(*values)
+                ]
+            }
+
+        await importer.async_import_account("A-1", _readings("1", 100.0, 110.0))
+        await importer.async_import_account("A-1", _readings("2", 9000.0, 9005.0))
+        await importer.async_import_account(
+            "A-1", _readings("2", 9000.0, 9005.0, 9012.0)
+        )
+
+        assert _last_sum(recorder, stat_id) == pytest.approx(10.0 + 7.0)
+
+    def test_two_readings_of_one_moment_count_the_lower_one_first(self):
+        day = _local_midnight(2026, 11, 2)
+        points = [
+            (_local_midnight(2026, 11, 1), 450.0),
+            (day, 505.0),
+            (day, 500.0),
+            (_local_midnight(2026, 11, 3), 540.0),
+        ]
+
+        _rows, cursor = period_rows(points, Cursor())
+
+        assert cursor.sum == 90.0
+
+    def test_gap_while_running_is_booked_on_the_day_of_the_last_reading(self):
+        """Gas: the row of September holds the reading of 1 October."""
+        cursor = Cursor(
+            _local_midnight(2026, 9, 1), 40.0, 1040.0, _local_midnight(2026, 10, 1)
+        )
+
+        rows, _cursor = period_rows([(_local_midnight(2026, 11, 1), 1100.0)], cursor)
+
+        assert [(row["start"], row["sum"]) for row in rows] == [
+            (_local_midnight(2026, 10, 1), 100.0)
+        ]
+
+    async def test_the_register_is_read_back_from_the_recorder(self, recorder):
+        stat_id = "octopus_energy_it:a_1_gas_consumption"
+        recorder.last = {
+            stat_id: [
+                {
+                    "start": _local_midnight(2026, 9, 1).timestamp(),
+                    "sum": 40.0,
+                    "state": 1040.0,
+                }
+            ]
+        }
+        account = {"gas_readings": [{"readingDate": "2026-11-01", "value": 1100.0}]}
+
+        await StatisticsImporter(_hass()).async_import_account("A-1", account)
+
+        ((_meta, rows),) = recorder.added
+        assert rows == [
+            {"start": _local_midnight(2026, 9, 2), "sum": 100.0, "state": 1100.0}
+        ]
+
+    async def test_cost_from_readings_follows_the_consumption_register(self, recorder):
+        """After a restart the cost series has no register of its own."""
+        start = _local_midnight(2026, 11, 2).timestamp()
+        recorder.last = {
+            "octopus_energy_it:a_1_electricity_consumption": [
+                {"start": start, "sum": 25.0, "state": 125.0}
+            ],
+            "octopus_energy_it:a_1_electricity_cost": [
+                {"start": start, "sum": 5.0, "state": 5.0}
+            ],
+        }
+        account = {
+            "electricity_readings": [
+                {"readAt": point.isoformat(), "value": value}
+                for point, value in _points(160.0, 170.0, start_day=6)
+            ],
+            "electricity_consumption_charge": 0.2,
+            "current_electricity_product": {"isTimeOfUse": False},
+        }
+
+        await StatisticsImporter(_hass()).async_import_account("A-1", account)
+
+        assert _last_sum(
+            recorder, "octopus_energy_it:a_1_electricity_cost"
+        ) == pytest.approx(5.0 + 45 * 0.2)
+
+    async def test_cost_on_another_day_than_the_consumption_continues_by_day(
+        self, recorder
+    ):
+        recorder.last = {
+            "octopus_energy_it:a_1_electricity_consumption": [
+                {
+                    "start": _local_midnight(2026, 11, 2).timestamp(),
+                    "sum": 25.0,
+                    "state": 125.0,
+                }
+            ],
+            "octopus_energy_it:a_1_electricity_cost": [
+                {
+                    "start": _local_midnight(2026, 11, 1).timestamp(),
+                    "sum": 2.0,
+                    "state": 2.0,
+                }
+            ],
+        }
+        account = {
+            "electricity_readings": [
+                {"readAt": point.isoformat(), "value": value}
+                for point, value in _points(160.0, 170.0, start_day=6)
+            ],
+            "electricity_consumption_charge": 0.2,
+            "current_electricity_product": {"isTimeOfUse": False},
+        }
+
+        await StatisticsImporter(_hass()).async_import_account("A-1", account)
+
+        assert _last_sum(
+            recorder, "octopus_energy_it:a_1_electricity_cost"
+        ) == pytest.approx(2.0 + 10 * 0.2)
 
 
 class TestReadingsToPoints:
@@ -171,6 +498,17 @@ def recorder():
         ),
     ):
         yield state
+
+
+def _last_sum(recorder, stat_id):
+    """Return the sum of the newest row written to *stat_id* (None if none)."""
+    rows = [
+        row
+        for meta, rows in recorder.added
+        for row in rows
+        if meta["statistic_id"] == stat_id
+    ]
+    return max(rows, key=lambda row: row["start"])["sum"] if rows else None
 
 
 class TestStatisticsImporter:

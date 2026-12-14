@@ -12,6 +12,11 @@ rows: smart and boost kWh, and an estimated Intelligent Octopus saving.
 Imports are incremental and idempotent: only periods after the last stored
 statistic are written, continuing from its ``sum``. Home Assistant updates,
 rather than duplicates, a statistic written again for the same start.
+
+The series made of register readings continue from the last reading they
+used, not from a day: its value is the ``state`` of the last row. Whatever
+the register gained since then is booked, also when the readings between
+are not in the answer any more (only the latest few are read).
 """
 
 from __future__ import annotations
@@ -20,8 +25,8 @@ from collections import defaultdict
 from collections.abc import Iterable
 from dataclasses import dataclass
 from datetime import datetime, timedelta
-import itertools
 import logging
+import math
 import re
 from typing import Any
 
@@ -101,14 +106,28 @@ MAX_SERIES = 200
 # No charge lasts a week: a longer session has a wrong start, and its energy
 # is spread over its last week.
 MAX_SESSION = timedelta(days=7)
+# The most a register can gain in a day (kWh, m³): far above any home or
+# small business, far below a wrong reading. More than that is not booked:
+# a statistic cannot be taken back, and one wrong value would otherwise be
+# the base of the next difference.
+MAX_DAILY = {"kWh": 2000.0, "m³": 1000.0}
+# A reading dated later than this from now is wrong.
+MAX_READING_AHEAD = timedelta(days=1)
 
 
 @dataclass(frozen=True)
 class Cursor:
-    """Last stored statistic of a series: its start and cumulative sum."""
+    """Last stored statistic of a series: its start and cumulative sum.
+
+    A series of register readings also keeps the last reading it used:
+    *value*, and *read_at* while Home Assistant runs (the recorder stores
+    the value as the row's state, but not the time of the reading).
+    """
 
     start: datetime | None = None
     sum: float = 0.0
+    value: float | None = None
+    read_at: datetime | None = None
 
 
 def _object_id(value: str) -> str:
@@ -197,28 +216,95 @@ def hourly_rows(
     return rows, Cursor(last_start, running)
 
 
+def _local_day(moment: datetime) -> datetime:
+    return dt_util.as_utc(dt_util.start_of_local_day(dt_util.as_local(moment)))
+
+
+def _day_after(start: datetime) -> datetime:
+    day = dt_util.as_local(start).date() + timedelta(days=1)
+    return dt_util.as_utc(dt_util.start_of_local_day(day))
+
+
+def _unused_readings(
+    ordered: list[tuple[datetime, float]], cursor: Cursor
+) -> tuple[datetime | None, list[tuple[datetime, float]]]:
+    """Return the day of the cursor's reading and the readings after it.
+
+    The reading is known by its time, or after a restart by its value among
+    the readings from the cursor's day on. When it is no longer among them
+    its day is unknown (None) and every reading of a later day is new.
+    """
+    if cursor.read_at is not None:
+        later = [point for point in ordered if point[0] > cursor.read_at]
+        return _local_day(cursor.read_at), later
+    for index in range(len(ordered) - 1, -1, -1):
+        read_at, value = ordered[index]
+        if _local_day(read_at) < cursor.start:
+            break
+        if math.isclose(value, cursor.value, abs_tol=1e-6):
+            return _local_day(read_at), ordered[index + 1 :]
+    return None, [point for point in ordered if _local_day(point[0]) > cursor.start]
+
+
 def period_rows(
     points: Iterable[tuple[datetime, float]],
     cursor: Cursor,
     *,
     multiplier: float = 1.0,
+    max_daily: float | None = None,
 ) -> tuple[list[dict[str, Any]], Cursor]:
-    """Turn cumulative readings into statistic rows after *cursor*.
+    """Turn cumulative readings into statistic rows that continue *cursor*.
 
     *points* are ``(read_at, register_value)`` pairs. Each consecutive pair
     yields one row booked at the local start of day of the earlier reading,
     with ``sum`` continuing from the cursor. A register that goes backwards
-    (meter replaced or reset) contributes zero. *multiplier* converts the
-    consumption, e.g. into a cost.
+    (meter replaced or reset) contributes zero, and so does one that gains
+    more than *max_daily* for each day between two readings (a wrong
+    reading). *multiplier* converts the consumption, e.g. into a cost.
+
+    The first pair starts at the reading the cursor stopped at, also when
+    that reading is not among *points* any more: what the register gained
+    since is booked on the day of the cursor's reading, or on the day after
+    the cursor's row when that day is not known (after a restart). A pair
+    that starts on the day of the cursor's row adds to that row, the last
+    one of the series. A cursor
+    without a register value (a series written before the value was kept)
+    only takes the pairs that start after its day.
     """
-    ordered = sorted(points, key=lambda point: point[0])
+    # Two readings of one moment (gas has dates only): the lower one first.
+    ordered = sorted(points)
+    if not ordered:
+        return [], cursor
+    if cursor.start is None:
+        (prev_at, prev_value), new = ordered[0], ordered[1:]
+        prev_day: datetime | None = _local_day(prev_at)
+    elif cursor.value is None:
+        new = [point for point in ordered if _local_day(point[0]) > cursor.start]
+        if not new:
+            return [], cursor
+        (prev_at, prev_value), new = new[0], new[1:]
+        prev_day = _local_day(prev_at)
+    else:
+        prev_value = cursor.value
+        prev_day, new = _unused_readings(ordered, cursor)
+        if prev_day is None:
+            prev_day = _day_after(cursor.start)
+
     rows: list[dict[str, Any]] = []
     running = cursor.sum
-    for (prev_at, prev_value), (_at, value) in itertools.pairwise(ordered):
-        start = dt_util.as_utc(dt_util.start_of_local_day(dt_util.as_local(prev_at)))
-        if cursor.start is not None and start <= cursor.start:
-            continue
-        running += max(0.0, value - prev_value) * multiplier
+    read_at = cursor.read_at
+    for read_at, value in new:
+        start = prev_day
+        if cursor.start is not None:
+            start = max(start, cursor.start)
+        day = _local_day(read_at)
+        gained = max(0.0, value - prev_value)
+        if max_daily is not None and gained > max_daily * max(1, (day - start).days):
+            _LOGGER.warning(
+                "A meter reading is %s above the one before: not counted", gained
+            )
+            gained = 0.0
+        running += gained * multiplier
         # The state is the meter register for consumption, the total for cost.
         state = value if multiplier == 1.0 else round(running, 4)
         row = {"start": start, "sum": round(running, 4), "state": state}
@@ -226,8 +312,10 @@ def period_rows(
             rows[-1] = row  # several readings on one day: one daily row
         else:
             rows.append(row)
-    last_start = rows[-1]["start"] if rows else cursor.start
-    return rows, Cursor(last_start, running)
+        prev_value, prev_day = value, day
+    if not rows:
+        return [], cursor
+    return rows, Cursor(rows[-1]["start"], running, prev_value, read_at)
 
 
 def monthly_rows(months: Iterable[dict[str, Any]], key: str) -> list[dict[str, Any]]:
@@ -318,7 +406,12 @@ def daily_costs(
 def readings_to_points(
     readings: Iterable[dict[str, Any]], *, date_key: str
 ) -> list[tuple[datetime, float]]:
-    """Return ``(read_at, value)`` pairs from processed reading dicts."""
+    """Return ``(read_at, value)`` pairs from processed reading dicts.
+
+    A reading that is not a finite number, or is dated in the future, is
+    left out: it would be the base of the next difference.
+    """
+    latest = dt_util.utcnow() + MAX_READING_AHEAD
     points = []
     for reading in readings:
         raw_date, value = reading.get(date_key), reading.get("value")
@@ -329,9 +422,15 @@ def readings_to_points(
         else:  # date only (gas readings): local midnight of that day
             parsed_date = dt_util.parse_date(raw_date)
             read_at = dt_util.start_of_local_day(parsed_date) if parsed_date else None
-        if read_at is None:
+        try:
+            number = float(value)
+        except (TypeError, ValueError):
             continue
-        points.append((dt_util.as_utc(read_at), float(value)))
+        if read_at is None or not math.isfinite(number):
+            continue
+        read_at = dt_util.as_utc(read_at)
+        if read_at <= latest:
+            points.append((read_at, number))
     return points
 
 
@@ -344,23 +443,35 @@ class StatisticsImporter:
         self._cursors: dict[str, Cursor] = {}
         # statistic ID -> end of the last charging session imported
         self._session_ends: dict[str, datetime] = {}
+        # statistic ID -> register its readings came from at the last import
+        self._registers: dict[str, str | None] = {}
         # statistic ID -> rows last written by async_import_bills
         self._billed: dict[str, list[dict[str, Any]]] = {}
 
-    async def _cursor(self, stat_id: str) -> Cursor:
+    async def _cursor(self, stat_id: str, *, register: bool = False) -> Cursor:
+        """Return the cursor of a series, read from the recorder the first time.
+
+        *register* says that the state of its rows is the meter register.
+        """
         if (cursor := self._cursors.get(stat_id)) is not None:
             return cursor
         last = await get_instance(self._hass).async_add_executor_job(
-            get_last_statistics, self._hass, 1, stat_id, True, {"sum"}
+            get_last_statistics, self._hass, 1, stat_id, True, {"sum", "state"}
         )
         rows = (last or {}).get(stat_id) or []
         cursor = Cursor()
         if rows:
             row = rows[0]
-            cursor = Cursor(dt_util.utc_from_timestamp(row["start"]), row["sum"] or 0.0)
+            cursor = Cursor(
+                dt_util.utc_from_timestamp(row["start"]),
+                row["sum"] or 0.0,
+                row.get("state") if register else None,
+            )
         if len(self._cursors) >= MAX_SERIES:
             # Both are read again when needed: device ids that keep changing
             # must not leave a cursor each for as long as Home Assistant runs.
+            # The registers stay: they are not stored anywhere else, and
+            # there is one for each series of readings.
             self._cursors.clear()
             self._session_ends.clear()
         self._cursors[stat_id] = cursor
@@ -375,11 +486,39 @@ class StatisticsImporter:
         unit: str,
         unit_class: str | None,
         multiplier: float = 1.0,
+        register: Cursor | None = None,
+        register_id: str | None = None,
+        max_daily: float | None = None,
     ) -> int:
-        """Import new rows of one series; return how many were written."""
+        """Import new rows of one series; return how many were written.
+
+        The state of a cost series (*multiplier*) is not the register: after
+        a restart it takes the reading of *register*, the cursor that the
+        consumption series of the same readings had, if both stopped on the
+        same day. Otherwise it continues from the day after its last row.
+
+        *register_id* names the meter register of *points*. When it changes
+        between two imports the last reading used belongs to another
+        register: nothing is booked between the two, and the series
+        continues from the day after its last row.
+        """
         stat_id = statistic_id(account_number, kind)
+        cursor = await self._cursor(stat_id, register=multiplier == 1.0)
+        if (
+            cursor.value is None
+            and register is not None
+            and register.value is not None
+            and cursor.start is not None
+            and cursor.start == register.start
+        ):
+            cursor = Cursor(cursor.start, cursor.sum, register.value, register.read_at)
+        if self._registers.setdefault(stat_id, register_id) != register_id:
+            self._registers[stat_id] = register_id
+            # Kept also when this import writes no row.
+            cursor = Cursor(cursor.start, cursor.sum)
+            self._cursors[stat_id] = cursor
         rows, cursor = period_rows(
-            points, await self._cursor(stat_id), multiplier=multiplier
+            points, cursor, multiplier=multiplier, max_daily=max_daily
         )
         return self._write(
             stat_id,
@@ -517,13 +656,22 @@ class StatisticsImporter:
         electricity = readings_to_points(
             account.get("electricity_readings") or [], date_key="readAt"
         )
+        register = None
+        readings = account.get("electricity_readings") or []
+        register_id = readings[-1].get("registerId") if readings else None
         if electricity:
+            # Where the consumption series stood before this import.
+            register = await self._cursor(
+                statistic_id(account_number, ELECTRICITY), register=True
+            )
             await self.async_import(
                 account_number,
                 ELECTRICITY,
                 electricity,
                 unit="kWh",
                 unit_class="energy",
+                register_id=register_id,
+                max_daily=MAX_DAILY["kWh"],
             )
         daily = account.get("electricity_daily") or []
         if daily:
@@ -540,6 +688,9 @@ class StatisticsImporter:
                     unit=self._hass.config.currency,
                     unit_class=None,
                     multiplier=price,
+                    register=register,
+                    register_id=register_id,
+                    max_daily=MAX_DAILY["kWh"],
                 )
 
         gas = readings_to_points(
@@ -547,7 +698,12 @@ class StatisticsImporter:
         )
         if gas:
             await self.async_import(
-                account_number, GAS, gas, unit="m³", unit_class="volume"
+                account_number,
+                GAS,
+                gas,
+                unit="m³",
+                unit_class="volume",
+                max_daily=MAX_DAILY["m³"],
             )
 
         self.async_import_bills(account_number, account.get("bills") or {})
