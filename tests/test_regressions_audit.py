@@ -22,7 +22,11 @@ from homeassistant.helpers.update_coordinator import UpdateFailed
 import pytest
 import voluptuous as vol
 
-from custom_components.octopus_energy_it import services as services_mod, tariff_scraper
+from custom_components.octopus_energy_it import (
+    services as services_mod,
+    statistics as statistics_mod,
+    tariff_scraper,
+)
 from custom_components.octopus_energy_it.coordinator import (
     MAX_LOST_DEVICES,
     OctopusEnergyITDataUpdateCoordinator,
@@ -54,7 +58,11 @@ from custom_components.octopus_energy_it.sensor import (
     OctopusPublicTariffSensor,
     _build_sensors_for_account,
 )
-from custom_components.octopus_energy_it.statistics import MAX_SESSION, session_hours
+from custom_components.octopus_energy_it.statistics import (
+    MAX_SESSION,
+    StatisticsImporter,
+    session_hours,
+)
 
 from .conftest import ACCOUNT_NUMBER, make_coordinator
 
@@ -238,6 +246,29 @@ async def test_the_client_logs_a_failed_account_without_its_identifiers(caplog):
     assert ACCOUNT_NUMBER[-4:] in caplog.text
     assert ACCOUNT_NUMBER not in caplog.text
     assert "00881234567890" not in caplog.text
+
+
+def test_a_statistics_import_is_logged_without_the_account_number(caplog):
+    """The import line named the statistic, and its name holds the account number."""
+    importer = StatisticsImporter(MagicMock())
+    row = {"start": datetime(2026, 12, 1, tzinfo=UTC), "state": 1.0, "sum": 1.0}
+    with (
+        patch.object(statistics_mod, "async_add_external_statistics"),
+        caplog.at_level(logging.DEBUG),
+    ):
+        written = importer._write(
+            f"octopus_energy_it:{ACCOUNT_NUMBER.lower()}_billed_cost",
+            f"Octopus {ACCOUNT_NUMBER} billed electricity cost",
+            [row],
+            statistics_mod.Cursor(),
+            unit="EUR",
+            unit_class=None,
+        )
+
+    assert written == 1
+    assert "Imported 1 rows" in caplog.text
+    assert ACCOUNT_NUMBER not in caplog.text
+    assert ACCOUNT_NUMBER.lower() not in caplog.text
 
 
 async def test_the_coordinator_logs_and_names_itself_without_the_account_number(

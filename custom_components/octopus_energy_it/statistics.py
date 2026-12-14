@@ -415,8 +415,8 @@ class StatisticsImporter:
             self._hass, metadata, [StatisticData(**row) for row in rows]
         )
         self._cursors[stat_id] = cursor
-        # The statistic id holds the account number: the name does not.
-        _LOGGER.debug("Imported %d rows into the statistic %r", len(rows), name)
+        # The statistic id and its name both hold the account number.
+        _LOGGER.debug("Imported %d rows into a statistic in %s", len(rows), unit)
         return len(rows)
 
     async def async_import_charging(
