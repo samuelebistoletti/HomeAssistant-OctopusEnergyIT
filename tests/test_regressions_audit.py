@@ -15,6 +15,7 @@ import time
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock, patch
 
+import aiohttp
 from homeassistant.helpers.update_coordinator import UpdateFailed
 import pytest
 
@@ -29,7 +30,11 @@ from custom_components.octopus_energy_it.data_processor import (
 from custom_components.octopus_energy_it.diagnostics import (
     async_get_config_entry_diagnostics,
 )
-from custom_components.octopus_energy_it.octopus_energy_it import OctopusEnergyIT
+from custom_components.octopus_energy_it.octopus_energy_it import (
+    MAX_ANSWER_BYTES,
+    OctopusEnergyIT,
+    _GraphQLClient,
+)
 from custom_components.octopus_energy_it.sensor import (
     OctopusEVChargeStatusSensor,
     _build_sensors_for_account,
@@ -409,3 +414,79 @@ async def test_a_bill_without_pdf_is_not_asked_again_at_once():
         assert await api.fetch_bill_attachment(ACCOUNT_NUMBER, "103") is None
 
     assert execute.await_count == 1
+
+
+# ---------------------------------------------------------------------------
+# #69: the client follows no redirect and reads an answer up to a size
+# ---------------------------------------------------------------------------
+
+
+class _Answer:
+    """A streamed HTTP answer, like an aiohttp ``ClientResponse``."""
+
+    def __init__(self, status: int, body: bytes) -> None:
+        self.status = status
+        self._body = body
+        self.bytes_read = 0
+
+    async def __aenter__(self):
+        return self
+
+    async def __aexit__(self, *exc):
+        return False
+
+    @property
+    def content(self):
+        async def read(size: int = -1) -> bytes:
+            chunk, self._body = self._body[:size], self._body[size:]
+            self.bytes_read += len(chunk)
+            return chunk
+
+        return SimpleNamespace(read=read)
+
+    def raise_for_status(self) -> None:
+        if self.status >= 400:
+            raise aiohttp.ClientResponseError(None, (), status=self.status)
+
+
+def _client(answer: _Answer) -> tuple[_GraphQLClient, MagicMock]:
+    session = MagicMock()
+    session.post = MagicMock(return_value=answer)
+    return _GraphQLClient("https://api.example/graphql/", session=session), session
+
+
+async def test_the_client_asks_aiohttp_not_to_follow_redirects():
+    """A 307 or 308 made aiohttp post the login body again to the new address."""
+    client, session = _client(_Answer(200, b'{"data": {}}'))
+
+    await client.execute_async("mutation { login }", {"password": "s3cret-pw"})
+
+    assert session.post.call_args.kwargs["allow_redirects"] is False
+
+
+@pytest.mark.parametrize("status", [301, 302, 307, 308])
+async def test_a_redirect_answer_is_a_transport_error(status):
+    """Guard: a redirect that is not followed must not be read as an answer."""
+    client, _session = _client(_Answer(status, b'{"data": {"token": "x"}}'))
+
+    with pytest.raises(aiohttp.ClientError, match="redirect"):
+        await client.execute_async("query { ok }")
+
+
+async def test_an_answer_over_the_size_limit_is_given_up():
+    """``response.json()`` read and parsed a body of any size."""
+    answer = _Answer(200, b" " * (MAX_ANSWER_BYTES * 2))
+    client, _session = _client(answer)
+
+    with pytest.raises(aiohttp.ClientError, match="larger"):
+        await client.execute_async("query { ok }")
+    assert answer.bytes_read == MAX_ANSWER_BYTES + 1
+
+
+async def test_an_answer_at_the_size_limit_is_read():
+    """Guard of the cap: the limit itself is allowed."""
+    body = b'{"data": {"ok": 1}}'
+    answer = _Answer(200, body + b" " * (MAX_ANSWER_BYTES - len(body)))
+    client, _session = _client(answer)
+
+    assert await client.execute_async("query { ok }") == {"data": {"ok": 1}}

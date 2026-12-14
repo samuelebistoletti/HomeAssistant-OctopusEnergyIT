@@ -6,6 +6,8 @@ a Home Assistant installation.
 """
 
 from datetime import UTC, datetime
+import json
+from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
@@ -396,6 +398,11 @@ class _FakeResponse:
     def __init__(self, payload, status=200):
         self._payload = payload
         self.status = status
+        self._body = (
+            b"<html>not json</html>"
+            if isinstance(payload, Exception)
+            else json.dumps(payload).encode()
+        )
 
     async def __aenter__(self):
         return self
@@ -403,10 +410,15 @@ class _FakeResponse:
     async def __aexit__(self, *exc):
         return False
 
-    async def json(self, content_type="application/json"):
-        if isinstance(self._payload, Exception):
-            raise self._payload
-        return self._payload
+    @property
+    def content(self):
+        """Stream the payload as JSON, or a body that is not JSON for an exception."""
+
+        async def read(size: int = -1) -> bytes:
+            chunk, self._body = self._body[:size], self._body[size:]
+            return chunk
+
+        return SimpleNamespace(read=read)
 
     def raise_for_status(self):
         if self.status >= 400:
@@ -429,8 +441,10 @@ class _FakeSession:
         self.closed_by_client = True
         return False
 
-    def post(self, url, json=None, headers=None, timeout=None):
-        self._recorder.update(url=url, json=json, headers=headers, timeout=timeout)
+    def post(self, url, json=None, headers=None, timeout=None, **options):
+        self._recorder.update(
+            url=url, json=json, headers=headers, timeout=timeout, **options
+        )
         return _FakeResponse(self._payload, self._status)
 
 

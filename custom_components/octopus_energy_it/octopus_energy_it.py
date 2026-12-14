@@ -45,7 +45,7 @@ from .queries import (
     SET_DEVICE_PREFERENCES_MUTATION,
     SUBMIT_GAS_SELF_READING_MUTATION,
 )
-from .util import mask, parse_utc, to_float, web_url
+from .util import mask, parse_utc, read_capped, to_float, web_url
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -98,6 +98,8 @@ CHARGING_SESSION_MAX_PAGES = 10
 
 # Bills are monthly: read them again at most this often.
 BILLS_REFRESH = 6 * 60 * 60  # seconds
+# The largest answer read: a page of 1000 days of consumption is well under 1 MB.
+MAX_ANSWER_BYTES = 10_000_000
 # A bill PDF link lives about an hour: one request serves this many seconds,
 # when the link then has at least as long again to live.
 BILL_PDF_REUSE = 10 * 60
@@ -323,18 +325,30 @@ class _GraphQLClient:
             json=body,
             headers=headers,
             timeout=aiohttp.ClientTimeout(total=self._timeout),
+            # The body can hold the email and the password, or the refresh
+            # token: a redirect would send it again to wherever it points.
+            allow_redirects=False,
         ) as response:
+            if 300 <= response.status < 400:
+                raise aiohttp.ClientError(
+                    f"The API answered with a redirect ({response.status})"
+                )
+            answer = await read_capped(response, MAX_ANSWER_BYTES)
+            if answer is None:
+                raise aiohttp.ClientError(
+                    f"The API answer is larger than {MAX_ANSWER_BYTES} bytes"
+                )
             if response.status != 200:
                 # GraphQL servers may answer 4xx with a JSON "errors" payload:
                 # hand it to the caller; anything else is a transport error.
                 try:
-                    payload = await response.json(content_type=None)
+                    payload = json.loads(answer)
                 except ValueError:
                     payload = None
                 if isinstance(payload, dict) and "errors" in payload:
                     return payload
                 response.raise_for_status()
-            return await response.json(content_type=None)
+            return json.loads(answer)
 
 
 class OctopusEnergyIT:

@@ -22,6 +22,7 @@
 - The integration now depends on Home Assistant's `http` component (always loaded) to serve the bill PDF link.
 
 ### Fixed
+- The connection to Octopus no longer follows redirects, which could have sent the login details to another address, and gives up an answer larger than 10 MB (#69).
 - The bill PDF link opens only a secure (https) address, and a link opened several times in a few minutes no longer asks Octopus for the PDF each time (#68).
 - The diagnostics download no longer contains the Kraken identifiers of the account, its properties, devices and contracts, the names given to the devices, or the link to the contract terms (#67).
 - Log lines no longer show the account number, the POD or the PDR in full: only their last 4 characters. A failed login no longer logs anything Octopus might quote from the credentials. The bug report form and the README now say what to remove from a log before posting it (#66).

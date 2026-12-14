@@ -9,6 +9,8 @@ import re
 
 import aiohttp
 
+from .util import read_capped
+
 _LOGGER = logging.getLogger(__name__)
 
 TARIFFS_PAGE_URL = "https://octopusenergy.it/le-nostre-tariffe"
@@ -245,20 +247,14 @@ async def fetch_public_tariffs(
             TARIFFS_PAGE_URL, timeout=aiohttp.ClientTimeout(total=20)
         ) as response:
             response.raise_for_status()
-            # One byte over the limit is enough to know the page is too large.
-            chunks: list[bytes] = []
-            left = MAX_PAGE_BYTES + 1
-            while left > 0 and (chunk := await response.content.read(left)):
-                chunks.append(chunk)
-                left -= len(chunk)
-            body = b"".join(chunks)
+            body = await read_capped(response, MAX_PAGE_BYTES)
             # get_encoding() needs a body read with read(): take the declared
             # charset, and UTF-8 (what the page is written in) without one.
             encoding = response.charset or "utf-8"
     except (TimeoutError, aiohttp.ClientError) as err:
         _LOGGER.error("Unable to fetch public tariffs page: %s", err)
         return None
-    if len(body) > MAX_PAGE_BYTES:
+    if body is None:
         _LOGGER.error(
             "Public tariffs page is larger than %d bytes: not read", MAX_PAGE_BYTES
         )

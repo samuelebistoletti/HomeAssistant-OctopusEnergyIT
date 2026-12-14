@@ -66,3 +66,18 @@ def web_url(value: Any, *, schemes: tuple[str, ...] = ("https",)) -> str | None:
     if parts.scheme.lower() not in schemes or not parts.hostname:
         return None
     return url
+
+
+async def read_capped(response: Any, limit: int) -> bytes | None:
+    """Return the body of an aiohttp *response*, None if it is over *limit* bytes.
+
+    ``response.text()`` and ``response.json()`` read whatever the server
+    sends: a body is read in chunks instead, and given up one byte past the
+    limit.
+    """
+    chunks: list[bytes] = []
+    left = limit + 1
+    while left > 0 and (chunk := await response.content.read(left)):
+        chunks.append(chunk)
+        left -= len(chunk)
+    return None if left <= 0 else b"".join(chunks)

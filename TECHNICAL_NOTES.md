@@ -49,7 +49,7 @@ The client fetches, caches and hands over what Kraken returned: `fetch_account_b
 
 Requests go through three layers in `octopus_energy_it.py`:
 
-- `_execute_graphql` is the transport and authentication seam: token, one retry on a network error, one retry after `KT-CT-1124`. It returns the raw answer, or None. Login and token refresh use it directly, and tests patch it.
+- `_execute_graphql` is the transport and authentication seam: token, one retry on a network error, one retry after `KT-CT-1124`. It returns the raw answer, or None. Below it, `_GraphQLClient._post` follows no redirect (the body can hold the credentials or the refresh token) and reads an answer up to `MAX_ANSWER_BYTES` with `util.read_capped`: both cases are transport errors. Login and token refresh use it directly, and tests patch it.
 - `_request(query, variables)` returns the `data` of the answer or raises: `OctopusEnergyITConnectionError` when there is no answer, `OctopusEnergyITRequestError` (with the Kraken `code` and the `errors`) when the answer carries errors. `_request_partial` returns `(data, errors)` for the four readers that accept data that came with errors (accounts list, account query, bills, bill PDF). An answer with neither data nor errors counts as no answer. `_mutate(query, variables, field)` returns the object of a mutation or raises.
 - Each fetch method is "variables in, parsed nodes out" and decides its own fallback:
 
