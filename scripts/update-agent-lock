@@ -1,0 +1,17 @@
+#!/usr/bin/env bash
+# Write requirements_agent.lock again: the test dependencies and ruff, with
+# every package they bring and its hashes. The agent workflows install from
+# it with `pip install --require-hashes`. Run it after changing a pin in
+# requirements_test.txt or the ruff pin in requirements.txt.
+
+set -e
+
+cd "$(dirname "$0")/.."
+
+{
+  cat requirements_test.txt
+  grep '^ruff==' requirements.txt
+} | uv pip compile - \
+  --generate-hashes --universal --python-version 3.14 \
+  --no-header --no-annotate --quiet \
+  --output-file requirements_agent.lock

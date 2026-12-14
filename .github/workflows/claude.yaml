@@ -4,6 +4,19 @@ name: Claude agent
 # branch and never pushes to `main`. It starts only when the repo owner labels an
 # issue `ready-for-agent` or mentions @claude in an issue or pull request comment.
 # Durable instructions live in CLAUDE.md, which Claude Code reads on every run.
+#
+# The agent reads issue and comment text that anyone can write, and holds a
+# token of the Claude GitHub App that can write to the repository. The list of
+# allowed tools is not what limits it: the tests and the lint script it may
+# run are code it can edit. What limits it is the trigger (the owner only) and
+# the rulesets "Protect main" and "Protect release tags": no direct push to
+# main, no moving or deleting a v* tag. The list only removes the easy ways:
+# - the mode is `acceptEdits`, where a command that is not allowed is refused
+#   (in the action's default mode it is only reviewed);
+# - git is read only; the agent stages, commits and pushes with the scripts the
+#   action gives it (git-add.sh, git-commit.sh, git-push.sh: its own branch,
+#   no options). `git push`, `git fetch` and `git rebase` take options that run
+#   a command, and a push can create any tag or branch.
 
 on:
   issues:
@@ -39,8 +52,10 @@ jobs:
         with:
           python-version: "3.14"
 
+      # From a lock with hashes: this job has a write token, and a package
+      # replaced on the index must not run in it.
       - name: Install test dependencies
-        run: pip install -r requirements_test.txt "$(grep '^ruff==' requirements.txt)"
+        run: "pip install --require-hashes --only-binary=:all: -r requirements_agent.lock"
 
       - uses: anthropics/claude-code-action@4411a9e9b0283becf4b924f7bce360fd7756c78c  # v1.0.290
         with:
@@ -52,12 +67,14 @@ jobs:
             Read CLAUDE.md, docs/dev/MEMORY.md and the issue with its comments first, and follow the rules in CLAUDE.md.
             Implement the change with tests, then run `python -m pytest tests/` and `bash scripts/lint`; both must pass.
             Never bump the version in manifest.json and never push to main.
-            Commit on your branch and open a pull request against main with `gh pr create`, its body ending with "Closes #${{ github.event.issue.number }}".
+            Commit and push on your branch with the git scripts the action gives you (plain `git commit` and `git push` are refused), then open a pull request against main with `gh pr create`, its body ending with "Closes #${{ github.event.issue.number }}".
             If the issue is unclear or needs the owner's decision, do not guess: comment on the issue with your questions and stop.
           claude_args: |
             --model claude-opus-5-5
             --max-turns 80
-            --allowedTools "Bash(python -m pytest:*),Bash(bash scripts/lint),Bash(ruff:*),Bash(git:*),Bash(gh pr create:*),Bash(gh issue view:*),Bash(gh issue comment:*)"
+            --permission-mode acceptEdits
+            --disallowedTools "Bash(git push:*),Bash(git fetch:*),Bash(git rebase:*),Bash(git config:*),Bash(git tag:*),Bash(git remote:*)"
+            --allowedTools "Bash(python -m pytest:*),Bash(bash scripts/lint),Bash(ruff:*),Bash(git status:*),Bash(git diff:*),Bash(git log:*),Bash(git show:*),Bash(gh pr create:*),Bash(gh issue view:*),Bash(gh issue comment:*)"
 
   mention:
     if: >-
@@ -95,8 +112,10 @@ jobs:
         with:
           python-version: "3.14"
 
+      # From a lock with hashes: this job has a write token, and a package
+      # replaced on the index must not run in it.
       - name: Install test dependencies
-        run: pip install -r requirements_test.txt "$(grep '^ruff==' requirements.txt)"
+        run: "pip install --require-hashes --only-binary=:all: -r requirements_agent.lock"
 
       - uses: anthropics/claude-code-action@4411a9e9b0283becf4b924f7bce360fd7756c78c  # v1.0.290
         with:
@@ -104,4 +123,6 @@ jobs:
           claude_args: |
             --model claude-opus-5-5
             --max-turns 80
-            --allowedTools "Bash(python -m pytest:*),Bash(bash scripts/lint),Bash(ruff:*),Bash(git:*),Bash(gh pr create:*),Bash(gh pr view:*),Bash(gh issue view:*)"
+            --permission-mode acceptEdits
+            --disallowedTools "Bash(git push:*),Bash(git fetch:*),Bash(git rebase:*),Bash(git config:*),Bash(git tag:*),Bash(git remote:*)"
+            --allowedTools "Bash(python -m pytest:*),Bash(bash scripts/lint),Bash(ruff:*),Bash(git status:*),Bash(git diff:*),Bash(git log:*),Bash(git show:*),Bash(gh pr create:*),Bash(gh pr view:*),Bash(gh issue view:*)"

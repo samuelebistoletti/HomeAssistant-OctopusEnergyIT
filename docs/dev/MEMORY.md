@@ -87,10 +87,18 @@ personal data, credentials, account numbers or machine paths. "Now" is rewritten
     and no event fired.
   - Still open: #81 (entities created only if their data was there at the first refresh; after 1.4.0, owner's
     decision), #82 (first gas bill without consumption in the last-bill data), #83 (daily cost added on top of
-    a lump booked from sparse readings), #73.
-  - Left as they are, from the reviews: the wait after a rate limited login is on the client, so the retries of
-    a failed setup (a new client each) do not keep it; a login refused with another error code is still
-    retried 5 times with backoff and sets no wait; the config flow session is closed only at shutdown.
+    a lump booked from sparse readings).
+  - #73 (agent workflows) done: the agent jobs install from `requirements_agent.lock` with hashes
+    (`scripts/update-agent-lock`); the agent has read-only git, commits and pushes with the action's own
+    scripts, and runs in `acceptEdits` mode, where a command outside the list is refused; the "Protect release
+    tags" ruleset forbids moving or deleting a `v*` tag (creation is allowed, admins bypass). The new list was
+    not tried in a live run of the agent: check the first run after it.
+  - #73, what stays open by nature: the tools list is not a boundary (the agent can edit the tests it runs),
+    and the agent's token is the Claude GitHub App's, with write access. With it the agent can still create a
+    new `v*` tag or a release, and open and merge a pull request ("Protect main" asks for a pull request but
+    for no approval). Closing these is a repository setting for the owner: one required approval on
+    "Protect main", immutable releases. The review plugin is not pinned to a commit (the action accepts no ref
+    in the marketplace URL; a checkout at a commit passed as a local path was not tried).
 - Session 2, the security audit (#63), was done on 2026-12-14.
   - The audit read the whole integration, the workflows and the dependencies (no known advisory): no critical
     finding. Its files, with the full report and the baseline for the next diff reviews, are kept by the owner
