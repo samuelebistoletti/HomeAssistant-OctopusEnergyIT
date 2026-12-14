@@ -6,8 +6,9 @@ personal data, credentials, account numbers or machine paths. "Now" is rewritten
 
 ## Now (2026-12-14)
 
-- **1.4.0b1** (beta) is a GitHub pre-release and runs in the owner's production HA. Since then on `main`, under
-  `[Unreleased]` in the CHANGELOG:
+- **1.4.0b2** (beta, 2026-12-14) is a GitHub pre-release with everything done since 1.4.0b1, and
+  `[Unreleased]` in the CHANGELOG is empty again. The final 1.4.0 merges the two beta sections. Since
+  1.4.0b1 (which ran in the owner's production HA), in 1.4.0b2:
   - the #37 fix;
   - **bills**, inspired by `ha-octopus-bollette` but built on the shared coordinator: last-bill and amount-to-pay
     sensors per supply, a `new_bill` event, monthly billed consumption and cost statistics, a signed `pdf_url` per

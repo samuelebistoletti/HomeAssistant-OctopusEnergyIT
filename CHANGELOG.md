@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+## [1.4.0b2] - 2026-12-14
+
+> Beta: install it from HACS with "Show beta versions" enabled. Feedback welcome in the issues before the final 1.4.0.
+
+> Upgrading from 1.4.0b1: no entity ID changes and no statistics repairs. To check after the update: the entities of a smart device now end with the device name; the `last_synced_at` attribute of the EV charging status sensor is gone; the **last electricity reading date** moves to the day of the last reading; `submit_gas_reading` and `get_bill_pdf` are for administrators (see "Changed" and "Fixed").
+
 ### Added
 - Bills, read from Octopus every 6 hours, for each supply (electricity, gas) that has any:
   - **Last electricity/gas bill** sensor: the amount of the latest bill, with its number, dates, period, due date, amount still to pay, charges, credits, VAT, consumption, energy and fixed costs, average price per unit and the latest 12 bills as attributes. The `pdf_url` attribute opens the bill PDF: a link signed by Home Assistant, valid for 24 hours, that also works without logging in.
