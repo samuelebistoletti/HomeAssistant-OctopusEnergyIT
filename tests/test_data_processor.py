@@ -809,14 +809,15 @@ class TestGasSupplyPoint:
         assert result["gas_contract_start"] == _iso(_NOW - timedelta(days=5))
         assert result["current_gas_product"] is result["gas_products"][0]
 
-    def test_gas_product_without_a_price_keeps_giving_zero(self):
+    def test_gas_product_without_a_price_has_no_price(self):
+        """#78: it gave 0, which is a price."""
         point = _gas_point(
             _agreement("GAS", _NOW - timedelta(days=5), annualStandingCharge="84")
         )
         result = process_api_data(
             _minimal_account_data(gas_supply_points=[point]), ACCOUNT, _NOW
         )
-        assert result["gas_price"] == 0.0
+        assert result["gas_price"] is None
 
     def test_gas_readings_newest_first_become_oldest_first(self):
         readings = [{"readingDate": "2026-03-01"}, {"readingDate": "2026-02-01"}]

@@ -495,9 +495,8 @@ def _current_product_data(
         }
     )
     if commodity == GAS:
-        # A gas product without a price has always given 0, not "unknown".
-        base = pricing.get("base")
-        data["gas_price"] = base if base is not None else 0.0
+        # Unknown without a price: 0 would be a price.
+        data["gas_price"] = pricing.get("base")
     else:
         data["electricity_consumption_charge"] = pricing.get("base")
         data["electricity_consumption_charge_f2"] = pricing.get("f2")

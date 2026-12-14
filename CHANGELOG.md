@@ -55,6 +55,7 @@
 - With Octopus unreachable, a login no longer blocks the start of the integration and every command for several minutes: it gives up after one attempt and is tried again a minute later. A rate limit on the renewal of the session no longer sends the password again (#55), and a login that Octopus rate limits is tried again a minute later instead of five times in a row (#76).
 - While the Octopus website is down at start, the public tariffs are asked again every 5 minutes, not every 30 seconds (#55).
 - The setup, reauthentication and reconfiguration forms use a connection without cookies, like the integration itself (see 1.3.x, #22) (#55).
+- The **gas price** sensor is unknown when Octopus gives no price for your gas product; it showed 0 €/m³ (#78).
 - A gas bill whose consumption is in `cubicMetres` is recognised as gas whatever its number (#55).
 
 ### Changed
