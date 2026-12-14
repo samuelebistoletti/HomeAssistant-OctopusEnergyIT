@@ -394,6 +394,7 @@ def _install_stubs() -> None:
     _dr = _stub("homeassistant.helpers.device_registry")
     if not hasattr(_dr, "DeviceInfo"):
         _dr.DeviceInfo = dict
+        _dr.DeviceEntry = types.SimpleNamespace
 
     _ir = _stub("homeassistant.helpers.issue_registry")
     if not hasattr(_ir, "async_create_issue"):

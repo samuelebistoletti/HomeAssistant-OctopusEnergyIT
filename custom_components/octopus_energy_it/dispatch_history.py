@@ -55,6 +55,14 @@ class DispatchHistory:
             if item.get("device_id") and item.get("start")
         }
 
+    async def async_save(self) -> None:
+        """Write the history now (the entry is unloaded).
+
+        A save left waiting would otherwise write the file again after
+        ``async_remove`` deleted it.
+        """
+        await self._store.async_save(self._data())
+
     async def async_remove(self) -> None:
         """Delete the storage file (the config entry was removed)."""
         await self._store.async_remove()

@@ -19,6 +19,7 @@
 - **Minimum dispatch duration** number (minutes, default 0): shorter planned dispatches are ignored by the dispatching binary sensor and the dispatch sensors; the history still keeps them (#43).
 - Diagnostic sensors **Account data updated**, **Meter readings updated**, **Bills updated** and **Charging sessions updated** (the last only with an EV or charger): when each kind of data was last read successfully, each with its own icon. Disabled by default (#40).
 - The electricity meter status sensor has a new `distributor_phone_number` attribute: the phone number of the local grid operator, for outages (#40).
+- The device of an account that is no longer in your Octopus login (a closed contract) can be deleted from its device page; before, only removing the whole integration cleared it. If that account was the one with the smart device, the **smart charging discount** and **minimum dispatch duration** numbers are created again under the next account with one, with new entity IDs and the same values (#77).
 - The integration now depends on Home Assistant's `http` component (always loaded) to serve the bill PDF link.
 
 ### Fixed
@@ -55,7 +56,7 @@
 - With Octopus unreachable, a login no longer blocks the start of the integration and every command for several minutes: it gives up after one attempt and is tried again a minute later. A rate limit on the renewal of the session no longer sends the password again (#55), and a login that Octopus rate limits is tried again a minute later instead of five times in a row (#76).
 - While the Octopus website is down at start, the public tariffs are asked again every 5 minutes, not every 30 seconds (#55).
 - The setup, reauthentication and reconfiguration forms use a connection without cookies, like the integration itself (see 1.3.x, #22) (#55).
-- The **gas price** sensor is unknown when Octopus gives no price for your gas product; it showed 0 €/m³ (#78).
+- The **gas price** sensor no longer shows 0 €/m³ when Octopus gives no price for your gas product: it is unavailable, and it is not created if the price is missing when Home Assistant starts (#78).
 - The **last electricity reading date** sensor shows the day of the last reading. It showed the day of the reading before it, and nothing with a single reading; its state changes by one reading at the update (#79).
 - A gas bill whose consumption is in `cubicMetres` is recognised as gas whatever its number (#55).
 

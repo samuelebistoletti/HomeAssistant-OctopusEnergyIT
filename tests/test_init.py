@@ -363,6 +363,77 @@ class TestSetupEntry:
         assert entry.runtime_data.owns_public_products is False
 
 
+class TestRemoveAccountDevice:
+    """#77: the device of an account that left the login could not be removed."""
+
+    GONE = "A-GONE0001"
+
+    def _entry(self, login_accounts, accounts=None):
+        entry = _entry(
+            data={
+                "email": "a@example.com",
+                "password": "pw",
+                "account_numbers": accounts or [self.GONE, ACCOUNT],
+                "account_number": self.GONE,
+            }
+        )
+        api = MagicMock()
+        if login_accounts is None:
+            api.fetch_accounts_with_initial_data = AsyncMock(
+                side_effect=OctopusEnergyITConnectionError("down")
+            )
+        else:
+            api.fetch_accounts_with_initial_data = AsyncMock(
+                return_value=[{"number": number} for number in login_accounts]
+            )
+        entry.runtime_data = SimpleNamespace(api=api)
+        return entry
+
+    @staticmethod
+    def _device(identifier):
+        return SimpleNamespace(identifiers={(DOMAIN, identifier)})
+
+    async def test_an_account_the_login_no_longer_names_is_removed(self):
+        hass, entry = _hass(), self._entry(frozenset({ACCOUNT}))
+
+        assert await init_mod.async_remove_config_entry_device(
+            hass, entry, self._device(self.GONE)
+        )
+
+        saved = hass.config_entries.async_update_entry.call_args.kwargs["data"]
+        assert saved["account_numbers"] == [ACCOUNT]
+        assert saved["account_number"] == ACCOUNT
+        assert saved["email"] == "a@example.com"
+        hass.config_entries.async_schedule_reload.assert_called_once_with("entry-1")
+
+    @pytest.mark.parametrize(
+        ("login_accounts", "identifier", "accounts"),
+        [
+            (frozenset({ACCOUNT, GONE}), GONE, None),  # the login still has it
+            (None, GONE, None),  # the login does not answer
+            (frozenset(), GONE, None),  # an answer without accounts
+            (frozenset({ACCOUNT}), "public_tariffs", None),  # not an account
+            (frozenset({ACCOUNT}), "A-OTHER001", None),  # not of this entry
+            (frozenset(), GONE, [GONE]),  # the last account of the entry
+        ],
+    )
+    async def test_any_other_device_stays(self, login_accounts, identifier, accounts):
+        hass, entry = _hass(), self._entry(login_accounts, accounts)
+
+        assert not await init_mod.async_remove_config_entry_device(
+            hass, entry, self._device(identifier)
+        )
+
+        hass.config_entries.async_update_entry.assert_not_called()
+
+    async def test_an_entry_that_is_not_set_up_removes_nothing(self):
+        entry = self._entry(None)
+        entry.runtime_data = None
+        assert not await init_mod.async_remove_config_entry_device(
+            _hass(), entry, self._device(self.GONE)
+        )
+
+
 class TestRemoveEntry:
     async def test_the_stored_files_are_removed(self):
         removed = []
@@ -389,8 +460,11 @@ class TestRemoveEntry:
 class TestUnloadEntry:
     def _loaded(self, entry_id="entry-1"):
         entry = _entry(entry_id)
+        coordinator = MagicMock()
+        coordinator.memory.async_save = AsyncMock()
+        coordinator.dispatch_history.async_save = AsyncMock()
         entry.runtime_data = SimpleNamespace(
-            account_numbers=[ACCOUNT], coordinator=MagicMock()
+            account_numbers=[ACCOUNT], coordinator=coordinator
         )
         return entry
 
@@ -423,6 +497,16 @@ class TestUnloadEntry:
         await init_mod.async_unload_entry(hass, entry)
 
         entry.runtime_data.coordinator.async_clear_repairs.assert_called_once()
+
+    async def test_unload_saves_what_was_waiting_to_be_saved(self):
+        """A delayed save would write the files again after their removal."""
+        entry = self._loaded()
+        coordinator = entry.runtime_data.coordinator
+
+        await init_mod.async_unload_entry(_hass([entry]), entry)
+
+        coordinator.memory.async_save.assert_awaited_once_with()
+        coordinator.dispatch_history.async_save.assert_awaited_once_with()
 
     async def test_failed_platform_unload_keeps_state(self):
         entry = self._loaded()

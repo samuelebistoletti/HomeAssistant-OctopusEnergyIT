@@ -15,6 +15,7 @@ from homeassistant.helpers.aiohttp_client import (
     async_get_clientsession,
 )
 import homeassistant.helpers.config_validation as cv
+from homeassistant.helpers.device_registry import DeviceEntry
 from homeassistant.helpers.typing import ConfigType
 
 from .bill_pdf import OctopusBillPdfView
@@ -193,6 +194,10 @@ async def async_unload_entry(
         return False
 
     entry.runtime_data.coordinator.async_clear_repairs()
+    # A save left waiting would write these files again after a removal,
+    # and would be lost by a reload.
+    await entry.runtime_data.coordinator.memory.async_save()
+    await entry.runtime_data.coordinator.dispatch_history.async_save()
 
     remaining = [
         other.entry_id
@@ -216,3 +221,49 @@ async def async_remove_entry(
     """Delete what was stored for a removed entry."""
     await DispatchHistory(hass, entry.entry_id).async_remove()
     await EntryMemory(hass, entry.entry_id).async_remove()
+
+
+async def async_remove_config_entry_device(
+    hass: HomeAssistant, entry: OctopusEnergyITConfigEntry, device: DeviceEntry
+) -> bool:
+    """Allow deleting the device of an account that left the login.
+
+    The stored accounts are never dropped at setup (an answer that came in
+    part must not lose a real one), so a closed contract would stay for
+    good. Its device can be deleted once the login no longer names it: the
+    account leaves the entry, which is then reloaded. The login is asked
+    now, and an answer without any account is not believed.
+    """
+    runtime = getattr(entry, "runtime_data", None)
+    stored = list(entry.data.get("account_numbers") or [])
+    accounts = {
+        identifier[1]
+        for identifier in device.identifiers
+        if identifier[0] == DOMAIN and identifier[1] in stored
+    }
+    if runtime is None or not accounts:
+        return False
+    try:
+        answer = await runtime.api.fetch_accounts_with_initial_data()
+    except OctopusEnergyITConnectionError:
+        return False
+    named = {
+        account.get("number") for account in answer or [] if isinstance(account, dict)
+    }
+    gone = accounts - named
+    remaining = [number for number in stored if number not in gone]
+    if not named or not gone or not remaining:
+        # No answer to trust, an account the login still has, or the last
+        # one (then the integration itself is what to remove).
+        return False
+    _LOGGER.info("Removing the accounts that left the login: %s", mask_all(gone))
+    hass.config_entries.async_update_entry(
+        entry,
+        data={
+            **entry.data,
+            "account_numbers": remaining,
+            "account_number": remaining[0],
+        },
+    )
+    hass.config_entries.async_schedule_reload(entry.entry_id)
+    return True
