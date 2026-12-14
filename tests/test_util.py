@@ -8,6 +8,7 @@ from custom_components.octopus_energy_it.util import (
     mask,
     mask_all,
     parse_utc,
+    plain_text,
     to_float,
     web_url,
 )
@@ -95,3 +96,24 @@ def test_mask_all_masks_every_item():
 )
 def test_web_url_passes_only_a_web_address(value, schemes, expected):
     assert web_url(value, schemes=schemes) == expected
+
+
+@pytest.mark.parametrize(
+    ("value", "expected"),
+    [
+        ("Tesla Model 3", "Tesla Model 3"),
+        ("Wallbox Pulsar Plus", "Wallbox Pulsar Plus"),
+        ("v1.5: a@b", "v1\\.5\\: a\\@b"),
+        ("A-1B2C3D4E", "A-1B2C3D4E"),
+        ("My_Car (home)", "My\\_Car \\(home\\)"),
+        ("a\nb\tc\x00d", "a b c d"),
+        ("<img src=x>", "\\<img src=x\\>"),
+        ("back\\slash", "back\\\\slash"),
+        (None, ""),
+        (42, "42"),
+        ("x" * 41, "x" * 39 + "…"),
+        ("x" * 40, "x" * 40),
+    ],
+)
+def test_plain_text_is_one_short_line_without_markup(value, expected):
+    assert plain_text(value) == expected

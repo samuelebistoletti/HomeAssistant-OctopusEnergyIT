@@ -334,6 +334,7 @@ Tests explicitly cover:
 - Tokens are stored **in memory only**, never persisted
 - Email and password are read from the config entry and never logged; a failed login is logged by its Kraken code, not by its message
 - Account numbers, PODs, PDRs and bill numbers reach the log only through `util.mask` (last 4 characters), and the coordinator name holds the masked account number; whole API objects are logged by type or field names
+- A text of an API answer shown by the frontend is not trusted: a repair placeholder (device name, account number) goes through `util.plain_text` (one line, 40 characters, Markdown punctuation escaped), and a link (`terms_url`, the bill PDF redirect) through `util.web_url`
 - All API communication uses HTTPS (official Kraken endpoint)
 
 ---

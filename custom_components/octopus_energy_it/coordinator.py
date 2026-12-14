@@ -28,7 +28,7 @@ from .dispatch_history import DispatchHistory
 from .octopus_energy_it import OctopusEnergyIT
 from .statistics import StatisticsImporter
 from .tariff_scraper import fetch_public_tariffs
-from .util import mask
+from .util import mask, plain_text
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -74,7 +74,7 @@ def update_electricity_tariff_issue(
             is_fixable=False,
             severity=ir.IssueSeverity.WARNING,
             translation_key="no_electricity_tariff",
-            translation_placeholders={"account_number": account_number},
+            translation_placeholders={"account_number": plain_text(account_number)},
         )
 
 
@@ -135,7 +135,9 @@ def update_device_reauth_issues(
                 is_fixable=False,
                 severity=ir.IssueSeverity.WARNING,
                 translation_key=key,
-                translation_placeholders={"device": device.get("name") or device_id},
+                translation_placeholders={
+                    "device": plain_text(device.get("name")) or plain_text(device_id)
+                },
             )
             raised.add(issue_id)
         else:

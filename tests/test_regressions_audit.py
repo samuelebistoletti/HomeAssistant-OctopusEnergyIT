@@ -16,6 +16,7 @@ from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import aiohttp
+from homeassistant.helpers import issue_registry as ir
 from homeassistant.helpers.update_coordinator import UpdateFailed
 import pytest
 
@@ -24,9 +25,11 @@ from custom_components.octopus_energy_it.coordinator import (
     MAX_LOST_DEVICES,
     OctopusEnergyITDataUpdateCoordinator,
     update_device_reauth_issues,
+    update_electricity_tariff_issue,
 )
 from custom_components.octopus_energy_it.data_processor import (
     _balances,
+    _product_entry,
     process_api_data,
 )
 from custom_components.octopus_energy_it.diagnostics import (
@@ -46,6 +49,7 @@ from custom_components.octopus_energy_it.octopus_energy_it import (
 )
 from custom_components.octopus_energy_it.sensor import (
     OctopusEVChargeStatusSensor,
+    OctopusPublicTariffSensor,
     _build_sensors_for_account,
 )
 from custom_components.octopus_energy_it.statistics import MAX_SESSION, session_hours
@@ -682,3 +686,100 @@ async def test_a_device_id_that_is_not_text_does_not_fail_the_account():
 
     assert result is not None
     assert len(result["devices"]) == 2
+
+
+# ---------------------------------------------------------------------------
+# #71: text of an API answer shown by the frontend
+# ---------------------------------------------------------------------------
+
+
+def test_a_device_name_cannot_put_markup_in_a_repair():
+    """The device name went into the Markdown of the repair description as it was."""
+    ir.async_create_issue.reset_mock()
+    device = {
+        "id": "dev-1",
+        "name": "Car](https://evil.example) ![x](https://evil.example/p.png)\n# "
+        + "A" * 500,
+        "status": {"current": "LIVE", "currentState": "AUTHENTICATION_FAILED"},
+        "reAuthenticationState": {"isEligible": True},
+    }
+
+    raised = update_device_reauth_issues(MagicMock(), [device], {}, _NOW)
+
+    assert raised == {"device_reauthentication_dev-1"}
+    shown = ir.async_create_issue.call_args.kwargs["translation_placeholders"]["device"]
+    assert shown.startswith("Car\\]\\(https\\://evil\\.example\\) \\!\\[x\\]")
+    assert "\n" not in shown
+    assert len(shown.replace("\\", "")) <= 40
+
+
+@pytest.mark.parametrize(
+    ("name", "shown"),
+    [
+        ("https://evil.example/login", "https\\://evil\\.example/login"),
+        ("www.evil.example", "www\\.evil\\.example"),
+        ("a@evil.example", "a\\@evil\\.example"),
+        ("  \u200b ", "dev-1"),
+        (None, "dev-1"),
+        ("Auto di Anna", "Auto di Anna"),
+    ],
+)
+def test_a_device_name_that_is_an_address_is_not_a_link_in_a_repair(name, shown):
+    """A bare address as device name became a link in the repair description."""
+    ir.async_create_issue.reset_mock()
+    device = {
+        "id": "dev-1",
+        "name": name,
+        "status": {"currentState": "AUTHENTICATION_FAILED"},
+    }
+
+    update_device_reauth_issues(MagicMock(), [device], {}, _NOW)
+
+    placeholders = ir.async_create_issue.call_args.kwargs["translation_placeholders"]
+    assert placeholders == {"device": shown}
+
+
+def test_an_account_number_cannot_put_markup_in_a_repair():
+    """The account number of the answer went into the repair description as it was."""
+    ir.async_create_issue.reset_mock()
+
+    update_electricity_tariff_issue(MagicMock(), "A-1 [x](javascript:alert(1))", False)
+
+    shown = ir.async_create_issue.call_args.kwargs["translation_placeholders"]
+    assert shown == {"account_number": "A-1 \\[x\\]\\(javascript\\:alert\\(1\\)\\)"}
+
+
+@pytest.mark.parametrize(
+    ("link", "published"),
+    [
+        ("https://octopusenergy.it/terms.pdf", "https://octopusenergy.it/terms.pdf"),
+        ("http://octopusenergy.it/terms.pdf", "http://octopusenergy.it/terms.pdf"),
+        ("javascript:alert(1)", None),
+        ("data:text/html,<script>alert(1)</script>", None),
+        ("/terms.pdf", None),
+        (None, None),
+    ],
+)
+def test_a_terms_link_is_published_only_when_it_is_a_web_address(link, published):
+    """``terms_url`` held ``termsAndConditionsUrl`` whatever its scheme."""
+    code = "000129ESFML88XXXXXXXXOCTOFIXv187"
+    product = {
+        "code": code,
+        "fullName": "Octopus Fissa 12M",
+        "params": {"consumptionCharge": "0.1958"},
+        "termsAndConditionsUrl": link,
+    }
+    sensor = OctopusPublicTariffSensor(
+        MagicMock(data={"electricity": [product]}),
+        product_code=code,
+        source="electricity",
+        device_identifier="octopus_public_tariffs",
+        product_name="Octopus Fissa 12M",
+    )
+    assert sensor.extra_state_attributes["terms_url"] == published
+
+    agreement = {"id": "agr-1", "product": {"code": "X", "termsAndConditionsUrl": link}}
+    assert (
+        _product_entry({}, agreement, "electricity")["termsAndConditionsUrl"]
+        == published
+    )

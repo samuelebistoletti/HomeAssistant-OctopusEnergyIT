@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from datetime import datetime
+import re
 from typing import Any
 from urllib.parse import urlsplit
 
@@ -81,3 +82,26 @@ async def read_capped(response: Any, limit: int) -> bytes | None:
         chunks.append(chunk)
         left -= len(chunk)
     return None if left <= 0 else b"".join(chunks)
+
+
+# Punctuation that Markdown or HTML reads as markup, and the one that makes
+# a bare address a link ("https://x", "www.x", "a@x").
+_MARKUP = re.compile(r"([\\`*_{}\[\]()<>#+|!~&.:@])")
+
+
+def plain_text(value: Any, limit: int = 40) -> str:
+    """Return *value* as one short line that Markdown shows as written.
+
+    For a text of an API answer placed in a message of the frontend (a repair
+    description is Markdown): line breaks and control characters become
+    spaces, the text is cut to *limit* characters, and the punctuation that
+    would make a link (also from a bare address), an image or a tag is
+    escaped.
+    """
+    text = "" if value is None else str(value)
+    text = " ".join(
+        "".join(char if char.isprintable() else " " for char in text).split()
+    )
+    if len(text) > limit:
+        text = text[: limit - 1].rstrip() + "…"
+    return _MARKUP.sub(r"\\\1", text)

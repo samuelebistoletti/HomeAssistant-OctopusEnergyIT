@@ -32,7 +32,7 @@ from .entity import (
     resolve_account_numbers,
 )
 from .tariff_comparison import compare_offers, electricity_usage, gas_usage
-from .util import mask, mask_all, to_float
+from .util import mask, mask_all, to_float, web_url
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -935,6 +935,7 @@ class _ProductInfoSensor(_AccountSensor):
                 if self._time_of_use
                 else {}
             ),
+            # Checked by the processor (data_processor._product_entry).
             "terms_url": product.get("termsAndConditionsUrl"),
             "price_base": pricing.get("base"),
             **(
@@ -1252,7 +1253,9 @@ class OctopusPublicTariffSensor(OctopusPublicProductsEntity, SensorEntity):
             "type": product.get("__typename"),
             "product_type": params.get("productType"),
             "description": product.get("description"),
-            "terms_url": product.get("termsAndConditionsUrl"),
+            "terms_url": web_url(
+                product.get("termsAndConditionsUrl"), schemes=("http", "https")
+            ),
             "charge_f1": self._parse_decimal(params.get("consumptionCharge")),
             "charge_f2": self._parse_decimal(params.get("consumptionChargeF2")),
             "charge_f3": self._parse_decimal(params.get("consumptionChargeF3")),

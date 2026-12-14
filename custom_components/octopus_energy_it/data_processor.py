@@ -13,7 +13,7 @@ import logging
 from typing import Any
 
 from .bills import process_bills
-from .util import mask, parse_utc, to_float
+from .util import mask, parse_utc, to_float, web_url
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -285,7 +285,9 @@ def _product_entry(
         "validFrom": agreement.get("validFrom"),
         "validTo": agreement.get("validTo"),
         "agreementId": agreement.get("id"),
-        "termsAndConditionsUrl": product.get("termsAndConditionsUrl"),
+        "termsAndConditionsUrl": web_url(
+            product.get("termsAndConditionsUrl"), schemes=("http", "https")
+        ),
         "params": params,
     }
     base = to_float(pick("consumptionCharge"))
