@@ -88,5 +88,6 @@ when the owner asks.
 - [x] Step 7, #56 (2026-12-14)
 - [x] Security audit, #63: fixes #64 to #72, and the fork check of #73 (2026-12-14). #73 stays open for the
   owner's decisions; #74 (a bug, not a security one) joins session 3
-- [ ] Open bugs, #52 to #55
+- [x] Open bugs (2026-12-14): #74, #52, #53 and #55 fixed; #54 closed without a fix (no real bill with that
+  shape)
 - [ ] Release 1.4.0

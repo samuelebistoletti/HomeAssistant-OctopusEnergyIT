@@ -47,15 +47,48 @@ personal data, credentials, account numbers or machine paths. "Now" is rewritten
 - Later still on 2026-12-13, a bug hunt and an architecture review:
   - 19 defects fixed with regression tests (`tests/test_regressions_*.py`): #49 API client and coordinator, #50
     PLACET scraping and statistics, #51 platforms. Tested live with session 1 (below).
-  - Open, waiting for the owner's decision: #52 and #53 (statistics), #54 (bills), #55 (unproven suspicions).
+  - #52 to #55 were left for the owner's decisions and closed in session 3 (below).
   - Refactors planned as #56 to #62, security audit as #63. The order and the rules are in `docs/dev/PLAN.md`.
   - The "intentional" comment on the PLACET gas regex was a typo that tests had pinned: a comment that explains
     why a feature never works deserves a check against the live page.
   - This machine has no Python environment: run the tests and the linter through `uv` (commands in
     `docs/dev/PLAN.md`).
 - Session 1 of `docs/dev/PLAN.md` (the refactor, #56 to #62) is done, every step audited and green in CI.
-- Session 2, the security audit (#63), is done on 2026-12-14. Next: session 3, the open bugs (#52 to #55 need the
-  owner's decisions, #74 does not), then the 1.4.0 release with everything under `[Unreleased]`.
+- Session 3, the open bugs, is done on 2026-12-14. Next: session 4, the 1.4.0 release with everything under
+  `[Unreleased]` (collect the beta feedback first; bump the version only when the owner asks).
+  - #74: no reader repeats a failed or empty request at every poll (`TimedCache.due`, `keep_for` also for a key
+    without a value, `RETRY_AFTER_FAILURE`). A first daily history read in part gives no days: the statistics
+    continue from their latest day, so part of a history would leave the rest out for good.
+  - #52: the register statistics continue from the last reading used (`Cursor.value`, read back from the `state`
+    of the last row). Left open: the register id is kept in memory only, so a change of register across a
+    restart is not seen; `MAX_DAILY` limits what is booked then. The owner's meter has one register (no
+    `registerId` in the answers).
+  - #53: the daily series write their last 15 days again when Octopus corrects them or publishes a day late.
+    Checked live before the fix: the 14 days read again matched what was stored, so how often Kraken corrects a
+    day is still not known.
+  - #54 closed without a fix: 47 real bills (32 electricity, 15 gas), each with one consumption charge per month.
+    Seen on the way, not filed: the first gas bill (period of one day, 30 September) has no consumption in the
+    last-bill data while the monthly series gives its month 6 Smc.
+  - #55: of 21 suspicions 9 were fixed, 2 were already fixed, 2 are not bugs and 4 are negligible; the comment on
+    the issue lists each. Left for the owner to decide, because they change a meaning: gas price 0 instead of
+    unknown without a price, `electricity_last_reading_date` being the previous reading's date, the new-bill
+    event after a restart when bills are published out of order, entities created only if their data was there at
+    the first refresh.
+  - The stored accounts of an entry are never dropped or reordered (the first one carries the public tariff
+    sensors, the first with a smart device the two per-login numbers, whose `unique_id` holds its number).
+  - A rate limit on the password login is still retried with backoff inside the login lock (about 30 seconds at
+    most): changing it would change behaviour that tests pin.
+  - Not filed: when the cost history was made from sparse readings (the fallback), the daily data adds its days
+    on top of the lump booked on the last reading day; and a daily day dated in the future was the last row for
+    good before the filter of #53.
+  - Live test in the dev stack after the last push: the 59 entities kept their entity IDs, `unique_id`s, units
+    and classes; only the five names of the smart device changed (device name at the end); no repair, no error of
+    the integration in the log; the daily and register statistics have no new or changed row. No command was
+    sent to the car and no gas reading.
+  - Review habit, again: commit locally, reviewers in the background (quality, security diff review), fix with
+    `git commit --fixup` and `git rebase --autosquash`, then push. A reviewer's probe file can sit in `tests/`
+    while it works: check `git status` before `git add -A`.
+- Session 2, the security audit (#63), was done on 2026-12-14.
   - The audit read the whole integration, the workflows and the dependencies (no known advisory): no critical
     finding. Its files, with the full report and the baseline for the next diff reviews, are kept by the owner
     outside the repository. The threat model the audit used is a draft the owner has not read yet.
