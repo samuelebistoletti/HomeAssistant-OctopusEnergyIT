@@ -6,18 +6,20 @@ personal data, credentials, account numbers or machine paths. "Now" is rewritten
 
 ## Now (2026-12-16)
 
+- **1.4.0** (2026-12-16) is the stable release: the code of 1.4.0b4, with the four beta sections of the CHANGELOG
+  merged and rewritten against 1.3.0 (fixes of things born in the beta are left out). `[Unreleased]` is empty.
+  Next: #82, #81, and the feedback on 1.4.0.
 - **1.4.0b4** (beta, 2026-12-16) is 1.4.0b3 plus the fix of **#83**: the cost statistic is written whole once when it passes from the readings
   to the daily consumption. It also reached updates from 1.3.0, which wrote that series from the readings. The mark
   in the entry memory is set only when the recorder gives the rows back. Tested on a real recorder in an offline
-  container (readings every 1, 5, 10 and 30 days, a restart, a missing history); not yet on a real account.
+  container (readings every 1, 5, 10 and 30 days, a restart, a missing history) and on the owner's HA: the
+  series starts with the daily data (2024-12), each month is kWh x the price of its contract, and the three months
+  of an indexed offer have no cost, as intended.
   Limits left: with a Home Assistant time zone other than Italy's the old rows do not match the days and stay;
   if the daily reads fail for more than 14 days in one run, the days in between are not added.
-- Next: check 1.4.0b4 on the owner's HA (the cost series starts with the supply, the months have the right price),
-  then the final 1.4.0, which merges the four beta sections. `[Unreleased]` is empty.
 - **1.4.0b3** (beta, 2026-12-15) is a GitHub pre-release: 1.4.0b2 plus the bills dashboard shipped as a
   dashboard strategy (#84, `custom:octopus-energy-it-bills`; `dashboard.py` and
   `frontend/octopus-energy-it-bills.js`), which replaced the example file `docs/dashboard-bollette.yaml`.
-  The final 1.4.0 merges the three beta sections.
 - Dashboard strategy, operating facts:
   - the Markdown card renders templates in strict mode: check a template change over the websocket with
     `render_template` and `strict: true` (`/api/template` is not strict and hides missing-attribute errors),
@@ -65,14 +67,13 @@ personal data, credentials, account numbers or machine paths. "Now" is rewritten
   - 19 defects fixed with regression tests (`tests/test_regressions_*.py`): #49 API client and coordinator, #50
     PLACET scraping and statistics, #51 platforms. Tested live with session 1 (below).
   - #52 to #55 were left for the owner's decisions and closed in session 3 (below).
-  - Refactors planned as #56 to #62, security audit as #63. The order and the rules are in `docs/dev/PLAN.md`.
+  - Refactors planned as #56 to #62, security audit as #63.
   - The "intentional" comment on the PLACET gas regex was a typo that tests had pinned: a comment that explains
     why a feature never works deserves a check against the live page.
-  - This machine has no Python environment: run the tests and the linter through `uv` (commands in
-    `docs/dev/PLAN.md`).
-- Session 1 of `docs/dev/PLAN.md` (the refactor, #56 to #62) is done, every step audited and green in CI.
-- Session 3, the open bugs, is done on 2026-12-14. Next: session 4, the 1.4.0 release with everything under
-  `[Unreleased]` (collect the beta feedback first; bump the version only when the owner asks).
+  - This machine has no Python environment: run the tests and the linter through `uv` ("Operating
+    facts").
+- Session 1 (the refactor, #56 to #62) is done, every step audited and green in CI.
+- Session 3, the open bugs, is done on 2026-12-14.
   - #74: no reader repeats a failed or empty request at every poll (`TimedCache.due`, `keep_for` also for a key
     without a value, `RETRY_AFTER_FAILURE`). A first daily history read in part gives no days: the statistics
     continue from their latest day, so part of a history would leave the rest out for good.
@@ -188,3 +189,7 @@ personal data, credentials, account numbers or machine paths. "Now" is rewritten
   (gitignored).
 - Live tests run against the owner's real Octopus account. Never send a real gas self-reading. Tests on the owner's car
   are allowed; afterwards restore its settings (target 100 %, ready by 04:00, smart charging on).
+- Without a Python environment:
+  `uv run --no-project --python 3.13 --with-requirements requirements_test.txt python -m pytest tests/ -q` and
+  `uvx ruff format . && uvx ruff check . --fix`.
+- Do not label an issue that is being done locally `ready-for-agent`: that label starts the Claude GitHub agent.
