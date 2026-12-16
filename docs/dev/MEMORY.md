@@ -8,15 +8,17 @@ personal data, credentials, account numbers or machine paths. "Now" is rewritten
 
 - **1.4.0** (2026-12-16) is the stable release: the code of 1.4.0b4, with the four beta sections of the CHANGELOG
   merged and rewritten against 1.3.0 (fixes of things born in the beta are left out). `[Unreleased]` is empty.
-  Next: #82, #81, and the feedback on 1.4.0.
+  Next: #85, #86, #82, #81, #87, and the feedback on 1.4.0.
 - **1.4.0b4** (beta, 2026-12-16) is 1.4.0b3 plus the fix of **#83**: the cost statistic is written whole once when it passes from the readings
   to the daily consumption. It also reached updates from 1.3.0, which wrote that series from the readings. The mark
   in the entry memory is set only when the recorder gives the rows back. Tested on a real recorder in an offline
   container (readings every 1, 5, 10 and 30 days, a restart, a missing history) and on the owner's HA: the
   series starts with the daily data (2024-12), each month is kWh x the price of its contract, and the three months
   of an indexed offer have no cost, as intended.
-  Limits left: with a Home Assistant time zone other than Italy's the old rows do not match the days and stay;
-  if the daily reads fail for more than 14 days in one run, the days in between are not added.
+  Limits left: with a Home Assistant time zone other than Italy's the old rows do not match the days and stay (#85);
+  if the daily reads fail for more than 14 days in one run, the days in between are not added (#86).
+- A charger linked again gets a new device ID from Octopus, with its recent sessions repeated under it: new charging
+  series start and the old ones stop (#87). Never add the two up.
 - **1.4.0b3** (beta, 2026-12-15) is a GitHub pre-release: 1.4.0b2 plus the bills dashboard shipped as a
   dashboard strategy (#84, `custom:octopus-energy-it-bills`; `dashboard.py` and
   `frontend/octopus-energy-it-bills.js`), which replaced the example file `docs/dashboard-bollette.yaml`.
