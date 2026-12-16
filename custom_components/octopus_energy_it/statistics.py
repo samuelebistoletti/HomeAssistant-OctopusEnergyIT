@@ -10,9 +10,11 @@ Charging sessions of EVs and chargers are imported the same way, as hourly
 rows: smart and boost kWh, and an estimated Intelligent Octopus saving.
 
 Imports are incremental and idempotent: only periods after the last stored
-statistic are written, continuing from its ``sum`` (the daily consumption
-series also write their latest days again when Octopus corrects them). Home Assistant updates,
-rather than duplicates, a statistic written again for the same start.
+statistic are written, continuing from its ``sum``. The daily consumption
+series also write their latest days again when Octopus corrects them, and the
+cost is written whole once, when it passes from the readings to the daily
+consumption. Home Assistant updates, rather than duplicates, a statistic
+written again for the same start.
 
 The series made of register readings continue from the last reading they
 used, not from a day: its value is the ``state`` of the last row. Whatever
@@ -109,6 +111,9 @@ _HOUR = timedelta(hours=1)
 _BEFORE_ALL = datetime.min.replace(tzinfo=UTC)
 # Section of the entry memory: statistic ID -> register of its last row.
 _REGISTERS = "registers"
+# Section of the entry memory: statistic IDs of the cost series that the
+# recorder holds as written from the daily consumption.
+_DAILY_COSTS = "daily_costs"
 _UNKNOWN = object()
 # Series whose cursor is remembered: an account has about ten.
 MAX_SERIES = 200
@@ -124,6 +129,8 @@ MAX_DAILY = {"kWh": 2000.0, "m³": 1000.0}
 # day can be published late or corrected: the rows of the daily series this
 # far back from the last one are written again when they changed.
 DAILY_REWRITE = timedelta(days=15)
+# A day before this is a wrong answer.
+_EARLIEST = datetime(2000, 1, 1, tzinfo=UTC)
 # Two sums closer than this are the same: sums are stored with 4 decimals.
 _SAME_SUM = 1e-3
 # A reading dated later than this from now is wrong.
@@ -405,7 +412,7 @@ def _day_start(day: dict[str, Any]) -> datetime | None:
         or start.minute
         or start.second
         or start.microsecond
-        or start.year < 2000
+        or start < _EARLIEST
         or start > dt_util.utcnow() + MAX_READING_AHEAD
     ):
         return None
@@ -533,6 +540,8 @@ class StatisticsImporter:
         self._tails: dict[str, list[tuple[datetime, float]]] = {}
         # statistic ID -> register its readings came from at the last import
         self._registers: dict[str, str | None] = {}
+        # Cost series written from the daily consumption in this run
+        self._daily_cost_ids: set[str] = set()
         # statistic ID -> rows last written by async_import_bills
         self._billed: dict[str, list[dict[str, Any]]] = {}
 
@@ -563,6 +572,7 @@ class StatisticsImporter:
             self._cursors.clear()
             self._session_ends.clear()
             self._tails.clear()
+            self._daily_cost_ids.clear()
         self._cursors[stat_id] = cursor
         return cursor
 
@@ -618,9 +628,6 @@ class StatisticsImporter:
         rows, cursor = period_rows(
             points, cursor, multiplier=multiplier, max_daily=max_daily
         )
-        # The cost series is also written from the daily consumption: its
-        # latest rows are read again if that takes over.
-        self._tails.pop(stat_id, None)
         written = self._write(
             stat_id,
             _NAMES[kind].format(account=account_number),
@@ -794,7 +801,11 @@ class StatisticsImporter:
             await self.async_import_daily(
                 account_number, daily, account.get("products") or []
             )
-        elif electricity:
+        elif electricity and not self._cost_is_daily(
+            statistic_id(account_number, ELECTRICITY_COST)
+        ):
+            # Once the daily data wrote the cost, a history that cannot be
+            # read after a restart is waited for: the days are added then.
             price = _flat_electricity_price(account)
             if price is not None:
                 await self.async_import(
@@ -834,6 +845,36 @@ class StatisticsImporter:
                     discount=smart_charging_discount,
                 )
 
+    def _cost_is_daily(self, stat_id: str) -> bool:
+        """Return whether the daily consumption has written this cost series."""
+        if stat_id in self._daily_cost_ids:
+            return True
+        return self._memory is not None and stat_id in self._memory.section(
+            _DAILY_COSTS
+        )
+
+    async def _remember_daily_cost(self, stat_id: str) -> None:
+        """Remember on disk that a cost series is daily, once it is stored.
+
+        The recorder only queues the rows, and drops them if Home Assistant
+        stops too early: remembered before, the old rows would stay for good.
+        """
+        if (
+            self._memory is None
+            or stat_id not in self._daily_cost_ids
+            or stat_id in self._memory.section(_DAILY_COSTS)
+        ):
+            return
+        written = [row for row in self._tails.get(stat_id, []) if row[0] != _BEFORE_ALL]
+        if not written:
+            return
+        stored = dict(await self._stored_tail(stat_id, written[0][0]))
+        if all(
+            start in stored and abs(stored[start] - total) <= _SAME_SUM
+            for start, total in written
+        ):
+            self._memory.remember(_DAILY_COSTS, stat_id, True)
+
     async def async_import_daily(
         self,
         account_number: str,
@@ -844,7 +885,13 @@ class StatisticsImporter:
 
         The cost prices each band with the product valid on that day, so it
         works for single-rate and time-of-use tariffs alike.
+
+        The cost series may hold rows made from the meter readings, each with
+        the cost of every day until the next reading. The first time the
+        daily data has a cost, the series is written whole, so that those
+        days are not counted twice.
         """
+        await self._remember_daily_cost(statistic_id(account_number, ELECTRICITY_COST))
         series = [
             (kind, daily_band_amounts(days, band), "kWh", "energy")
             for band, kind in ELECTRICITY_BANDS.items()
@@ -859,7 +906,14 @@ class StatisticsImporter:
         )
         for kind, amounts, unit, unit_class in series:
             stat_id = statistic_id(account_number, kind)
-            rows, cursor, tail = await self._daily_rows(stat_id, amounts)
+            takeover = (
+                kind == ELECTRICITY_COST
+                and bool(amounts)
+                and not self._cost_is_daily(stat_id)
+            )
+            rows, cursor, tail = await self._daily_rows(
+                stat_id, amounts, whole=takeover
+            )
             self._write(
                 stat_id,
                 _NAMES[kind].format(account=account_number),
@@ -870,19 +924,28 @@ class StatisticsImporter:
             )
             # Only now: a write that fails must not count as stored.
             self._tails[stat_id] = tail
+            if takeover:
+                self._daily_cost_ids.add(stat_id)
 
     async def _daily_rows(
-        self, stat_id: str, amounts: dict[datetime, float]
+        self, stat_id: str, amounts: dict[datetime, float], *, whole: bool = False
     ) -> tuple[list[dict[str, Any]], Cursor, list[tuple[datetime, float]]]:
         """Return the rows of a daily series to write, its cursor and its tail.
 
         New days are added, and the days of the last ``DAILY_REWRITE`` are
         written again when Octopus changed them or published one late. The
-        rows before those are never touched.
+        rows before those are never touched, unless *whole* asks to compute
+        every row again (a stored day without an amount keeps what it added).
         """
         cursor = await self._cursor(stat_id)
         tail = self._tails.get(stat_id)
-        if tail is None and cursor.start is not None:
+        if whole and cursor.start is not None:
+            tail = await self._stored_tail(stat_id, _EARLIEST)
+            if tail:
+                tail.insert(0, (_BEFORE_ALL, 0.0))
+            else:  # deleted since the cursor was read
+                cursor = Cursor()
+        elif tail is None and cursor.start is not None:
             tail = await self._stored_tail(stat_id, cursor.start - DAILY_REWRITE)
         if not tail:
             new_series = cursor.start is None

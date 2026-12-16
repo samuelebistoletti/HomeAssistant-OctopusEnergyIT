@@ -1301,6 +1301,192 @@ class TestDailyCorrections:
         assert new_tail[-1] == (_local_midnight(2026, 11, 3), 18.0)
 
 
+COST = "octopus_energy_it:a_1_electricity_cost"
+
+
+def _stored(*rows):
+    """Return recorder rows of *rows*, ``(day of November, sum)`` pairs."""
+    return [
+        {"start": _local_midnight(2026, 11, day).timestamp(), "sum": total}
+        for day, total in rows
+    ]
+
+
+def _cost_rows(recorder):
+    """Return the cost series as the recorder would hold it, by start."""
+    held = {}
+    for meta, rows in recorder.added:
+        if meta["statistic_id"] == COST:
+            held.update({row["start"]: row["sum"] for row in rows})
+    return held
+
+
+def _commit(recorder):
+    """Let the recorder store the cost rows written so far, as it does later."""
+    rows = [
+        {"start": start.timestamp(), "sum": total}
+        for start, total in sorted(_cost_rows(recorder).items())
+    ]
+    recorder.last = {COST: rows[-1:]}
+    recorder.during = {COST: rows}
+
+
+def _cost_account(days, *, readings=(), kind="FIXED"):
+    """Return an account whose days cost 1 EUR each (10 kWh at 0.1)."""
+    return {
+        "electricity_readings": list(readings),
+        "electricity_consumption_charge": 0.1,
+        "current_electricity_product": {"isTimeOfUse": False, "productType": kind},
+        "electricity_daily": [_f1_day(day, 10.0) for day in days],
+        "products": [_product("2024-12-02T00:00:00+01:00", 0.1, kind=kind)],
+    }
+
+
+class TestCostTakeover:
+    """#83: daily costs were added on top of rows booked from sparse readings."""
+
+    @pytest.mark.parametrize("step", [1, 5, 10, 20])
+    async def test_the_days_a_reading_row_covers_are_counted_once(self, recorder, step):
+        # 20 days at 1 EUR, each row holding the cost until the next reading.
+        stored = _stored(*((day, day - 1.0 + step) for day in range(1, 21, step)))
+        recorder.last = {COST: [stored[-1]]}
+        recorder.during = {COST: stored}
+
+        await StatisticsImporter(_hass(), EntryMemory(None, "e")).async_import_account(
+            "A-1", _cost_account(range(1, 26))
+        )
+
+        held = {row["start"]: row["sum"] for row in stored}
+        held = {datetime.fromtimestamp(start, UTC): v for start, v in held.items()}
+        held.update(_cost_rows(recorder))
+        assert [held[start] for start in sorted(held)] == [
+            pytest.approx(float(total)) for total in range(1, 26)
+        ]
+
+    async def test_readings_used_while_the_daily_data_failed_are_replaced(
+        self, recorder
+    ):
+        importer = StatisticsImporter(_hass(), EntryMemory(None, "e"))
+        readings = [
+            {"readAt": at.isoformat(), "value": value}
+            for at, value in ((_noon(1), 100.0), (_noon(11), 200.0))
+        ]
+        await importer.async_import_account("A-1", _cost_account([], readings=readings))
+        assert _cost_rows(recorder) == {_local_midnight(2026, 11, 1): 10.0}
+        recorder.during = {COST: _stored((1, 10.0))}
+
+        await importer.async_import_account(
+            "A-1", _cost_account(range(1, 13), readings=readings)
+        )
+
+        assert _last_sum(recorder, COST) == pytest.approx(12.0)
+
+    async def test_the_series_is_written_whole_only_once(self, recorder):
+        memory = EntryMemory(None, "e")
+        stored = _stored((20, 1.0))
+        recorder.last = {COST: stored}
+        recorder.during = {COST: stored}
+        account = _cost_account([1, 20])
+        importer = StatisticsImporter(_hass(), memory)
+        await importer.async_import_account("A-1", account)
+        assert _cost_rows(recorder) == {
+            _local_midnight(2026, 11, 1): 1.0,
+            _local_midnight(2026, 11, 20): 2.0,
+        }
+        _commit(recorder)
+        await importer.async_import_account("A-1", account)
+
+        # Restart, with a first day that Octopus no longer gives the same.
+        recorder.added.clear()
+        account["electricity_daily"][0] = _f1_day(1, 50.0)
+        await StatisticsImporter(_hass(), memory).async_import_account("A-1", account)
+
+        assert _cost_rows(recorder) == {}
+
+    async def test_rows_the_recorder_did_not_store_are_written_again(self, recorder):
+        """The recorder drops its queue when Home Assistant stops too early."""
+        memory = EntryMemory(None, "e")
+        recorder.last = {COST: _stored((1, 20.0))}
+        recorder.during = {COST: _stored((1, 20.0))}
+        account = _cost_account(range(1, 21))
+        importer = StatisticsImporter(_hass(), memory)
+        await importer.async_import_account("A-1", account)
+        await importer.async_import_account("A-1", account)  # not stored yet
+        assert dict(memory.section("daily_costs")) == {}
+
+        recorder.added.clear()  # restart: the rows of the first run are lost
+        importer = StatisticsImporter(_hass(), memory)
+        await importer.async_import_account("A-1", account)
+
+        assert _last_sum(recorder, COST) == pytest.approx(20.0)
+        _commit(recorder)
+        await importer.async_import_account("A-1", account)
+        assert dict(memory.section("daily_costs")) == {COST: True}
+
+    async def test_a_stored_day_without_a_price_keeps_its_cost(self, recorder):
+        # 2 and 3 November are older than the days always written again.
+        stored = _stored((1, 3.0), (2, 4.0), (28, 5.0))
+        recorder.last = {COST: [stored[-1]]}
+        recorder.during = {COST: stored}
+        account = _cost_account([1, 2, 3, 28])
+        account["products"] = [_product("2026-11-02T00:00:00+01:00", 0.2)]
+
+        await StatisticsImporter(_hass(), EntryMemory(None, "e")).async_import_account(
+            "A-1", account
+        )
+
+        assert _cost_rows(recorder) == {
+            _local_midnight(2026, 11, 2): 5.0,
+            _local_midnight(2026, 11, 3): 7.0,
+            _local_midnight(2026, 11, 28): 9.0,
+        }
+
+    async def test_readings_are_not_used_again_after_the_daily_data(self, recorder):
+        memory = EntryMemory(None, "e")
+        importer = StatisticsImporter(_hass(), memory)
+        await importer.async_import_account("A-1", _cost_account([1, 2]))
+        _commit(recorder)
+        await importer.async_import_account("A-1", _cost_account([1, 2]))
+        recorder.added.clear()
+        readings = [
+            {"readAt": at.isoformat(), "value": value}
+            for at, value in ((_noon(3), 100.0), (_noon(13), 200.0))
+        ]
+
+        # Restart, and the daily history cannot be read.
+        await StatisticsImporter(_hass(), memory).async_import_account(
+            "A-1", _cost_account([], readings=readings)
+        )
+
+        assert _cost_rows(recorder) == {}
+
+    async def test_nothing_is_replaced_without_a_price(self, recorder):
+        """The rows stay, and a later fixed offer still writes the series whole."""
+        memory = EntryMemory(None, "e")
+        stored = _stored((1, 10.0))
+        recorder.last = {COST: stored}
+        recorder.during = {COST: stored}
+        importer = StatisticsImporter(_hass(), memory)
+
+        await importer.async_import_account(
+            "A-1", _cost_account([1, 2], kind="VARIABLE")
+        )
+        assert _cost_rows(recorder) == {}
+
+        await importer.async_import_account("A-1", _cost_account([1, 2]))
+        assert _last_sum(recorder, COST) == pytest.approx(2.0)
+
+    async def test_a_series_deleted_meanwhile_starts_from_zero(self, recorder):
+        recorder.last = {COST: _stored((2, 50.0))}
+        recorder.during = {}
+
+        await StatisticsImporter(_hass(), EntryMemory(None, "e")).async_import_account(
+            "A-1", _cost_account([1, 2, 3])
+        )
+
+        assert list(_cost_rows(recorder).values()) == [1.0, 2.0, 3.0]
+
+
 def test_flat_price_ignores_indexed_tariffs():
     account = {
         "electricity_consumption_charge": 0.0088,

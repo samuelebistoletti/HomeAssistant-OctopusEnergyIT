@@ -94,6 +94,18 @@ class TestFetchElectricityDaily:
         assert len(days) == 1
         assert execute.await_args_list[1].kwargs["variables"]["startOn"] is None
 
+    async def test_an_empty_history_is_read_whole_again(self):
+        """Else only the last 14 days were read, and the rest was left out."""
+        api = _api()
+        execute = AsyncMock(side_effect=[_page([]), _page([_node(1, 1, 1, 1)])])
+        with patch.object(api, "_execute_graphql", new=execute):
+            assert await api.fetch_electricity_daily("prop-1", POD) == []
+            assert await api.fetch_electricity_daily("prop-1", POD) == []
+            assert execute.await_count == 1  # not asked at every poll
+            api._daily.expire(POD)
+            assert len(await api.fetch_electricity_daily("prop-1", POD)) == 1
+        assert execute.await_args_list[1].kwargs["variables"]["startOn"] is None
+
     async def test_malformed_day_is_skipped(self):
         api = _api()
         bad = {"value": "x", "startAt": "2026-11-05T00:00:00+01:00"}

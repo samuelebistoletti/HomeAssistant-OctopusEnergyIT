@@ -4,12 +4,19 @@ Where the work stands, the next step and the operating facts no other file state
 personal data, credentials, account numbers or machine paths. "Now" is rewritten at every checkpoint (`CLAUDE.md`
 "Sessions").
 
-## Now (2026-12-15)
+## Now (2026-12-16)
 
+- **#83** is fixed, under `[Unreleased]`: the cost statistic is written whole once when it passes from the readings
+  to the daily consumption. It also reached updates from 1.3.0, which wrote that series from the readings. The mark
+  in the entry memory is set only when the recorder gives the rows back. Tested on a real recorder in an offline
+  container (readings every 1, 5, 10 and 30 days, a restart, a missing history); not yet on a real account.
+  Limits left: with a Home Assistant time zone other than Italy's the old rows do not match the days and stay;
+  if the daily reads fail for more than 14 days in one run, the days in between are not added.
+- Next: a beta with #83, then the final 1.4.0.
 - **1.4.0b3** (beta, 2026-12-15) is a GitHub pre-release: 1.4.0b2 plus the bills dashboard shipped as a
   dashboard strategy (#84, `custom:octopus-energy-it-bills`; `dashboard.py` and
   `frontend/octopus-energy-it-bills.js`), which replaced the example file `docs/dashboard-bollette.yaml`.
-  `[Unreleased]` in the CHANGELOG is empty. The final 1.4.0 merges the three beta sections.
+  The final 1.4.0 merges the three beta sections.
 - Dashboard strategy, operating facts:
   - the Markdown card renders templates in strict mode: check a template change over the websocket with
     `render_template` and `strict: true` (`/api/template` is not strict and hides missing-attribute errors),
@@ -95,8 +102,7 @@ personal data, credentials, account numbers or machine paths. "Now" is rewritten
     memory). Live test: same 59 entities, the reading date moved by one reading, the memory holds the 47 bills
     and no event fired.
   - Still open: #81 (entities created only if their data was there at the first refresh; after 1.4.0, owner's
-    decision), #82 (first gas bill without consumption in the last-bill data), #83 (daily cost added on top of
-    a lump booked from sparse readings).
+    decision), #82 (first gas bill without consumption in the last-bill data).
   - #73 (agent workflows) done: the agent jobs install from `requirements_agent.lock` with hashes
     (`scripts/update-agent-lock`); the agent has read-only git, commits and pushes with the action's own
     scripts, and runs in `acceptEdits` mode, where a command outside the list is refused; the "Protect release

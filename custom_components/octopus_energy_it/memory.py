@@ -1,9 +1,10 @@
 """What a config entry has to remember across restarts.
 
 Small facts that Home Assistant keeps nowhere else, in one ``Store`` per
-entry: the meter register behind each statistic made from readings, and the
-bills already announced by the new-bill event. Each owner has a section, a
-dict of its own keys.
+entry: the meter register behind each statistic made from readings, the cost
+statistics written from the daily consumption, and the bills already
+announced by the new-bill event. Each owner has a section, a dict of its own
+keys.
 """
 
 from __future__ import annotations

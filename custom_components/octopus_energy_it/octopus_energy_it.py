@@ -1358,7 +1358,9 @@ class OctopusEnergyIT:
         ``RETRY_AFTER_FAILURE``: the statistics continue from the latest day
         they hold, so part of a history would leave the rest out for good.
         """
-        cached = self._daily.last(pod)
+        # An empty answer is kept like any other, but the next one reads the
+        # whole history again, not only the recent days.
+        cached = self._daily.last(pod) or None
         if not self._daily.due(pod):
             return list((cached or {}).values())
 
