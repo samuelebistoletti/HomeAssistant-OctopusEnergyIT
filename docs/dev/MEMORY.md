@@ -6,13 +6,14 @@ personal data, credentials, account numbers or machine paths. "Now" is rewritten
 
 ## Now (2026-12-16)
 
-- **#83** is fixed, under `[Unreleased]`: the cost statistic is written whole once when it passes from the readings
+- **1.4.0b4** (beta, 2026-12-16) is 1.4.0b3 plus the fix of **#83**: the cost statistic is written whole once when it passes from the readings
   to the daily consumption. It also reached updates from 1.3.0, which wrote that series from the readings. The mark
   in the entry memory is set only when the recorder gives the rows back. Tested on a real recorder in an offline
   container (readings every 1, 5, 10 and 30 days, a restart, a missing history); not yet on a real account.
   Limits left: with a Home Assistant time zone other than Italy's the old rows do not match the days and stay;
   if the daily reads fail for more than 14 days in one run, the days in between are not added.
-- Next: a beta with #83, then the final 1.4.0.
+- Next: check 1.4.0b4 on the owner's HA (the cost series starts with the supply, the months have the right price),
+  then the final 1.4.0, which merges the four beta sections. `[Unreleased]` is empty.
 - **1.4.0b3** (beta, 2026-12-15) is a GitHub pre-release: 1.4.0b2 plus the bills dashboard shipped as a
   dashboard strategy (#84, `custom:octopus-energy-it-bills`; `dashboard.py` and
   `frontend/octopus-energy-it-bills.js`), which replaced the example file `docs/dashboard-bollette.yaml`.

@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+## [1.4.0b4] - 2026-12-16
+
+> Beta: install it from HACS with "Show beta versions" enabled. Feedback welcome in the issues before the final 1.4.0.
+
+> Upgrading from 1.4.0b3: no entity ID changes and no statistics repairs. The `<account>_electricity_cost` statistic is written again whole, once (see "Fixed").
+
 ### Fixed
 - The `<account>_electricity_cost` statistic no longer counts some days twice when it passes from the meter readings to the daily consumption, which happened with readings some days apart (#83). At the first start after the update the statistic is written again whole, once, from the daily consumption: it now starts with the supply, each day has the price of the offer valid on that day, and days counted twice by an earlier version are corrected. Days without a price (an indexed tariff) keep the cost they had; if that cost came from a reading that covers several days, the days after a change to a fixed offer can still overlap it. A correction made by hand to this statistic is lost.
 - A first answer of Octopus without any day of consumption no longer leaves the daily statistics with the last 14 days only: the whole history is read again (#83).
