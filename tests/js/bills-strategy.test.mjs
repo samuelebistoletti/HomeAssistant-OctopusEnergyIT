@@ -160,7 +160,7 @@ test("a device that is not an account is ignored", () => {
 });
 
 test("English texts and number format for any other language", () => {
-  const hass = makeHass([{ number: "A-1B2C3D4E", supplies: ["electricity"] }], "de");
+  const hass = makeHass([{ number: "A-1B2C3D4E", supplies: ["electricity"] }], "fr");
   const dashboard = billsDashboard({}, hass);
   assert.equal(dashboard.title, "Bills");
   const all = cards(dashboard.views[0]);
@@ -170,6 +170,17 @@ test("English texts and number format for any other language", () => {
 
   const italian = cards(billsDashboard({}, makeHass([{ number: "A-1B2C3D4E", supplies: ["electricity"] }])).views[0]);
   assert.ok(italian[0].content.includes("replace(',', '_')"));
+});
+
+test("German texts, with the decimal comma, for German and its regional codes", () => {
+  for (const language of ["de", "de-AT", "DE"]) {
+    const hass = makeHass([{ number: "A-1B2C3D4E", supplies: ["electricity"] }], language);
+    const dashboard = billsDashboard({}, hass);
+    assert.equal(dashboard.title, "Rechnungen");
+    const all = cards(dashboard.views[0]);
+    assert.ok(all[0].content.includes("Alle Rechnungen sind bezahlt."));
+    assert.ok(all[0].content.includes("replace(',', '_')"));
+  }
 });
 
 test("a quote in a text cannot close a Jinja string", () => {

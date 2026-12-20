@@ -1,0 +1,469 @@
+{
+  "config": {
+    "abort": {
+      "already_configured": "Gerät ist bereits konfiguriert",
+      "reconfigure_failed": "Neukonfiguration fehlgeschlagen",
+      "reconfigure_successful": "Neukonfiguration erfolgreich",
+      "reauth_successful": "Die erneute Authentifizierung war erfolgreich",
+      "wrong_account": "Die E-Mail gehört zu einem anderen Octopus-Konto als dem konfigurierten. Füge sie stattdessen als neue Integration hinzu."
+    },
+    "error": {
+      "invalid_auth": "E-Mail oder Passwort sind ungültig.",
+      "no_accounts": "Für diesen Benutzer wurden keine Konten gefunden",
+      "unknown": "Unerwarteter Fehler",
+      "cannot_connect": "Verbindung fehlgeschlagen"
+    },
+    "step": {
+      "user": {
+        "title": "Octopus Energy Italy",
+        "description": "Melde dich mit deinem Konto bei Octopus Energy Italy an.",
+        "data": {
+          "email": "E-Mail",
+          "password": "Passwort"
+        }
+      },
+      "reconfigure": {
+        "title": "Octopus Energy Italy neu konfigurieren",
+        "description": "Aktualisiere die Zugangsdaten für Octopus Energy Italy. Aktuelle E-Mail: {current_email}.",
+        "data": {
+          "email": "E-Mail",
+          "password": "Passwort"
+        }
+      },
+      "reauth_confirm": {
+        "title": "Octopus Energy Italy erneut authentifizieren",
+        "description": "Das Passwort für {email} wird nicht mehr akzeptiert. Gib das aktuelle Passwort ein.",
+        "data": {
+          "password": "Passwort"
+        }
+      }
+    }
+  },
+  "device": {
+    "public_tariffs": {
+      "name": "Öffentliche Tarife von Octopus Energy"
+    }
+  },
+  "exceptions": {
+    "charge_target_update_failed": {
+      "message": "Das Ladeziel konnte nicht aktualisiert werden. Details stehen im Protokoll."
+    },
+    "invalid_ready_time": {
+      "message": "Die gewählte Uhrzeit ist für dieses Gerät nicht gültig."
+    },
+    "ready_time_update_failed": {
+      "message": "Die Uhrzeit für das Ladeende konnte nicht aktualisiert werden. Details stehen im Protokoll."
+    },
+    "invalid_auth": {
+      "message": "Die Zugangsdaten für Octopus Energy Italy wurden abgelehnt. Authentifiziere die Integration erneut."
+    },
+    "cannot_connect": {
+      "message": "Die Verbindung zur API von Octopus Energy Italy ist nicht möglich."
+    },
+    "no_accounts": {
+      "message": "Für diese Anmeldung wurde kein Konto bei Octopus Energy Italy gefunden."
+    },
+    "update_failed": {
+      "message": "Für kein Konto bei Octopus Energy Italy konnten Daten abgerufen werden."
+    },
+    "public_tariffs_unavailable": {
+      "message": "Die öffentlichen Tarife von Octopus Energy Italy sind nicht verfügbar und es gibt keine zwischengespeicherte Kopie."
+    },
+    "device_not_found": {
+      "message": "In keinem geladenen Eintrag von Octopus Energy Italy wurde ein smartes Octopus-Gerät mit der ID {device_id} gefunden."
+    },
+    "invalid_target_time": {
+      "message": "Ungültige Zielzeit {time}: verwende HH:MM zwischen {start} und {end}."
+    },
+    "set_preferences_failed": {
+      "message": "Octopus Energy Italy hat die neuen Ladeeinstellungen nicht angenommen. Details stehen im Protokoll."
+    },
+    "boost_charge_failed": {
+      "message": "Octopus Energy Italy hat das Sofortladen nicht gestartet. Details stehen im Protokoll."
+    },
+    "boost_cancel_failed": {
+      "message": "Octopus Energy Italy hat das Sofortladen nicht abgebrochen. Details stehen im Protokoll."
+    },
+    "smart_control_enable_failed": {
+      "message": "Octopus Energy Italy hat die smarte Steuerung des Geräts nicht aktiviert. Details stehen im Protokoll."
+    },
+    "smart_control_disable_failed": {
+      "message": "Octopus Energy Italy hat die smarte Steuerung des Geräts nicht ausgesetzt. Details stehen im Protokoll."
+    },
+    "device_unavailable": {
+      "message": "Die Daten dieses smarten Octopus-Geräts sind im Moment nicht verfügbar."
+    },
+    "boost_end_in_past": {
+      "message": "Das Ende des Sofortladens muss in der Zukunft liegen."
+    },
+    "gas_account_ambiguous": {
+      "message": "Keine eindeutige Gasbelieferung bei Octopus gefunden: gib account_number an, wenn mehr als ein Konto Gas hat."
+    },
+    "gas_account_not_found": {
+      "message": "Für dieses Octopus-Konto wurde keine Gasbelieferung gefunden."
+    },
+    "gas_reading_below_last": {
+      "message": "Der Zählerstand {reading} m³ ist niedriger als der zuletzt erfasste ({last} m³). Prüfe den Wert."
+    },
+    "gas_reading_invalid": {
+      "message": "Octopus hat den Zählerstand als ungültig abgelehnt."
+    },
+    "gas_reading_not_needed": {
+      "message": "Octopus benötigt im Moment keinen Zählerstand."
+    },
+    "gas_reading_failed": {
+      "message": "Der Gaszählerstand konnte nicht an Octopus gesendet werden. Details stehen im Protokoll."
+    },
+    "bill_not_found": {
+      "message": "Es wurde keine passende Rechnung gefunden. Gib bei mehr als einem Octopus-Konto auch die Kontonummer an."
+    },
+    "bill_pdf_failed": {
+      "message": "Das PDF der Rechnung konnte nicht von Octopus gelesen werden. Details stehen im Protokoll."
+    },
+    "bill_pdf_missing": {
+      "message": "Octopus hat kein PDF für die Rechnung {bill}."
+    }
+  },
+  "issues": {
+    "no_electricity_tariff": {
+      "title": "Kein aktiver Stromtarif",
+      "description": "Für das Konto {account_number} wurde kein aktives Stromprodukt gefunden. Das ist während der Anmeldung oder beim Wechsel von einem anderen Anbieter zu erwarten, bevor Octopus einen aktiven Tarif erfasst – bis dahin sind die Sensoren für Strompreis und Tarif nicht verfügbar. Dieses Problem verschwindet von selbst, sobald ein Tarif erfasst ist; es ist nichts zu tun."
+    },
+    "device_reauthentication_required": {
+      "title": "Smartes Octopus-Gerät muss neu verbunden werden",
+      "description": "Octopus hat die Verbindung zu **{device}** verloren, daher kann das smarte Laden es nicht steuern. Verbinde das Gerät in der App von Octopus Energy neu; dieses Problem verschwindet danach von selbst."
+    },
+    "device_readd_required": {
+      "title": "Smartes Octopus-Gerät muss neu hinzugefügt werden",
+      "description": "Octopus hat die Verbindung zu **{device}** verloren, daher kann das smarte Laden es nicht steuern, und dieses Gerät kann nicht neu verbunden werden. Entferne es in der App von Octopus Energy und füge es wieder hinzu; dieses Problem verschwindet danach von selbst."
+    },
+    "device_retired": {
+      "title": "Smartes Octopus-Gerät wurde getrennt",
+      "description": "**{device}** wurde von Octopus getrennt (zum Beispiel durch den Hersteller), daher kann das smarte Laden es nicht mehr steuern. Füge das Gerät in der App von Octopus Energy wieder hinzu; dieses Problem verschwindet danach von selbst."
+    }
+  },
+  "entity": {
+    "sensor": {
+      "electricity_price": {
+        "name": "Strompreis (F1) oder Einheitstarif"
+      },
+      "electricity_price_f2": {
+        "name": "Strompreis (F2)"
+      },
+      "electricity_price_f3": {
+        "name": "Strompreis (F3)"
+      },
+      "electricity_balance": {
+        "name": "Guthaben Strom"
+      },
+      "gas_balance": {
+        "name": "Guthaben Gas"
+      },
+      "electricity_standing_charge": {
+        "name": "Grundgebühr Strom"
+      },
+      "gas_last_reading": {
+        "name": "Letzter Gaszählerstand"
+      },
+      "gas_last_reading_date": {
+        "name": "Datum des letzten Gaszählerstands"
+      },
+      "electricity_last_reading": {
+        "name": "Letzte Stromablesung"
+      },
+      "electricity_last_daily_reading": {
+        "name": "Letzter Tagesverbrauch Strom"
+      },
+      "electricity_last_reading_date": {
+        "name": "Datum der letzten Stromablesung"
+      },
+      "electricity_meter_status": {
+        "name": "Status der Strombelieferung",
+        "state": {
+          "on_supply": "Belieferung aktiv",
+          "off_supply": "Belieferung beendet",
+          "pending_activation": "Aktivierung ausstehend",
+          "pending_enrolment": "Anmeldung ausstehend",
+          "enrolment_failed": "Anmeldung fehlgeschlagen",
+          "cancellation_in_progress": "Kündigung läuft",
+          "cancelled": "Belieferung gekündigt",
+          "suspended": "Belieferung ausgesetzt",
+          "disconnected": "Getrennt",
+          "onboarding": "Anmeldung läuft"
+        }
+      },
+      "heat_balance": {
+        "name": "Guthaben Wärme"
+      },
+      "electricity_contract_start": {
+        "name": "Beginn des Stromvertrags"
+      },
+      "electricity_contract_end": {
+        "name": "Ende des Stromvertrags"
+      },
+      "electricity_contract_days_until_expiry": {
+        "name": "Verbleibende Tage Stromvertrag"
+      },
+      "electricity_product_info": {
+        "name": "Stromprodukt"
+      },
+      "ledger_balance": {
+        "name": "Guthaben {ledger}"
+      },
+      "ledger_balance_tv_fee": {
+        "name": "Guthaben Rundfunkgebühr"
+      },
+      "gas_meter_status": {
+        "name": "Status der Gasbelieferung",
+        "state": {
+          "on_supply": "Belieferung aktiv",
+          "off_supply": "Belieferung beendet",
+          "pending_activation": "Aktivierung ausstehend",
+          "pending_enrolment": "Anmeldung ausstehend",
+          "enrolment_failed": "Anmeldung fehlgeschlagen",
+          "cancellation_in_progress": "Kündigung läuft",
+          "cancelled": "Belieferung gekündigt",
+          "suspended": "Belieferung ausgesetzt",
+          "disconnected": "Getrennt",
+          "onboarding": "Anmeldung läuft"
+        }
+      },
+      "gas_price": {
+        "name": "Gaspreis"
+      },
+      "gas_contract_start": {
+        "name": "Beginn des Gasvertrags"
+      },
+      "gas_contract_end": {
+        "name": "Ende des Gasvertrags"
+      },
+      "gas_contract_days_until_expiry": {
+        "name": "Verbleibende Tage Gasvertrag"
+      },
+      "gas_product_info": {
+        "name": "Gasprodukt"
+      },
+      "gas_standing_charge": {
+        "name": "Grundgebühr Gas"
+      },
+      "ev_charge_status": {
+        "name": "Ladestatus E-Auto",
+        "state": {
+          "smart_control_capable": "Smarte Steuerung bereit",
+          "smart_control_in_progress": "Smarte Steuerung läuft",
+          "smart_control_off": "Smarte Steuerung deaktiviert",
+          "smart_control_not_available": "Smarte Steuerung nicht verfügbar",
+          "boosting": "Sofortladen",
+          "lost_connection": "Verbindung verloren",
+          "retired": "Gerät getrennt",
+          "setup_complete": "Einrichtung abgeschlossen",
+          "test_charge_not_available": "Testladung nicht verfügbar",
+          "test_charge_in_progress": "Testladung läuft",
+          "test_charge_failed": "Testladung fehlgeschlagen",
+          "authentication_pending": "Authentifizierung ausstehend",
+          "authentication_complete": "Authentifizierung abgeschlossen",
+          "authentication_failed": "Authentifizierung fehlgeschlagen",
+          "unknown": "Unbekannter Status"
+        }
+      },
+      "vehicle_battery_size": {
+        "name": "Batteriekapazität des Fahrzeugs"
+      },
+      "ev_next_dispatch_start": {
+        "name": "Beginn der nächsten geplanten Ladung"
+      },
+      "ev_next_dispatch_end": {
+        "name": "Ende der nächsten geplanten Ladung"
+      },
+      "ev_planned_dispatches": {
+        "name": "Geplante Ladungen"
+      },
+      "last_charging_session": {
+        "name": "Letzter Ladevorgang ({device})"
+      },
+      "electricity_last_bill": {
+        "name": "Letzte Stromrechnung"
+      },
+      "gas_last_bill": {
+        "name": "Letzte Gasrechnung"
+      },
+      "electricity_amount_to_pay": {
+        "name": "Offener Betrag Strom"
+      },
+      "gas_amount_to_pay": {
+        "name": "Offener Betrag Gas"
+      },
+      "account_last_updated": {
+        "name": "Kontodaten aktualisiert"
+      },
+      "readings_last_updated": {
+        "name": "Zählerstände aktualisiert"
+      },
+      "bills_last_updated": {
+        "name": "Rechnungen aktualisiert"
+      },
+      "charging_sessions_last_updated": {
+        "name": "Ladevorgänge aktualisiert"
+      },
+      "electricity_offer_comparison": {
+        "name": "Ersparnis mit anderem Stromangebot"
+      },
+      "gas_offer_comparison": {
+        "name": "Ersparnis mit anderem Gasangebot"
+      },
+      "electricity_cost_year_to_date": {
+        "name": "Stromkosten in diesem Jahr"
+      },
+      "electricity_cost_last_12_months": {
+        "name": "Stromkosten der letzten 12 Monate"
+      },
+      "gas_cost_year_to_date": {
+        "name": "Gaskosten in diesem Jahr"
+      },
+      "gas_cost_last_12_months": {
+        "name": "Gaskosten der letzten 12 Monate"
+      }
+    },
+    "binary_sensor": {
+      "ev_intelligent_dispatching": {
+        "name": "Smartes Laden des E-Autos aktiv"
+      }
+    },
+    "switch": {
+      "ev_charge_smart_control": {
+        "name": "Smarte Steuerung E-Auto ({device})"
+      },
+      "ev_boost_charge": {
+        "name": "Sofortladen ({device})"
+      }
+    },
+    "number": {
+      "ev_charge_target_number": {
+        "name": "Zu ladende Energie E-Auto ({device})"
+      },
+      "smart_charging_discount": {
+        "name": "Rabatt Intelligent Octopus"
+      },
+      "min_dispatch_duration": {
+        "name": "Mindestdauer geplanter Ladungen"
+      }
+    },
+    "select": {
+      "ev_ready_time_select": {
+        "name": "Uhrzeit Ladeende E-Auto ({device})"
+      }
+    },
+    "event": {
+      "new_bill": {
+        "name": "Neue Rechnung",
+        "state_attributes": {
+          "event_type": {
+            "state": {
+              "new_bill": "Neue Rechnung"
+            }
+          }
+        }
+      }
+    }
+  },
+  "services": {
+    "set_device_preferences": {
+      "name": "Geräteeinstellungen festlegen",
+      "description": "Legt das SmartFlex-Ladeziel und die Uhrzeit fest, zu der ein smartes Octopus-Gerät fertig geladen sein soll.",
+      "fields": {
+        "device_id": {
+          "name": "Geräte-ID",
+          "description": "Kraken-ID des smarten Geräts (in den Attributen des Geräts angezeigt)."
+        },
+        "target_percentage": {
+          "name": "Ziel-Ladestand",
+          "description": "Ziel-Ladestand, 10–100 %."
+        },
+        "target_time": {
+          "name": "Fertig bis",
+          "description": "Uhrzeit, zu der die Ladung abgeschlossen sein muss, innerhalb des vom Gerät erlaubten Fensters (meist 04:00–11:00 oder 04:00–17:00)."
+        }
+      }
+    },
+    "boost_charge": {
+      "name": "Sofortladen",
+      "description": "Startet das Sofortladen (Boost) eines smarten Octopus-Geräts, wahlweise bis zu einem Ziel-Ladestand oder bis zu einer bestimmten Uhrzeit.",
+      "fields": {
+        "device_id": {
+          "name": "Geräte-ID",
+          "description": "Kraken-ID des smarten Geräts (in den Attributen des Geräts angezeigt)."
+        },
+        "target_percentage": {
+          "name": "Ziel-Ladestand",
+          "description": "Beendet das Sofortladen bei diesem Ladestand (10–100 %)."
+        },
+        "end_time": {
+          "name": "Endzeit",
+          "description": "Beendet das Sofortladen zu dieser Uhrzeit."
+        }
+      }
+    },
+    "submit_gas_reading": {
+      "name": "Gaszählerstand übermitteln",
+      "description": "Sendet einen selbst abgelesenen Gaszählerstand (ganze Kubikmeter) an Octopus Energy Italy.",
+      "fields": {
+        "reading": {
+          "name": "Zählerstand",
+          "description": "Vom Gaszähler angezeigter Wert in ganzen Kubikmetern (nur die schwarzen Ziffern)."
+        },
+        "reading_date": {
+          "name": "Ablesedatum",
+          "description": "Tag der Ablesung; heute, wenn nicht angegeben."
+        },
+        "account_number": {
+          "name": "Kontonummer",
+          "description": "Nur nötig, wenn mehr als ein Octopus-Konto eine Gasbelieferung hat."
+        }
+      }
+    },
+    "get_bill_pdf": {
+      "name": "Rechnungs-PDF abrufen",
+      "description": "Gibt einen vorübergehenden Link (etwa eine Stunde) zum PDF einer Rechnung zurück: der letzten, wenn keine Rechnungsnummer angegeben ist.",
+      "fields": {
+        "account_number": {
+          "name": "Kontonummer",
+          "description": "Nur nötig, wenn die Anmeldung mehr als ein Octopus-Konto hat."
+        },
+        "commodity": {
+          "name": "Versorgung",
+          "description": "Strom oder Gas; beliebig, wenn nicht angegeben."
+        },
+        "bill_number": {
+          "name": "Rechnungsnummer",
+          "description": "Auf der Rechnung aufgedruckte Nummer, z. B. KE-26-1B2C3D4E-011; die letzte Rechnung, wenn nicht angegeben."
+        }
+      }
+    },
+    "get_dispatch_history": {
+      "name": "Verlauf der geplanten Ladungen abrufen",
+      "description": "Gibt die geplanten Ladungen und die Ladevorgänge eines smarten Octopus-Geräts in einem Zeitraum zurück (Standard: die letzten 24 Stunden). Geplante Ladungen werden 7 Tage aufbewahrt. Nur mit einer Startzeit wird zurückgegeben, was in diesem Moment lief.",
+      "fields": {
+        "device_id": {
+          "name": "Geräte-ID",
+          "description": "Kraken-ID des smarten Geräts (in den Attributen des Geräts angezeigt)."
+        },
+        "start": {
+          "name": "Beginn",
+          "description": "Beginn des Zeitraums, oder der abzufragende Moment, wenn kein Ende angegeben ist."
+        },
+        "end": {
+          "name": "Ende",
+          "description": "Ende des Zeitraums."
+        }
+      }
+    }
+  },
+  "selector": {
+    "commodity": {
+      "options": {
+        "electricity": "Strom",
+        "gas": "Gas"
+      }
+    }
+  }
+}
