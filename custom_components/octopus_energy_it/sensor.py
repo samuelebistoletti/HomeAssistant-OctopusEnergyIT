@@ -1439,6 +1439,10 @@ class OctopusOfferComparisonSensor(OctopusCoordinatorEntity, SensorEntity):
             "consumption": usage["total"],
             "current_offer": current.get("name") or current.get("displayName"),
             "current_cost": comparison["current_cost"],
+            **{
+                f"current_{key}": value
+                for key, value in comparison["current_prices"].items()
+            },
             "cheapest_offer": cheapest.get("name"),
             "cheapest_cost": cheapest.get("cost"),
             "offers": comparison["offers"],

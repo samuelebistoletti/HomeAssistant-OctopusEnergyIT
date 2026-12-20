@@ -4,8 +4,18 @@ Where the work stands, the next step and the operating facts no other file state
 personal data, credentials, account numbers or machine paths. "Now" is rewritten at every checkpoint (`CLAUDE.md`
 "Sessions").
 
-## Now (2026-12-16)
+## Now (2026-12-20)
 
+- Feedback on 1.4.0, in `[Unreleased]`:
+  - #91 (database grown before 1.4.0): answered, waiting for the reporter's version. The fix is the one of 1.4.0;
+    old rows leave with the recorder retention or with `recorder.purge_entities` and a repack (README,
+    "Risoluzione problemi"). Tried on a real Home Assistant. The owner decided against an automatic purge.
+  - #90 (offer comparison): the calculation is right; the costs now come with their prices (`current_price`,
+    `price` in `offers`). An offer on sale has the name of an older contract and another price. PLACET fixed
+    offers stay in the comparison (owner's decision); their prices are the published ones (gas 3,50 €/Smc).
+  - Still to do, one at a time: #88 (German), #86, #85, #89 and #82 (need a probe in the dev stack), #87, #81.
+- A test with a fixed date fails when the date gets older than a retention (`dispatch_history.RETENTION`, 7 days):
+  use dates relative to now there.
 - **1.4.0** (2026-12-16) is the stable release: the code of 1.4.0b4, with the four beta sections of the CHANGELOG
   merged and rewritten against 1.3.0 (fixes of things born in the beta are left out). `[Unreleased]` is empty.
   Next: #85, #86, #82, #81, #87, and the feedback on 1.4.0.

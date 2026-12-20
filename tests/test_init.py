@@ -117,7 +117,8 @@ class TestAccountCoordinator:
     async def test_every_dispatch_reaches_the_history_and_the_minimum_the_processor(
         self,
     ):
-        start = datetime(2026, 12, 13, 2, 0, tzinfo=UTC)
+        # Relative to now: the history drops what ended more than a week ago.
+        start = datetime.now(UTC) + timedelta(hours=1)
 
         def _dispatch(first_minute, minutes):
             return {

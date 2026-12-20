@@ -779,7 +779,9 @@
        "code": "PUB-FIX",
        "cost": 1.37,
        "name": "Octopus Fissa Web",
-       "saving": null
+       "price": 0.11,
+       "saving": null,
+       "standing_charge_annual": 90.0
       }
      ],
      "period_days": 2,
@@ -865,7 +867,9 @@
        "code": "PUB-FIX",
        "cost": 1.37,
        "name": "Octopus Fissa Web",
-       "saving": null
+       "price": 0.11,
+       "saving": null,
+       "standing_charge_annual": 90.0
       }
      ],
      "period_days": 2,
@@ -952,7 +956,9 @@
        "code": "PUB-FIX",
        "cost": 1.37,
        "name": "Octopus Fissa Web",
-       "saving": null
+       "price": 0.11,
+       "saving": null,
+       "standing_charge_annual": 90.0
       }
      ],
      "period_days": 2,
@@ -1146,12 +1152,18 @@
      "consumption_f3": 3.0,
      "current_cost": 1.65,
      "current_offer": "Intelligent",
+     "current_price": 0.145,
+     "current_price_f2": 0.135,
+     "current_price_f3": 0.115,
+     "current_standing_charge_annual": 108.0,
      "offers": [
       {
        "code": "PUB-FIX",
        "cost": 1.37,
        "name": "Octopus Fissa Web",
-       "saving": 0.28
+       "price": 0.11,
+       "saving": 0.28,
+       "standing_charge_annual": 90.0
       }
      ],
      "period_days": 2,
@@ -1272,7 +1284,9 @@
        "code": "PUB-FIX",
        "cost": 1.37,
        "name": "Octopus Fissa Web",
-       "saving": null
+       "price": 0.11,
+       "saving": null,
+       "standing_charge_annual": 90.0
       }
      ],
      "period_days": 2,
@@ -1562,7 +1576,9 @@
        "code": "PUB-GAS",
        "cost": 24.35,
        "name": "Octopus Gas Web",
-       "saving": null
+       "price": 0.4,
+       "saving": null,
+       "standing_charge_annual": 80.0
       }
      ],
      "period_days": 91,
@@ -1635,7 +1651,9 @@
        "code": "PUB-GAS",
        "cost": 24.35,
        "name": "Octopus Gas Web",
-       "saving": null
+       "price": 0.4,
+       "saving": null,
+       "standing_charge_annual": 80.0
       }
      ],
      "period_days": 91,
@@ -1709,7 +1727,9 @@
        "code": "PUB-GAS",
        "cost": 24.35,
        "name": "Octopus Gas Web",
-       "saving": null
+       "price": 0.4,
+       "saving": null,
+       "standing_charge_annual": 80.0
       }
      ],
      "period_days": 91,
@@ -1826,12 +1846,16 @@
      "consumption": 11.0,
      "current_cost": 25.89,
      "current_offer": "Fissa Gas",
+     "current_price": 0.45,
+     "current_standing_charge_annual": 84.0,
      "offers": [
       {
        "code": "PUB-GAS",
        "cost": 24.35,
        "name": "Octopus Gas Web",
-       "saving": 1.54
+       "price": 0.4,
+       "saving": 1.54,
+       "standing_charge_annual": 80.0
       }
      ],
      "period_days": 91,
@@ -1884,7 +1908,9 @@
        "code": "PUB-GAS",
        "cost": 24.35,
        "name": "Octopus Gas Web",
-       "saving": null
+       "price": 0.4,
+       "saving": null,
+       "standing_charge_annual": 80.0
       }
      ],
      "period_days": 91,
@@ -3984,12 +4010,18 @@
      "consumption_f3": 2.0,
      "current_cost": 0.67,
      "current_offer": "Octopus Intelligent",
+     "current_price": 0.145,
+     "current_price_f2": 0.135,
+     "current_price_f3": 0.115,
+     "current_standing_charge_annual": 108.0,
      "offers": [
       {
        "code": "PUB-FIX",
        "cost": 0.58,
        "name": "Octopus Fissa Web",
-       "saving": 0.09
+       "price": 0.11,
+       "saving": 0.09,
+       "standing_charge_annual": 90.0
       }
      ],
      "period_days": 1,
@@ -4015,12 +4047,18 @@
      "consumption_f3": 2.0,
      "current_cost": 0.67,
      "current_offer": "Octopus Intelligent",
+     "current_price": 0.145,
+     "current_price_f2": 0.135,
+     "current_price_f3": 0.115,
+     "current_standing_charge_annual": 108.0,
      "offers": [
       {
        "code": "PUB-FIX",
        "cost": 0.58,
        "name": "Octopus Fissa Web",
-       "saving": 0.09
+       "price": 0.11,
+       "saving": 0.09,
+       "standing_charge_annual": 90.0
       }
      ],
      "period_days": 1,
@@ -7236,12 +7274,16 @@
      "consumption": 11.0,
      "current_cost": 25.89,
      "current_offer": "Fissa Gas",
+     "current_price": 0.45,
+     "current_standing_charge_annual": 84.0,
      "offers": [
       {
        "code": "PUB-GAS",
        "cost": 24.35,
        "name": "Octopus Gas Web",
-       "saving": 1.54
+       "price": 0.4,
+       "saving": 1.54,
+       "standing_charge_annual": 80.0
       }
      ],
      "period_days": 91,
@@ -7294,7 +7336,9 @@
        "code": "PUB-GAS",
        "cost": 24.35,
        "name": "Octopus Gas Web",
-       "saving": null
+       "price": 0.4,
+       "saving": null,
+       "standing_charge_annual": 80.0
       }
      ],
      "period_days": 91,
@@ -8993,12 +9037,18 @@
      "consumption_f3": 3.0,
      "current_cost": 1.65,
      "current_offer": "Octopus Intelligent",
+     "current_price": 0.145,
+     "current_price_f2": 0.135,
+     "current_price_f3": 0.115,
+     "current_standing_charge_annual": 108.0,
      "offers": [
       {
        "code": "PUB-FIX",
        "cost": 1.37,
        "name": "Octopus Fissa Web",
-       "saving": 0.28
+       "price": 0.11,
+       "saving": 0.28,
+       "standing_charge_annual": 90.0
       }
      ],
      "period_days": 2,
@@ -9033,12 +9083,16 @@
      "consumption": 11.0,
      "current_cost": 25.89,
      "current_offer": "Octopus Fissa Gas",
+     "current_price": 0.45,
+     "current_standing_charge_annual": 84.0,
      "offers": [
       {
        "code": "PUB-GAS",
        "cost": 24.35,
        "name": "Octopus Gas Web",
-       "saving": 1.54
+       "price": 0.4,
+       "saving": 1.54,
+       "standing_charge_annual": 80.0
       }
      ],
      "period_days": 91,

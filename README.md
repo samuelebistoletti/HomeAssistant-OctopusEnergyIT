@@ -158,7 +158,7 @@ Per modificarla premi la matita (*Modifica la plancia*) e conferma *Prendi il co
 
 | Entità | Unità | Attributi extra |
 | --- | --- | --- |
-| `sensor.octopus_<account>_ev_charge_status` | testo | `account_number`, `device_id`, `device_name`, `device_model`, `battery_capacity_kwh`, `status_current_state`, `status_is_suspended`, `preferences_mode`, `preferences_unit`, `preferences_target_type`, `allow_grid_export`, `schedules`, `target_day_of_week`, `target_time`, `target_percentage`, `boost_active`, `boost_available`, `last_synced_at` |
+| `sensor.octopus_<account>_ev_charge_status` | testo | `account_number`, `device_id`, `device_name`, `device_model`, `battery_capacity_kwh`, `status_current_state`, `status_is_suspended`, `preferences_mode`, `preferences_unit`, `preferences_target_type`, `allow_grid_export`, `schedules`, `target_day_of_week`, `target_time`, `target_percentage`, `boost_active`, `boost_available` |
 | `sensor.octopus_<account>_ev_next_dispatch_start` | timestamp | `end`, `energy_kwh`, `type` — orario di inizio della prossima finestra di carica pianificata |
 | `sensor.octopus_<account>_ev_next_dispatch_end` | timestamp | `start`, `energy_kwh`, `type` — orario di fine della prossima finestra di carica pianificata |
 | `sensor.octopus_<account>_ev_planned_dispatches` | numero | `dispatches` (lista completa), `current_start`, `current_end` — conteggio delle finestre future; espone anche la finestra attiva corrente |
@@ -182,9 +182,9 @@ Per ogni tariffa riportata sul sito Octopus viene creato un sensore dedicato `se
 
 **Confronto con le offerte pubbliche**
 
-`sensor.octopus_<account>_<electricity|gas>_offer_comparison` (*Risparmio con altra offerta luce/gas*) ricalcola i tuoi consumi reali con ogni offerta pubblica a prezzo fisso e con la tua offerta attuale. Per la luce usa i consumi per fascia F1/F2/F3 degli ultimi 365 giorni, per il gas i consumi fatturati degli ultimi 12 mesi. Il valore è quanto avresti risparmiato nel periodo con l'offerta più conveniente: **positivo** se un'offerta costa meno della tua, **negativo** se la tua è già la più conveniente. Negli attributi: periodo, consumi (per la luce anche per fascia), costo con la tua offerta, offerta più conveniente e la classifica di tutte le offerte (`offers`, con costo e risparmio).
+`sensor.octopus_<account>_<electricity|gas>_offer_comparison` (*Risparmio con altra offerta luce/gas*) ricalcola i tuoi consumi reali con ogni offerta pubblica a prezzo fisso e con la tua offerta attuale. Per la luce usa i consumi per fascia F1/F2/F3 degli ultimi 365 giorni, per il gas i consumi fatturati degli ultimi 12 mesi. Il valore è quanto avresti risparmiato nel periodo con l'offerta più conveniente: **positivo** se un'offerta costa meno della tua, **negativo** se la tua è già la più conveniente. Negli attributi: periodo, consumi (per la luce anche per fascia), costo con la tua offerta e i prezzi con cui è calcolato (`current_price`, `current_price_f2`/`current_price_f3` se l'offerta ha fasce, `current_standing_charge_annual`), offerta più conveniente e la classifica di tutte le offerte (`offers`, ognuna con costo, risparmio, prezzo `price` in €/kWh o €/Smc, `price_f2`/`price_f3` se l'offerta ha fasce, e quota fissa annua `standing_charge_annual`).
 
-Il confronto è una stima e considera solo ciò che cambia tra un'offerta e l'altra, cioè prezzo della materia prima e quota fissa (rapportata al periodo). Trasporto, oneri di sistema e imposte sono uguali per tutte le offerte e non sono inclusi, quindi i costi non sono il totale della bolletta. Applica i prezzi di oggi a tutto il periodo. Le offerte indicizzate (Flex, PLACET variabile) sono escluse perché il loro prezzo dipende dal PUN/PSV, che l'API non fornisce; se la tua offerta è indicizzata il risparmio non è calcolabile e compaiono solo i costi delle offerte. I sensori compaiono quando ci sono i dati che servono: i consumi giornalieri per la luce, le bollette per il gas.
+Il confronto è una stima e considera solo ciò che cambia tra un'offerta e l'altra, cioè prezzo della materia prima e quota fissa (rapportata al periodo). Trasporto, oneri di sistema e imposte sono uguali per tutte le offerte e non sono inclusi, quindi i costi non sono il totale della bolletta. Applica i prezzi di oggi a tutto il periodo. Un'offerta in elenco può avere lo stesso nome della tua e un costo diverso: è la versione in vendita oggi, al prezzo di oggi, mentre la tua resta al prezzo del tuo contratto; i prezzi negli attributi mostrano la differenza. Le offerte PLACET a prezzo fisso sono nel confronto con i prezzi pubblicati da Octopus. Le offerte indicizzate (Flex, PLACET variabile) sono escluse perché il loro prezzo dipende dal PUN/PSV, che l'API non fornisce; se la tua offerta è indicizzata il risparmio non è calcolabile e compaiono solo i costi delle offerte. I sensori compaiono quando ci sono i dati che servono: i consumi giornalieri per la luce, le bollette per il gas.
 
 I prezzi vengono aggiornati ogni ora. Se il sito delle tariffe non risponde, il retry avviene automaticamente ogni 5 minuti utilizzando l'ultimo valore valido come cache; i sensori non passano mai in stato Unknown durante un'interruzione temporanea del sito.
 
@@ -339,3 +339,25 @@ bash scripts/lint
 - Nei log normali numero cliente, POD e PDR compaiono mascherati (solo le ultime 4 cifre). Prima di allegare un log a una segnalazione pubblica controlla comunque che non contenga dati personali; per le segnalazioni è preferibile il file di **diagnostica** dell'integrazione (Impostazioni → Dispositivi e servizi → Octopus Energy Italy → Scarica diagnostica), che è già oscurato.
 - Se non compaiono entità, assicurati che almeno un POD o PDR sia attivo nell'area clienti Octopus Energy.
 - Se le entità degli switch risultano non disponibili dopo un aggiornamento, eliminale dall'**Entity Registry** (filtro "non disponibili") — i nuovi ID includono `<device_id>` per supportare più dispositivi per account.
+- **Database cresciuto con una versione precedente alla 1.4.0.** Fino alla 1.3.0 i sensori **Prodotto elettrico** e **Prodotto gas** (attributo `terms_url`, un link firmato di nuovo a ogni lettura), il sensore **Stato ricarica EV** (attributo `last_synced_at`) e, in misura minore, le tariffe pubbliche facevano salvare al recorder una nuova copia degli attributi a ogni aggiornamento. Dalla 1.4.0 non succede più e le righe vecchie escono da sole con la conservazione del recorder (10 giorni se non l'hai cambiata). Per toglierle subito, in **Strumenti per sviluppatori → Azioni** (gli ID delle entità dipendono da quando e in che lingua è stata installata l'integrazione: usa quelli che vedi nella tua installazione):
+
+  ```yaml
+  action: recorder.purge_entities
+  target:
+    entity_id:
+      - sensor.octopus_<account>_electricity_product
+      - sensor.octopus_<account>_gas_product
+      - sensor.octopus_<account>_ev_charge_status
+  data:
+    keep_days: 0
+  ```
+
+  poi, per restituire lo spazio al disco:
+
+  ```yaml
+  action: recorder.purge
+  data:
+    repack: true
+  ```
+
+  Si cancella solo lo storico di quelle entità: i sensori continuano a funzionare e le statistiche di lungo periodo non vengono toccate. Il repack riscrive il file del database: su un database grande richiede tempo e spazio libero su disco pari circa alla sua dimensione.

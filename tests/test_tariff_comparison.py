@@ -128,6 +128,64 @@ class TestCompare:
         assert result["current_cost"] is None
         assert result["offers"][0]["saving"] is None
 
+    def test_each_cost_comes_with_its_prices(self):
+        """#90: an offer on sale today can share the current product's name."""
+        usage = {"bands": {"F1": 4342.5}, "total": 4342.5, "days": 365}
+        own = {"pricing": {"base": 0.35, "annualStandingCharge": 84}}
+        on_sale = {
+            "fullName": "Octopus Fissa 12M Gas",
+            "params": {
+                "productType": "FIXED_SINGLE_RATE",
+                "consumptionCharge": "0.76",
+                "annualStandingCharge": "84",
+            },
+        }
+        result = compare_offers(usage, own, [on_sale])
+        assert result["current_prices"] == {
+            "price": 0.35,
+            "standing_charge_annual": 84.0,
+        }
+        offer = result["offers"][0]
+        assert offer["price"] == 0.76
+        assert offer["standing_charge_annual"] == 84.0
+        assert "price_f2" not in offer
+        assert offer["cost"] == pytest.approx(4342.5 * 0.76 + 84, abs=0.01)
+
+    def test_time_of_use_prices_are_listed_per_band(self):
+        usage = {"bands": {"F1": 1.0, "F2": 1.0, "F3": 1.0}, "total": 3.0, "days": 0}
+        own = {"pricing": {"base": 0.3, "f2": 0.2, "f3": 0.1}}
+        result = compare_offers(usage, own, [])
+        assert result["current_prices"] == {
+            "price": 0.3,
+            "price_f2": 0.2,
+            "price_f3": 0.1,
+            "standing_charge_annual": None,
+        }
+
+    def test_time_of_use_offer_lists_its_band_prices(self):
+        usage = {"bands": {"F1": 1.0, "F2": 1.0, "F3": 1.0}, "total": 3.0, "days": 0}
+        offer = {
+            "fullName": "Fissa bioraria",
+            "params": {
+                "productType": "FIXED_TIME_OF_USE",
+                "consumptionCharge": "0.3",
+                "consumptionChargeF2": "0.2",
+                "consumptionChargeF3": "0.1",
+            },
+        }
+        ranked = compare_offers(usage, None, [offer])["offers"][0]
+        assert (ranked["price"], ranked["price_f2"], ranked["price_f3"]) == (
+            0.3,
+            0.2,
+            0.1,
+        )
+        assert ranked["cost"] == pytest.approx(0.6)
+
+    def test_indexed_current_product_has_no_prices(self):
+        usage = electricity_usage(_days(30))
+        result = compare_offers(usage, _own(0.0088, kind="VARIABLE"), [])
+        assert result["current_prices"] == {}
+
     def test_is_indexed_reads_params_too(self):
         assert is_indexed({"params": {"productType": "VARIABLE"}})
         assert not is_indexed({"params": {"productType": "PLACET_FIXED"}})

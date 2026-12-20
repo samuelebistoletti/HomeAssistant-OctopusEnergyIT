@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+### Added
+- The **Electricity/Gas offer saving** sensors show the prices behind each cost (#90): `current_price` (plus `current_price_f2` and `current_price_f3` for a time-of-use offer) and `current_standing_charge_annual` for your offer, and `price` (plus `price_f2` and `price_f3` when the offer has them) and `standing_charge_annual` for each offer in `offers`. An offer on sale today can have the same name as yours and another price; the costs still leave out network charges, system charges and taxes.
+
+### Documentation
+- README: how to remove the history that versions before 1.4.0 made the recorder store for the product, EV charging status and public tariff sensors (#91).
+
 ## [1.4.0] - 2026-12-16
 
 > Before upgrading from 1.3.0:

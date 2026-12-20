@@ -127,6 +127,20 @@ def period_cost(prices: dict[str, float | None], usage: dict[str, Any]) -> float
     return round(energy + standing, 2)
 
 
+def price_attributes(prices: dict[str, float | None]) -> dict[str, float | None]:
+    """Return the prices a cost was made with, as attributes.
+
+    ``price`` is the single-rate or F1 price; F2 and F3 are given only when
+    the offer has its own price for them.
+    """
+    attributes = {"price": prices.get("F1")}
+    for band in ("F2", "F3"):
+        if prices.get(band) is not None:
+            attributes[f"price_{band.lower()}"] = prices[band]
+    attributes["standing_charge_annual"] = prices.get("standing")
+    return attributes
+
+
 def compare_offers(
     usage: dict[str, Any] | None,
     current_product: dict[str, Any] | None,
@@ -136,18 +150,23 @@ def compare_offers(
 
     Offers are sorted from the cheapest. ``saving`` is the current cost minus
     the offer's (positive: the offer is cheaper); it is None when the current
-    product is indexed or has no price.
+    product is indexed or has no price. Each cost comes with the prices it
+    was made with: an offer on sale today can have the name of the current
+    product and another price.
     """
     if not usage:
         return None
     current_cost = None
+    current_prices: dict[str, float | None] = {}
     if current_product and not is_indexed(current_product):
-        current_cost = period_cost(_own_prices(current_product), usage)
+        current_prices = _own_prices(current_product)
+        current_cost = period_cost(current_prices, usage)
     ranked = []
     for offer in offers:
         if is_indexed(offer):
             continue
-        cost = period_cost(_offer_prices(offer), usage)
+        prices = _offer_prices(offer)
+        cost = period_cost(prices, usage)
         if cost is None:
             continue
         ranked.append(
@@ -158,11 +177,15 @@ def compare_offers(
                 "saving": round(current_cost - cost, 2)
                 if current_cost is not None
                 else None,
+                **price_attributes(prices),
             }
         )
     ranked.sort(key=lambda item: item["cost"])
     return {
         "usage": usage,
         "current_cost": current_cost,
+        "current_prices": price_attributes(current_prices)
+        if current_cost is not None
+        else {},
         "offers": ranked,
     }
