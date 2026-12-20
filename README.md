@@ -29,7 +29,7 @@ Per saperne di più sui miei progetti vai su [https://samuele.bistoletti.me/](ht
 - **Bollette** – ultima bolletta di luce e gas con dettagli e link al PDF, importo ancora da pagare con la scadenza, evento a ogni nuova bolletta e storico mensile di consumi e costi fatturati.
 - **Monitoraggio POD e PDR** – stato fornitura, date di attivazione, presenza del contatore smart e motivazioni di eventuale cessazione.
 - **Funzionalità SmartFlex** – stato dispositivi, limiti di carica, finestre di dispatch correnti/future e capacità della batteria del veicolo.
-- **Interfaccia bilingue** – nomi delle entità e stati di POD, PDR ed EV disponibili in italiano e inglese con descrizioni leggibili.
+- **Interfaccia in tre lingue** – nomi delle entità e stati di POD, PDR ed EV disponibili in italiano, inglese e tedesco con descrizioni leggibili.
 - **Aggiornamenti integrati in Home Assistant** – utilizzo del DataUpdateCoordinator, registrazione automatica delle entità e servizi dedicati per aggiornare le preferenze di ricarica.
 
 ## Prerequisiti
@@ -150,7 +150,7 @@ Si installa e si aggiorna con l'integrazione e trova da sola account e forniture
     type: custom:octopus-energy-it-bills
   ```
 
-Con più account ogni account ha la sua vista; per mostrarne uno solo aggiungi `account: A-1234ABCD` sotto `type`. I testi sono in italiano, in inglese se Home Assistant usa un'altra lingua. Se dopo un aggiornamento dell'integrazione la dashboard non compare nell'elenco, ricarica la pagina del browser forzando la cache (Ctrl+Shift+R, su Mac Cmd+Shift+R): il browser può tenere la pagina salvata prima dell'aggiornamento.
+Con più account ogni account ha la sua vista; per mostrarne uno solo aggiungi `account: A-1234ABCD` sotto `type`. I testi sono in italiano o in tedesco secondo la lingua di Home Assistant, in inglese con qualsiasi altra lingua. Se dopo un aggiornamento dell'integrazione la dashboard non compare nell'elenco, ricarica la pagina del browser forzando la cache (Ctrl+Shift+R, su Mac Cmd+Shift+R): il browser può tenere la pagina salvata prima dell'aggiornamento.
 
 Per modificarla premi la matita (*Modifica la plancia*) e conferma *Prendi il controllo*: diventa una plancia normale, che però non segue più gli aggiornamenti dell'integrazione.
 

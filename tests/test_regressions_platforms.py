@@ -347,7 +347,13 @@ def _device_entities():
 
 
 @pytest.mark.parametrize(
-    "path", ["strings.json", "translations/en.json", "translations/it.json"]
+    "path",
+    [
+        "strings.json",
+        "translations/en.json",
+        "translations/it.json",
+        "translations/de.json",
+    ],
 )
 def test_the_entities_of_a_smart_device_are_named_after_it(path):
     """#55: an EV and a charger on one account had entities with the same names."""

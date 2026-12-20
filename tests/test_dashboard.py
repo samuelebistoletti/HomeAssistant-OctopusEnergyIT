@@ -109,12 +109,12 @@ class TestAgreement:
             "octopus_energy_it:a_1b2c3d4e_gas_billed_cost"
         )
 
-    def test_both_languages_have_the_same_texts(self):
+    def test_every_language_has_the_same_texts(self):
         def keys(language):
             block = SOURCE.split(f"  {language}: {{", 1)[1].split("\n  },", 1)[0]
             return set(re.findall(r"^    (\w+):", block, re.MULTILINE))
 
-        assert keys("it") == keys("en")
+        assert keys("it") == keys("en") == keys("de")
         assert len(keys("it")) > 40
 
 

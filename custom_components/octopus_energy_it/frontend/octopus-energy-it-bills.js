@@ -130,12 +130,64 @@ const TEXT = {
     paidLower: "paid",
     noBills: "No bill found. Check that the Octopus Energy Italy integration is set up and that the bill sensors are enabled.",
   },
+  de: {
+    title: "Rechnungen",
+    pickerName: "Octopus Energy Italy: Rechnungen",
+    pickerDescription: "Strom- und Gasrechnungen: offene Beträge, letzte Rechnung, Vergleich mit dem Vorjahr, Monatsdiagramme und Verlauf.",
+    supply: { electricity: "Strom", gas: "Gas" },
+    months: ["Januar", "Februar", "März", "April", "Mai", "Juni", "Juli", "August", "September", "Oktober", "November", "Dezember"],
+    monthsShort: ["Jan", "Feb", "Mär", "Apr", "Mai", "Jun", "Jul", "Aug", "Sep", "Okt", "Nov", "Dez"],
+    dayFormat: "%d.%m.%Y",
+    toPayTitle: "Offene Rechnungen",
+    by: "bis",
+    allPaid: "Alle Rechnungen sind bezahlt.",
+    lastBillAmount: "Betrag der letzten Rechnung",
+    stillToPay: "Noch zu zahlen",
+    lastBill: "Letzte Rechnung",
+    toPay: "Zu zahlen",
+    paid: "Bezahlt: nichts zu zahlen",
+    billedPeriod: "Abrechnungszeitraum",
+    consumption: "Verbrauch",
+    charges: "Belastungen (inkl. MwSt.)",
+    ofWhichVat: "davon MwSt.",
+    credits: "Gutschriften und Rabatte",
+    billAmount: "Rechnungsbetrag",
+    averageCost: "Durchschnittskosten (inkl. MwSt.)",
+    billLine: "Rechnung Nr. {{ a.number }}, ausgestellt am {{ day(a.issued_date) }}, fällig am {{ day(a.due_date) }}.",
+    downloadPdf: "PDF herunterladen",
+    noBill: { electricity: "Noch keine Stromrechnung verfügbar.", gas: "Noch keine Gasrechnung verfügbar." },
+    spending: "Kosten und Vergleich mit dem Vorjahr",
+    periodTile: { year_to_date: "Kosten seit Januar", last_12_months: "Kosten der letzten 12 Monate" },
+    periodLabel: { year_to_date: "Seit Januar", last_12_months: "Letzte 12 Monate" },
+    compared: "Vergleich über die {{ n }} Monate, die in beiden Jahren abgerechnet wurden{% if n < a.months %} (von {{ a.months }} Monaten des Zeitraums){% endif %}:",
+    thisYear: "Dieses Jahr",
+    yearBefore: "Vorjahr",
+    change: "Veränderung",
+    unchanged: "unverändert",
+    cost: "Kosten",
+    price: "Preis",
+    nothingToCompare: "Kein Monat des Vorjahres zum Vergleichen: {{ a.months }} abgerechnete Monate, {{ qty(a.consumption) }} {{ a.unit }}.",
+    note: "<b>Kosten</b>: die Belastungen der Rechnungen inkl. MwSt., vor Gutschriften und Rabatten (auch in den Diagrammen). <b>Preis</b>: nur der Energieanteil geteilt durch den Verbrauch, ohne Grundgebühr, Abgaben und MwSt.",
+    monthly: "Monatlicher Verlauf",
+    costChart: "Abgerechnete Kosten pro Monat (€, vor Gutschriften)",
+    consumptionChart: "Abgerechneter Verbrauch pro Monat",
+    sameMonthBefore: "Gleicher Monat im Vorjahr",
+    history: "Rechnungsverlauf",
+    month: "Monat",
+    amount: "Betrag",
+    status: "Status",
+    credit: "Guthaben",
+    toPayLower: "zu zahlen",
+    paidLower: "bezahlt",
+    noBills: "Keine Rechnung gefunden. Prüfe, ob die Integration Octopus Energy Italy eingerichtet ist und die Rechnungssensoren aktiviert sind.",
+  },
 };
 
-/** Return the texts for the user's language: Italian, or English for any other. */
+/** Return the texts for the user's language: Italian, German, or English for any other. */
 export function texts(hass) {
   const language = String(hass?.locale?.language || hass?.language || "en").toLowerCase();
-  return language.startsWith("it") ? TEXT.it : TEXT.en;
+  const code = language.slice(0, 2);
+  return Object.hasOwn(TEXT, code) ? TEXT[code] : TEXT.en;
 }
 
 /** Same rule as `_object_id` in statistics.py. */
@@ -219,8 +271,9 @@ export function findAccounts(hass) {
   return accounts.sort((a, b) => a.number.localeCompare(b.number));
 }
 
-function macros(t, italianNumbers) {
-  const swap = italianNumbers ? " | replace(',', '_') | replace('.', ',') | replace('_', '.')" : "";
+// Italian and German write 1.234,56; English 1,234.56.
+function macros(t, decimalComma) {
+  const swap = decimalComma ? " | replace(',', '_') | replace('.', ',') | replace('_', '.')" : "";
   return {
     num: `{% macro num(v, d=2) %}{{ ('{:,.' ~ d ~ 'f}').format(v | float(0))${swap} }}{% endmacro %}`,
     eur: "{% macro eur(v) %}{{ num(v) }} €{% endmacro %}",
@@ -428,7 +481,7 @@ function supplySection(account, supply, t, m) {
 }
 
 function accountView(account, t, title, path) {
-  const m = macros(t, t === TEXT.it);
+  const m = macros(t, t !== TEXT.en);
   const sections = [];
   const summary = summaryCard(account, t, m);
   if (summary) {
