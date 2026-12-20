@@ -13,7 +13,13 @@ personal data, credentials, account numbers or machine paths. "Now" is rewritten
   - #90 (offer comparison): the calculation is right; the costs now come with their prices (`current_price`,
     `price` in `offers`). An offer on sale has the name of an older contract and another price. PLACET fixed
     offers stay in the comparison (owner's decision); their prices are the published ones (gas 3,50 €/Smc).
-  - Still to do, one at a time: #88 (German), #86, #85, #89 and #82 (need a probe in the dev stack), #87, #81.
+  - #88 (German): a draft translation is in pull request #92 (branch `german-translation`, draft): `de.json` and
+    the `de` texts of the bills dashboard, which now picks its language by code. The reporter was asked to check
+    it. Before the merge: his corrections, then the two reviews (quality, security), not run on that branch yet;
+    the dashboard was not opened in a Home Assistant set to German.
+  - Next, one at a time: #86 (ask from the last day read when it is older than 14 days), then #85, #89 and #82
+    (need a probe in the dev stack), #87, #81.
+  - #90 and #91 stay open until the reporters answer or the next release.
 - A test with a fixed date fails when the date gets older than a retention (`dispatch_history.RETENTION`, 7 days):
   use dates relative to now there.
 - **1.4.0** (2026-12-16) is the stable release: the code of 1.4.0b4, with the four beta sections of the CHANGELOG
